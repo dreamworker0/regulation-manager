@@ -1,0 +1,78 @@
+/**
+ * removeRegulationEditor — 기관을 떠난 사용자를 그 기관 규정의 편집자 목록에서 뺀다
+ *
+ * 규정 편집 권한은 `organizations/{orgId}/regulations/{regId}.editorUids`로 준다.
+ * 접근 판정(regulation/access.ts)은 "같은 기관 + 활성 사용자"도 함께 보므로 남은 uid가 곧바로
+ * 권한이 되지는 않는다. 그래도 지우는 이유:
+ *   - 같은 사람이 나중에 **같은 기관에 다시 합류하면** 예전 편집 권한이 관리자 확인 없이 되살아난다.
+ *   - 편집자 목록 화면에 이미 없는 사람이 계속 보이고, 지울 수도 없게 된다(사용자 문서가 없으면
+ *     이름을 못 그린다).
+ *
+ * 호출 시점: 사용자의 소속 기관이 바뀌거나 비워질 때·비활성화될 때·사용자 문서가 삭제될 때
+ * (setCustomClaims 트리거), Auth 계정이 삭제될 때(onUserDelete).
+ *
+ * `editorsRevision`도 1 올린다 — 편집자 목록의 동시성 기준값이라, 관리자가 이 변경 전에 연
+ * 화면에서 목록을 저장하면 떠난 사람을 되살리는 대신 충돌로 걸려야 한다. `updatedAt`·`updatedBy`는
+ * 건드리지 않는다(규정 내용을 고친 것이 아니다).
+ */
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
+
+/** Firestore 배치 쓰기 상한 */
+const BATCH_LIMIT = 500;
+
+/**
+ * @returns 편집자 목록에서 뺀 규정 수
+ */
+export async function removeEditorFromOrgRegulations(orgId: string, uid: string): Promise<number> {
+    if (!orgId || !uid) return 0;
+
+    const db = getFirestore();
+    const snap = await db
+        .collection("organizations").doc(orgId)
+        .collection("regulations")
+        .where("editorUids", "array-contains", uid)
+        .get();
+
+    if (snap.empty) return 0;
+
+    for (let i = 0; i < snap.docs.length; i += BATCH_LIMIT) {
+        const batch = db.batch();
+        for (const doc of snap.docs.slice(i, i + BATCH_LIMIT)) {
+            batch.update(doc.ref, {
+                editorUids: FieldValue.arrayRemove(uid),
+                editorsRevision: FieldValue.increment(1),
+            });
+        }
+        await batch.commit();
+    }
+
+    console.log(`[RegulationEditor] 편집자 제거: uid=${uid}, orgId=${orgId}, 규정 ${snap.size}건`);
+    return snap.size;
+}
+
+/** 사용자 문서의 변경 전/후 */
+type UserDoc = Record<string, unknown> | undefined;
+
+/**
+ * 사용자 문서 변경에서 "편집자 목록을 정리해야 하는 기관"을 고른다.
+ *
+ * - 문서 삭제 → 변경 전 기관
+ * - 소속 기관이 바뀌거나 비워짐 → 변경 전 기관
+ * - 비활성화(status가 'disabled'로 전환) → 그 사용자의 기관(변경 후 우선, 없으면 변경 전)
+ *
+ * 그 밖의 변경(이름·역할 수정 등)은 null.
+ */
+export function orgToCleanupOnUserChange(before: UserDoc, after: UserDoc): string | null {
+    if (!before) return null; // 새 문서 — 떠난 기관이 없다
+    const prevOrgId = (before.organizationId as string | undefined) || null;
+
+    if (!after) return prevOrgId;
+
+    const nextOrgId = (after.organizationId as string | undefined) || null;
+    if (prevOrgId && prevOrgId !== nextOrgId) return prevOrgId;
+
+    const becameDisabled = after.status === "disabled" && before.status !== "disabled";
+    if (becameDisabled) return nextOrgId || prevOrgId;
+
+    return null;
+}

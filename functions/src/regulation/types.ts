@@ -1,0 +1,78 @@
+/**
+ * Firestore 문서 모양 — 설계 04 §3.
+ */
+import type { Timestamp } from "firebase-admin/firestore";
+
+export interface ActorStamp {
+    uid: string;
+    name: string;
+    email?: string;
+}
+
+/** organizations/{orgId}/regulations/{regId} — 규정 메타 + 동시성 기준점 (설계 D-5) */
+export interface RegulationDoc {
+    orgId: string;
+    name: string;
+    nameRevision: number;
+    status: "active" | "archived";
+    editorUids: string[];
+    editorsRevision: number;
+    sortOrder: number;
+    draftRevId: string;
+    draftHash: string;
+    draftCount: number;
+    contentBytes: number;
+    headCommitId: string | null;
+    headSequence: number;
+    headEffective: string | null;
+    headSnapshotHash: string | null;
+    baselineDone: boolean;
+    correctionSeq: number;
+    historyVersion: number;
+    restoredFrom: { backupId: string; sourceRegId: string } | null;
+    createdAt: Timestamp;
+    updatedAt: Timestamp;
+    updatedBy: ActorStamp;
+}
+
+export type CommitStatus = "PREPARING" | "COMMITTED" | "FAILED";
+
+/** commits/{commitId} — 스냅샷·변경 본문은 하위 묶음 컬렉션 */
+export interface CommitDoc {
+    id: string;
+    sequence: number;
+    version: string;
+    status: CommitStatus;
+    mode: "AMENDMENT" | "BASELINE";
+    approved: string;
+    effective: string;
+    reason: string;
+    basis: string;
+    source: string;
+    changeCount: number;
+    changeSummary: { added: number; modified: number; deleted: number; moved: number; total: number };
+    dataHash: string;
+    baseCommitId: string | null;
+    baseSnapshotHash: string | null;
+    draftHash: string;
+    snapshotChunkCount: number;
+    changeChunkCount: number;
+    createdAt: Timestamp;
+    createdBy: ActorStamp;
+    error: string | null;
+}
+
+/** 쓰기 트랜잭션에서 "읽었을 때와 그대로인지" 비교하는 규정 문서 값 */
+export interface RegulationGuard {
+    draftRevId: string;
+    headCommitId: string | null;
+    correctionSeq: number;
+    historyVersion: number;
+}
+
+export const guardOf = (r: RegulationDoc): RegulationGuard => ({
+    draftRevId: r.draftRevId,
+    headCommitId: r.headCommitId ?? null,
+    correctionSeq: r.correctionSeq ?? 0,
+    historyVersion: r.historyVersion ?? 0,
+});

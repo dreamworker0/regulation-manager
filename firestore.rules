@@ -1,0 +1,185 @@
+rules_version = '2';
+
+// 운영규정 관리 — Firestore 보안 규칙
+//
+// 원칙 (설계 04 D-2): 규정 데이터는 **모든 쓰기를 Cloud Functions(Admin SDK)가 한다.**
+// 클라이언트는 읽기만 한다. 해시·검증·불변 스냅샷 같은 불변 조건을 클라이언트에 맡길 수 없기 때문이다.
+//
+// 사용자·기관 규칙은 차량운행일지(보일러플레이트)에서 가져왔다. 거기 달린 감사 이력 주석은
+// 그 저장소의 docs와 firestore.rules에 있다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // === 헬퍼 (Custom Claims 기반) ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isSuperAdmin() {
+      return isSignedIn() && request.auth.token.role == 'superAdmin';
+    }
+    function isOrgMember(orgId) {
+      return isSignedIn() && request.auth.token.orgId == orgId;
+    }
+    function isOrgAdmin(orgId) {
+      return isOrgMember(orgId) && request.auth.token.role == 'admin';
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function userOrgId() {
+      return request.auth.token.orgId;
+    }
+    // 행위자 스탬프 — lastEditedByUid를 바꾸는 쓰기는 본인 uid여야 한다(타인 명의 위조 방지)
+    function actorStampValid() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastEditedByUid'])
+             || request.resource.data.lastEditedByUid == request.auth.uid;
+    }
+
+    // === 사용자 ===
+    match /users/{userId} {
+      // 본인 + superAdmin + 같은 기관 멤버. 미소속(organizationId null)끼리는 서로 못 읽는다.
+      allow read: if isOwner(userId)
+                  || isSuperAdmin()
+                  || (isSignedIn()
+                      && resource != null
+                      && resource.data.organizationId != null
+                      && resource.data.organizationId == userOrgId());
+      // role·organizationId·consent는 서버(joinOrganization 등)만 정한다.
+      allow create: if isOwner(userId)
+                    && request.auth.token.firebase.sign_in_provider != 'anonymous'
+                    && request.resource.data.keys().hasAll(['email'])
+                    && request.resource.data.email is string
+                    && !request.resource.data.keys().hasAny(['role', 'organizationId', 'consent']);
+      allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
+                    && actorStampValid()
+                    && (
+                       (isOwner(userId)
+                        && (
+                            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'organizationId', 'status', 'disabledAt'])
+                            || (
+                                // 스스로 기관을 탈퇴해 다른 기관에 가입하는 경우
+                                request.resource.data.organizationId == null
+                                && request.resource.data.role == 'employee'
+                                && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'disabledAt'])
+                            )
+                        ))
+                    || isSuperAdmin()
+                    // 기관관리자: 자기 기관 사용자만, superAdmin 부여·대상 불가, organizationId 불변
+                    || (isOrgAdmin(resource.data.organizationId)
+                        && resource.data.get('role', 'employee') != 'superAdmin'
+                        && request.resource.data.role != 'superAdmin'
+                        && request.resource.data.organizationId == resource.data.organizationId)
+                    );
+      allow delete: if isSuperAdmin();
+
+      match /private/{docId} {
+        allow read, write: if false;
+      }
+    }
+
+    // === 기관 ===
+    match /organizations/{orgId} {
+      allow read: if isSuperAdmin()
+                  || isOrgMember(orgId)
+                  || (isSignedIn() && resource.data.applicantUid == request.auth.uid);
+      // 생성은 서버(submitOrgApplication) 또는 superAdmin. consent는 어떤 클라이언트도 심을 수 없다.
+      allow create: if isSuperAdmin() && !('consent' in request.resource.data);
+      // 기관관리자는 서버 소유 필드(초대 코드·승인 상태·AI 검증·신청자 신원)를 바꿀 수 없다.
+      allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
+                    && (
+                      isSuperAdmin()
+                      || (isOrgAdmin(orgId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                            'inviteCode', 'status', 'approvedAt', 'rejectedAt', 'deletedAt', 'deletedBy', 'createdAt',
+                            'aiVerified', 'aiVerifyDetail', 'ocrPrescreen',
+                            'uniqueNumber', 'uniqueNumberImagePath', 'uniqueNumberImageUrl',
+                            'applicantUid', 'applicantEmail', 'applicantName', 'applicantPhone'
+                          ]))
+                      || (isSignedIn() && resource.data.status == 'pending' && resource.data.applicantUid == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'role']))
+                    );
+      allow delete: if isSuperAdmin();
+
+      // 직원 사전 등록 — joinOrganization이 이메일로 대조해 이름을 채운다
+      match /preRegistered/{preRegId} {
+        allow read: if isOrgMember(orgId) || isSuperAdmin();
+        allow write: if isOrgAdmin(orgId) || isSuperAdmin();
+      }
+
+      // === 규정 (설계 04 §5) ===
+      // 편집 권한 = 기관관리자 또는 이 규정의 편집자(editorUids)
+      function canEdit(regId) {
+        return isOrgAdmin(orgId)
+               || (isOrgMember(orgId)
+                   && request.auth.uid in get(/databases/$(database)/documents/organizations/$(orgId)/regulations/$(regId)).data.editorUids);
+      }
+
+      match /regulations/{regId} {
+        allow read: if isOrgMember(orgId) || isSuperAdmin();
+        allow write: if false;
+
+        // 초안 — 편집 권한자만
+        match /draftRevisions/{revId}/{document=**} {
+          allow read: if canEdit(regId);
+          allow write: if false;
+        }
+        // 확정본 메타 — 직원은 COMMITTED만 (질의에도 status 조건이 있어야 한다)
+        match /commits/{commitId} {
+          allow read: if canEdit(regId)
+                      || (isOrgMember(orgId) && resource.data.status == 'COMMITTED');
+          allow write: if false;
+        }
+        // 확정본 스냅샷·변경 묶음 — 커밋 ID는 COMMITTED 목록을 거쳐야 알 수 있다
+        match /commits/{commitId}/{sub}/{chunkId} {
+          allow read: if isOrgMember(orgId);
+          allow write: if false;
+        }
+        match /corrections/{docId} {
+          allow read: if isOrgMember(orgId);
+          allow write: if false;
+        }
+        match /specialHistory/{docId} {
+          allow read: if isOrgMember(orgId);
+          allow write: if false;
+        }
+        match /preservedHistory/{docId} {
+          allow read: if isOrgMember(orgId);
+          allow write: if false;
+        }
+        match /views/{commitId}/{document=**} {
+          allow read: if isOrgMember(orgId);
+          allow write: if false;
+        }
+        // 백업 메타 — 기관관리자만. 파일은 Storage(클라이언트 접근 금지, 서명 URL만)
+        match /backups/{backupId} {
+          allow read: if isOrgAdmin(orgId);
+          allow write: if false;
+        }
+      }
+    }
+
+    // === 감사 로그 — 서버만 쓴다 ===
+    match /auditLogs/{logId} {
+      allow read: if isSuperAdmin() || isOrgAdmin(resource.data.organizationId);
+      allow write: if false;
+    }
+
+    // === 기관 신청 심사 — 서버만 ===
+    match /orgApplications/{appId} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // === 레이트 리밋 카운터·시스템 — 서버만 ===
+    match /_rateLimits/{docId} {
+      allow read, write: if false;
+    }
+    match /system/{document} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // 그 밖의 경로는 모두 거부 (기본값이지만 의도를 남긴다)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

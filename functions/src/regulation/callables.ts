@@ -1,0 +1,473 @@
+/**
+ * 규정 callable 함수 — 설계 04 §4.
+ *
+ * 각 함수는 같은 모양이다: 권한 확인 → 상태 적재 → shared 엔진(순수 함수)으로 계산 →
+ * 큰 데이터 쓰기 → guard 트랜잭션으로 포인터·head 갱신.
+ * 규칙 판단은 전부 shared/regulation에 있다. 여기에는 저장과 권한만 있다.
+ *
+ * 오류: 엔진의 CONFLICT → aborted(409), INVALID → invalid-argument, NOT_ALLOWED → failed-precondition.
+ * details.code에 엔진의 세부 코드를, details.issues에 조문별 문제를 담아 화면이 위치를 짚을 수 있게 한다.
+ */
+import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
+import { FieldValue } from "firebase-admin/firestore";
+import { randomUUID } from "crypto";
+import { db } from "../core/firebase";
+import { wrapCallableHandler } from "../utils/helpers";
+import { actorOf, requireEditor, requireOrgAdmin, type Actor } from "./access";
+import {
+    getRegulation,
+    loadState,
+    writeDraftRevision,
+    guardedUpdate,
+    draftPointerUpdate,
+    writePreparedCommit,
+    markCommitFailed,
+    regRef,
+} from "./store";
+import { encodeChunks } from "./chunks";
+import { guardOf, type ActorStamp, type RegulationDoc } from "./types";
+import {
+    saveDraftArticle as engineSave,
+    deleteDraftArticle as engineDelete,
+    previewCommit as enginePreviewCommit,
+    createCommit as engineCreateCommit,
+    createBaseline as engineCreateBaseline,
+    restoreCommitToDraft as engineRestore,
+    previewCorrection as enginePreviewCorrection,
+    applyCorrection as engineApplyCorrection,
+    validateRegulationName,
+    buildImportPlan,
+    verifyImportPlan,
+    buildVersionView,
+    hashArticles,
+    todayKST,
+    type OpError,
+    type ArticleInput,
+    type ImportMode,
+    type Article,
+    type CommitInput,
+    type BaselineInput,
+    type CorrectionInput,
+} from "../../../shared/regulation";
+
+const WRITE = { rateLimitKey: "regulationWrite" as const };
+const OPTS = { memory: "512MiB" as const, timeoutSeconds: 120 };
+
+const stamp = (a: Actor): ActorStamp => ({ uid: a.uid, name: a.name, email: a.email });
+
+function throwOpError(e: OpError): never {
+    const code = e.kind === "CONFLICT" ? "aborted" : e.kind === "NOT_ALLOWED" ? "failed-precondition" : "invalid-argument";
+    throw new HttpsError(code, e.message, { code: e.code, issues: e.issues ?? [] });
+}
+
+const str = (v: unknown, name: string): string => {
+    if (typeof v !== "string" || !v) throw new HttpsError("invalid-argument", `${name} 값이 필요합니다.`);
+    return v;
+};
+
+interface RegTarget {
+    orgId: string;
+    regId: string;
+}
+const target = (data: unknown): RegTarget => {
+    const d = (data ?? {}) as Record<string, unknown>;
+    return { orgId: str(d.orgId, "orgId"), regId: str(d.regId, "regId") };
+};
+
+async function editorContext(request: CallableRequest<unknown>) {
+    const actor = actorOf(request);
+    const { orgId, regId } = target(request.data);
+    const { ref, reg } = await getRegulation(orgId, regId);
+    await requireEditor(actor, orgId, reg);
+    return { actor, orgId, regId, ref, reg };
+}
+
+// ───────────────────────── 규정 만들기·설정·편집자 (기관관리자) ─────────────────────────
+
+export const createRegulation = onCall(
+    OPTS,
+    wrapCallableHandler("createRegulation", WRITE, async (request: CallableRequest<{ orgId: string; name: string }>) => {
+        const actor = actorOf(request);
+        const orgId = str(request.data?.orgId, "orgId");
+        requireOrgAdmin(actor, orgId);
+        const name = validateRegulationName(request.data?.name);
+        if (!name.ok) throwOpError(name.error);
+
+        const ref = db.collection(`organizations/${orgId}/regulations`).doc();
+        const revRef = ref.collection("draftRevisions").doc();
+        const emptyHash = await hashArticles([]);
+        const count = (await db.collection(`organizations/${orgId}/regulations`).count().get()).data().count;
+        const batch = db.batch();
+        batch.set(revRef, {
+            state: "active",
+            hash: emptyHash,
+            count: 0,
+            chunkCount: 1,
+            byteSize: 2,
+            reason: "init",
+            createdAt: FieldValue.serverTimestamp(),
+            createdBy: stamp(actor),
+        });
+        batch.set(revRef.collection("chunks").doc("0000"), encodeChunks<Article>([])[0]!);
+        batch.set(ref, {
+            orgId,
+            name: name.name,
+            nameRevision: 0,
+            status: "active",
+            editorUids: [],
+            editorsRevision: 0,
+            sortOrder: count,
+            draftRevId: revRef.id,
+            draftHash: emptyHash,
+            draftCount: 0,
+            contentBytes: 2,
+            headCommitId: null,
+            headSequence: 0,
+            headEffective: null,
+            headSnapshotHash: null,
+            baselineDone: false,
+            correctionSeq: 0,
+            historyVersion: 0,
+            restoredFrom: null,
+            createdAt: FieldValue.serverTimestamp(),
+            updatedAt: FieldValue.serverTimestamp(),
+            updatedBy: stamp(actor),
+        });
+        await batch.commit();
+        return { regId: ref.id };
+    }),
+);
+
+export const saveRegulationSettings = onCall(
+    OPTS,
+    wrapCallableHandler(
+        "saveRegulationSettings",
+        WRITE,
+        async (request: CallableRequest<RegTarget & { name: string; nameRevision: number }>) => {
+            const actor = actorOf(request);
+            const { orgId, regId } = target(request.data);
+            requireOrgAdmin(actor, orgId);
+            const name = validateRegulationName(request.data?.name);
+            if (!name.ok) throwOpError(name.error);
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(regRef(orgId, regId));
+                if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+                const reg = snap.data() as RegulationDoc;
+                if ((reg.nameRevision ?? 0) !== request.data.nameRevision) {
+                    throw new HttpsError("aborted", "다른 화면에서 규정명이 바뀌었습니다. 새로고침 후 다시 시도하세요.");
+                }
+                tx.update(snap.ref, {
+                    name: name.name,
+                    nameRevision: FieldValue.increment(1),
+                    updatedAt: FieldValue.serverTimestamp(),
+                    updatedBy: stamp(actor),
+                });
+            });
+            return { ok: true };
+        },
+    ),
+);
+
+const MAX_EDITORS = 50;
+
+export const setRegulationEditors = onCall(
+    OPTS,
+    wrapCallableHandler(
+        "setRegulationEditors",
+        WRITE,
+        async (request: CallableRequest<RegTarget & { editorUids: string[]; editorsRevision: number }>) => {
+            const actor = actorOf(request);
+            const { orgId, regId } = target(request.data);
+            requireOrgAdmin(actor, orgId);
+            const uids = [...new Set(Array.isArray(request.data?.editorUids) ? request.data.editorUids : [])].filter(
+                (u): u is string => typeof u === "string" && u.length > 0,
+            );
+            if (uids.length > MAX_EDITORS) throw new HttpsError("invalid-argument", `편집자는 ${MAX_EDITORS}명까지 지정할 수 있습니다.`);
+            // 모두 같은 기관의 활성 사용자여야 한다
+            const users = await Promise.all(uids.map((u) => db.doc(`users/${u}`).get()));
+            const bad = users.filter((u) => !u.exists || u.get("organizationId") !== orgId || u.get("status") === "disabled");
+            if (bad.length) throw new HttpsError("invalid-argument", "같은 기관의 활성 사용자만 편집자로 지정할 수 있습니다.");
+
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(regRef(orgId, regId));
+                if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+                if ((snap.get("editorsRevision") ?? 0) !== request.data.editorsRevision) {
+                    throw new HttpsError("aborted", "다른 화면에서 편집자 목록이 바뀌었습니다. 새로고침 후 다시 시도하세요.");
+                }
+                tx.update(snap.ref, {
+                    editorUids: uids,
+                    editorsRevision: FieldValue.increment(1),
+                    updatedAt: FieldValue.serverTimestamp(),
+                    updatedBy: stamp(actor),
+                });
+                tx.set(db.collection("auditLogs").doc(), {
+                    action: "regulation.setEditors",
+                    organizationId: orgId,
+                    regId,
+                    actorUid: actor.uid,
+                    editorUids: uids,
+                    createdAt: FieldValue.serverTimestamp(),
+                });
+            });
+            return { ok: true };
+        },
+    ),
+);
+
+export const archiveRegulation = onCall(
+    OPTS,
+    wrapCallableHandler("archiveRegulation", WRITE, async (request: CallableRequest<RegTarget & { archived: boolean }>) => {
+        const actor = actorOf(request);
+        const { orgId, regId } = target(request.data);
+        requireOrgAdmin(actor, orgId);
+        await regRef(orgId, regId).update({
+            status: request.data?.archived === false ? "active" : "archived",
+            updatedAt: FieldValue.serverTimestamp(),
+            updatedBy: stamp(actor),
+        });
+        return { ok: true };
+    }),
+);
+
+// ───────────────────────── 초안 (편집 권한) ─────────────────────────
+
+async function commitDraft(
+    ref: FirebaseFirestore.DocumentReference,
+    reg: RegulationDoc,
+    rows: Article[],
+    reason: string,
+    actor: Actor,
+): Promise<{ draftHash: string }> {
+    const rev = await writeDraftRevision(ref, rows, reason, stamp(actor));
+    await guardedUpdate(ref, guardOf(reg), (tx, current) => {
+        tx.update(ref, draftPointerUpdate(tx, ref, current, rev, stamp(actor)));
+    });
+    return { draftHash: rev.hash };
+}
+
+export const saveDraftArticle = onCall(
+    OPTS,
+    wrapCallableHandler("saveDraftArticle", WRITE, async (request: CallableRequest<RegTarget & { article: ArticleInput; expectedHash: string }>) => {
+        const { actor, orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        const r = await engineSave(state, request.data.article ?? ({} as ArticleInput), str(request.data.expectedHash, "expectedHash"));
+        if (!r.ok) throwOpError(r.error);
+        if (!r.changed) return { draftHash: r.draftHash, articleId: r.articleId, changed: false };
+        const saved = await commitDraft(ref, reg, r.draft, "save", actor);
+        return { ...saved, articleId: r.articleId, changed: true };
+    }),
+);
+
+export const deleteDraftArticle = onCall(
+    OPTS,
+    wrapCallableHandler("deleteDraftArticle", WRITE, async (request: CallableRequest<RegTarget & { articleId: string; expectedHash: string }>) => {
+        const { actor, orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        const r = await engineDelete(state, str(request.data.articleId, "articleId"), str(request.data.expectedHash, "expectedHash"));
+        if (!r.ok) throwOpError(r.error);
+        return commitDraft(ref, reg, r.draft, "delete", actor);
+    }),
+);
+
+interface ImportRequest extends RegTarget {
+    incoming: Article[];
+    mode: ImportMode;
+    anchorId?: string;
+}
+
+export const previewImportPlan = onCall(
+    OPTS,
+    wrapCallableHandler("previewImportPlan", WRITE, async (request: CallableRequest<ImportRequest>) => {
+        const { orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        const plan = await buildImportPlan({
+            regulationId: state.regulationId,
+            base: state.draft,
+            incoming: Array.isArray(request.data.incoming) ? request.data.incoming : [],
+            mode: request.data.mode,
+            anchorId: request.data.anchorId,
+        });
+        // 결과 초안 전체(rows)는 돌려주지 않는다 — 미리보기 항목과 기준값만
+        const { rows: _rows, ...rest } = plan;
+        return rest;
+    }),
+);
+
+export const applyImport = onCall(
+    OPTS,
+    wrapCallableHandler(
+        "applyImport",
+        WRITE,
+        async (request: CallableRequest<ImportRequest & { draftHash: string; planHash: string }>) => {
+            const { actor, orgId, regId, ref, reg } = await editorContext(request);
+            const state = await loadState(orgId, regId, ref, reg);
+            const v = await verifyImportPlan(
+                {
+                    regulationId: state.regulationId,
+                    base: state.draft,
+                    incoming: Array.isArray(request.data.incoming) ? request.data.incoming : [],
+                    mode: request.data.mode,
+                    anchorId: request.data.anchorId,
+                },
+                { draftHash: str(request.data.draftHash, "draftHash"), planHash: str(request.data.planHash, "planHash") },
+            );
+            if (!v.ok) {
+                if (v.reason === "INVALID") {
+                    throw new HttpsError("invalid-argument", v.plan.issues[0]?.message ?? "가져오기 계획이 유효하지 않습니다.", {
+                        code: "INVALID",
+                        issues: v.plan.issues,
+                    });
+                }
+                throw new HttpsError("aborted", "미리보기 이후 초안이나 가져오기 내용이 바뀌었습니다. 다시 미리보기 하세요.", { code: v.reason });
+            }
+            return commitDraft(ref, reg, v.plan.rows, "import", actor);
+        },
+    ),
+);
+
+export const restoreCommitToDraft = onCall(
+    OPTS,
+    wrapCallableHandler(
+        "restoreCommitToDraft",
+        WRITE,
+        async (request: CallableRequest<RegTarget & { commitId: string; expectedHash: string; confirmText: string }>) => {
+            const { actor, orgId, regId, ref, reg } = await editorContext(request);
+            const state = await loadState(orgId, regId, ref, reg);
+            const r = await engineRestore(state, {
+                commitId: str(request.data.commitId, "commitId"),
+                expectedHash: str(request.data.expectedHash, "expectedHash"),
+                confirmText: String(request.data.confirmText ?? ""),
+            });
+            if (!r.ok) throwOpError(r.error);
+            return commitDraft(ref, reg, r.draft, "restore", actor);
+        },
+    ),
+);
+
+// ───────────────────────── 개정 확정·기준본 (편집 권한) ─────────────────────────
+
+export const previewCommit = onCall(
+    OPTS,
+    wrapCallableHandler("previewCommit", WRITE, async (request: CallableRequest<RegTarget & { mode?: "AMENDMENT" | "BASELINE" }>) => {
+        const { orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        return enginePreviewCommit(state, request.data.mode === "BASELINE" ? "BASELINE" : "AMENDMENT");
+    }),
+);
+
+async function finalizeCommit(
+    ref: FirebaseFirestore.DocumentReference,
+    reg: RegulationDoc,
+    commit: import("../../../shared/regulation").NewCommit,
+    actor: Actor,
+) {
+    const cRef = await writePreparedCommit(ref, commit, stamp(actor));
+    try {
+        await guardedUpdate(ref, guardOf(reg), (tx) => {
+            tx.update(cRef, { status: "COMMITTED" });
+            tx.update(ref, {
+                headCommitId: commit.id,
+                headSequence: commit.sequence,
+                headEffective: commit.effective,
+                headSnapshotHash: commit.dataHash,
+                baselineDone: true,
+                updatedAt: FieldValue.serverTimestamp(),
+                updatedBy: stamp(actor),
+            });
+        });
+    } catch (e) {
+        await markCommitFailed(cRef, e instanceof Error ? e.message : String(e));
+        throw e;
+    }
+    return { commitId: commit.id, version: commit.version, sequence: commit.sequence };
+}
+
+export const createCommit = onCall(
+    OPTS,
+    wrapCallableHandler("createCommit", WRITE, async (request: CallableRequest<RegTarget & CommitInput>) => {
+        const { actor, orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        const r = await engineCreateCommit(state, request.data, { today: todayKST(), commitId: `C-${randomUUID()}` });
+        if (!r.ok) throwOpError(r.error);
+        return finalizeCommit(ref, reg, r.commit, actor);
+    }),
+);
+
+export const createBaseline = onCall(
+    OPTS,
+    wrapCallableHandler("createBaseline", WRITE, async (request: CallableRequest<RegTarget & BaselineInput>) => {
+        const { actor, orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        const r = await engineCreateBaseline(state, request.data, { today: todayKST(), commitId: `C-${randomUUID()}` });
+        if (!r.ok) throwOpError(r.error);
+        return finalizeCommit(ref, reg, r.commit, actor);
+    }),
+);
+
+// ───────────────────────── 단순 정정 (편집 권한) ─────────────────────────
+
+export const previewCorrection = onCall(
+    OPTS,
+    wrapCallableHandler("previewCorrection", WRITE, async (request: CallableRequest<RegTarget & CorrectionInput>) => {
+        const { orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        const r = await enginePreviewCorrection(state, request.data);
+        if (!r.ok) throwOpError(r.error);
+        const { ok: _ok, ...plan } = r;
+        return plan;
+    }),
+);
+
+export const applyCorrection = onCall(
+    OPTS,
+    wrapCallableHandler("applyCorrection", WRITE, async (request: CallableRequest<RegTarget & CorrectionInput & { planHash: string }>) => {
+        const { actor, orgId, regId, ref, reg } = await editorContext(request);
+        const state = await loadState(orgId, regId, ref, reg);
+        const correctionId = `R-${randomUUID()}`;
+        const r = await engineApplyCorrection(state, request.data, { correctionId });
+        if (!r.ok) throwOpError(r.error);
+
+        const rev = r.draftChanged ? await writeDraftRevision(ref, r.draft, "correctionSync", stamp(actor)) : null;
+        await guardedUpdate(ref, guardOf(reg), (tx, current) => {
+            tx.create(ref.collection("corrections").doc(correctionId), {
+                ...r.correction,
+                status: "COMMITTED",
+                createdAt: FieldValue.serverTimestamp(),
+                createdBy: stamp(actor),
+            });
+            tx.set(ref.collection("preservedHistory").doc(r.preservedHistory.commitId), {
+                ...r.preservedHistory,
+                basis: "correction",
+                createdAt: FieldValue.serverTimestamp(),
+                createdBy: stamp(actor),
+            });
+            tx.update(ref, {
+                ...(rev ? draftPointerUpdate(tx, ref, current, rev, stamp(actor)) : {}),
+                headSnapshotHash: r.headSnapshotHash,
+                correctionSeq: FieldValue.increment(1),
+                historyVersion: FieldValue.increment(1),
+                updatedAt: FieldValue.serverTimestamp(),
+                updatedBy: stamp(actor),
+            });
+        });
+        return { correctionId, headSnapshotHash: r.headSnapshotHash, draftHash: rev?.hash ?? (await hashArticles(state.draft)) };
+    }),
+);
+
+// ───────────────────────── 표시 캐시 (조회 사용자) ─────────────────────────
+
+/**
+ * 버전 표시 데이터 — 설계 04 D-6.
+ * 지금은 매 호출 계산해서 돌려준다. 캐시(views/{commitId})는 조회량이 늘면 붙인다.
+ */
+export const getVersionView = onCall(
+    OPTS,
+    wrapCallableHandler("getVersionView", {}, async (request: CallableRequest<RegTarget & { commitId: string }>) => {
+        const actor = actorOf(request);
+        const { orgId, regId } = target(request.data);
+        if (actor.orgId !== orgId) throw new HttpsError("permission-denied", "이 기관의 규정에 접근할 권한이 없습니다.");
+        const { ref, reg } = await getRegulation(orgId, regId);
+        const state = await loadState(orgId, regId, ref, reg);
+        return buildVersionView(state, str(request.data.commitId, "commitId"));
+    }),
+);

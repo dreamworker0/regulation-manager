@@ -1,0 +1,25 @@
+rules_version = '2';
+
+function isSuperAdmin() {
+  return request.auth != null && request.auth.token.role == 'superAdmin';
+}
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // 기관 고유번호증·사업자등록증 사본(정부 발급 개인정보) — 업로드는 submitOrgApplication(Admin SDK).
+    // 읽기는 superAdmin 전용, 앱은 getOrgDocumentUrl이 발급하는 단기 서명 URL로만 표시한다.
+    match /organizations/{orgId}/{fileName} {
+      allow read: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // 규정 백업 파일 — 서버만 쓰고, 다운로드는 서명 URL로만 (설계 04 §3.7)
+    match /backups/{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
