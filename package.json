@@ -1,0 +1,17 @@
+{
+  "name": "regulation-manager",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "운영규정 관리 — 사회복지기관용 규정 버전 관리 (차량운행일지 보일러플레이트 기반)",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3",
+    "vitest": "^5.0.4"
+  }
+}
