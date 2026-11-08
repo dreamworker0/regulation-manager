@@ -2,15 +2,16 @@
  * Firebase 초기화.
  *
  * - VITE_USE_EMULATOR=true면 Auth·Firestore·Functions 에뮬레이터에 연결한다(로컬 개발·E2E).
- * - VITE_RECAPTCHA_SITE_KEY가 있으면 App Check(reCAPTCHA v3)를 켠다. ocrDocument는 App Check를
- *   강제하므로 운영에서는 이 키가 있어야 서류 OCR이 동작한다.
+ * - VITE_RECAPTCHA_SITE_KEY가 있으면 App Check(reCAPTCHA Enterprise)를 켠다. joinOrganization·ocrDocument 등
+ *   기관 관련 함수가 App Check를 강제하므로 운영에서는 이 키가 없으면 직원 합류가 안 된다.
+ *   키는 gcloud로 만들고 App Check에 등록했다(배포 안내 docs/DEPLOY.md). 사이트 키는 공개값이다.
  * - 오프라인 우선(IndexedDB 캐시)은 쓰지 않는다 — 규정 편집은 온라인 전제다(설계 04 §8).
  */
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 export const USE_EMULATOR = import.meta.env.VITE_USE_EMULATOR === 'true';
 
@@ -25,7 +26,7 @@ const app = initializeApp({
 
 const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY as string | undefined;
 if (!USE_EMULATOR && siteKey && typeof window !== 'undefined') {
-    initializeAppCheck(app, { provider: new ReCaptchaV3Provider(siteKey), isTokenAutoRefreshEnabled: true });
+    initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(siteKey), isTokenAutoRefreshEnabled: true });
 }
 
 export const auth = getAuth(app);
