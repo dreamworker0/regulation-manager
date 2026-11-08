@@ -1,0 +1,149 @@
+/**
+ * 신구조문대비표 (COMPARE-01).
+ * 기준: 빈 상태 또는 확정본 / 대상: 확정본 또는 작업 초안(편집 권한자만).
+ * 기본 선택: 편집 권한자는 "최신 확정본 → 초안", 그 외는 "직전 확정본 → 최신 확정본".
+ * 비교 대상은 정정이 반영된 확정본이다. 초안 대비표에는 "승인·확정된 규정이 아님"을 표시한다.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { applyCorrections, prepareComparison, type Article } from '../../../../shared/regulation';
+import { useReg } from '../RegulationPage';
+import { loadDraft } from '../../../lib/regulationData';
+import { errorMessage } from '../../../lib/callables';
+import { downloadComparisonDocx } from '../../../lib/exportDocx';
+import { useHistorySources } from './useVersionView';
+import { Card, Notice, Spinner } from '../../../components/common/ui';
+
+const EMPTY = 'EMPTY';
+const DRAFT = 'DRAFT';
+
+export default function CompareTab() {
+    const { orgId, reg, commits, canEdit } = useReg();
+    const last = commits[commits.length - 1];
+    const prev = commits[commits.length - 2];
+    const [base, setBase] = useState<string>(canEdit ? (last?.id ?? EMPTY) : (prev?.id ?? EMPTY));
+    const [target, setTarget] = useState<string>(canEdit ? DRAFT : (last?.id ?? DRAFT));
+    const [reason, setReason] = useState('');
+    const [draft, setDraft] = useState<Article[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const { sources, error: srcError } = useHistorySources(orgId, reg.id, commits, reg.correctionSeq);
+
+    useEffect(() => {
+        if (target !== DRAFT && base !== DRAFT) return;
+        loadDraft(orgId, reg).then(setDraft).catch((e) => setError(errorMessage(e)));
+    }, [orgId, reg, target, base]);
+
+    const rowsOf = (key: string): Article[] | null => {
+        if (key === EMPTY) return [];
+        if (key === DRAFT) return draft;
+        const rec = sources?.commits.find((c) => c.id === key);
+        return rec ? applyCorrections(rec, sources?.corrections) : null;
+    };
+    const labelOf = (key: string) => (key === EMPTY ? 'EMPTY' : key === DRAFT ? 'DRAFT' : (commits.find((c) => c.id === key)?.version ?? key));
+    const targetCommit = commits.find((c) => c.id === target);
+
+    const result = useMemo(() => {
+        const b = rowsOf(base);
+        const t = rowsOf(target);
+        if (!b || !t) return null;
+        return prepareComparison(b, t, {
+            baseLabel: labelOf(base),
+            targetLabel: labelOf(target),
+            isDraft: target === DRAFT,
+            reason,
+            targetCommitReason: targetCommit?.reason,
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [base, target, reason, sources, draft]);
+
+    const options = (
+        <>
+            {commits.map((c) => (
+                <option key={c.id} value={c.id}>
+                    {c.version} (시행 {c.effective})
+                </option>
+            ))}
+        </>
+    );
+
+    return (
+        <div className="space-y-4">
+            <Card className="print:hidden">
+                <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                        <label className="label" htmlFor="cmp-base">현행 (기준)</label>
+                        <select id="cmp-base" className="input" value={base} onChange={(e) => setBase(e.target.value)}>
+                            <option value={EMPTY}>빈 상태 (제정)</option>
+                            {options}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="label" htmlFor="cmp-target">개정안 (대상)</label>
+                        <select id="cmp-target" className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
+                            {options}
+                            {canEdit && <option value={DRAFT}>작업 초안</option>}
+                        </select>
+                    </div>
+                    <div>
+                        <label className="label" htmlFor="cmp-reason">개정 사유 (선택)</label>
+                        <input id="cmp-reason" className="input" maxLength={4000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={target === DRAFT ? '' : '비우면 확정 사유 사용'} />
+                    </div>
+                </div>
+                <div className="mt-3 flex gap-2">
+                    <button type="button" className="btn-secondary" disabled={!result?.ok} onClick={() => window.print()}>인쇄·PDF</button>
+                    <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={!result?.ok}
+                        onClick={() =>
+                            result?.ok &&
+                            void downloadComparisonDocx({ regulationName: reg.name, baseLabel: labelOf(base), targetLabel: labelOf(target), reason: result.reason, warning: result.warning, groups: result.result.groups })
+                        }
+                    >
+                        DOCX 저장
+                    </button>
+                </div>
+            </Card>
+
+            {(error || srcError) && <Notice tone="error">{error || srcError}</Notice>}
+            {!result ? (
+                <Spinner />
+            ) : !result.ok ? (
+                <Notice tone={result.code === 'NO_CHANGES' ? 'info' : 'warning'}>{result.message}</Notice>
+            ) : (
+                <article className="rounded-2xl border border-surface-200 bg-white p-4 sm:p-6">
+                    <h2 className="text-center text-lg font-bold">{reg.name} 신구조문대비표</h2>
+                    <p className="text-center text-sm text-surface-500">{labelOf(base)} → {labelOf(target)} · 변경 조문 {result.result.total}개</p>
+                    {result.warning && <p className="mt-2 text-center text-sm font-semibold text-red-700">※ {result.warning}</p>}
+                    {result.reason && <p className="mt-2 text-sm"><b>개정 사유:</b> {result.reason}</p>}
+                    <div className="mt-4 overflow-x-auto">
+                        <table className="w-full min-w-[640px] border-collapse text-sm">
+                            <thead>
+                                <tr className="bg-surface-100">
+                                    <th className="w-[38%] border border-surface-200 p-2">현행</th>
+                                    <th className="w-[38%] border border-surface-200 p-2">개정안</th>
+                                    <th className="border border-surface-200 p-2">개정 내용 및 사유</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {result.result.groups.map((g) => (
+                                    <tr key={g.rootId} className="align-top">
+                                        {[g.before, g.after].map((lines, k) => (
+                                            <td key={k} className="border border-surface-200 p-2">
+                                                {lines.map((l, i) => (
+                                                    <p key={i} className={`whitespace-pre-wrap ${l.changed ? (k === 0 ? 'bg-red-50' : 'bg-accent-50') : ''}`} style={{ paddingLeft: `${l.indent}rem` }}>
+                                                        {l.text}
+                                                    </p>
+                                                ))}
+                                            </td>
+                                        ))}
+                                        <td className="border border-surface-200 p-2 text-surface-600">{g.summary}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            )}
+        </div>
+    );
+}

@@ -1,0 +1,86 @@
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './hooks/useAuth';
+import { AppShell } from './components/common/AppShell';
+import { RequireAuth, RequireOrg, RequireOrgAdmin, RequireSuperAdmin } from './components/common/guards';
+import { FullPageSpinner } from './components/common/ui';
+
+// 공개·가입 흐름 (차량운행일지에서 이식)
+const LandingPage = lazy(() => import('./pages/public/LandingPage'));
+const LoginPage = lazy(() => import('./pages/public/LoginPage'));
+const OrgApplicationPage = lazy(() => import('./pages/public/OrgApplicationPage'));
+const InviteCodePage = lazy(() => import('./pages/public/InviteCodePage'));
+const PendingApprovalPage = lazy(() => import('./pages/public/PendingApprovalPage'));
+const DisabledPage = lazy(() => import('./pages/public/DisabledPage'));
+const TermsPage = lazy(() => import('./pages/public/TermsPage'));
+const PrivacyPage = lazy(() => import('./pages/public/PrivacyPage'));
+// 운영
+const OrgApplicationsPage = lazy(() => import('./pages/super/OrgApplicationsPage'));
+const EmployeesPage = lazy(() => import('./pages/admin/EmployeesPage'));
+// 규정
+const RegulationListPage = lazy(() => import('./pages/regulations/RegulationListPage'));
+const RegulationPage = lazy(() => import('./pages/regulations/RegulationPage'));
+
+export default function App() {
+    return (
+        <AuthProvider>
+            <BrowserRouter>
+                <Suspense fallback={<FullPageSpinner />}>
+                    <Routes>
+                        <Route path="/" element={<LandingPage />} />
+                        <Route path="/login" element={<LoginPage />} />
+                        <Route path="/apply" element={<OrgApplicationPage />} />
+                        <Route path="/pending" element={<PendingApprovalPage />} />
+                        <Route path="/terms" element={<TermsPage />} />
+                        <Route path="/privacy" element={<PrivacyPage />} />
+                        <Route path="/disabled" element={<DisabledPage />} />
+                        <Route
+                            path="/join"
+                            element={
+                                <RequireAuth>
+                                    <InviteCodePage />
+                                </RequireAuth>
+                            }
+                        />
+
+                        <Route
+                            path="/super"
+                            element={
+                                <RequireSuperAdmin>
+                                    <AppShell />
+                                </RequireSuperAdmin>
+                            }
+                        >
+                            <Route index element={<OrgApplicationsPage />} />
+                            <Route path="applications" element={<OrgApplicationsPage />} />
+                        </Route>
+
+                        <Route
+                            path="/app"
+                            element={
+                                <RequireOrg>
+                                    <AppShell />
+                                </RequireOrg>
+                            }
+                        >
+                            <Route index element={<RegulationListPage />} />
+                            <Route path="r/:regId/*" element={<RegulationPage />} />
+                            <Route
+                                path="admin/employees"
+                                element={
+                                    <RequireOrgAdmin>
+                                        <EmployeesPage />
+                                    </RequireOrgAdmin>
+                                }
+                            />
+                        </Route>
+
+                        {/* 알림톡·이메일의 기관 신청 심사 링크 */}
+                        <Route path="/super-admin/applications" element={<Navigate to="/super/applications" replace />} />
+                        <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
+                </Suspense>
+            </BrowserRouter>
+        </AuthProvider>
+    );
+}

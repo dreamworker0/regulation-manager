@@ -1,0 +1,140 @@
+/**
+ * 로그인 상태 — Firebase Auth 사용자 + users/{uid} 문서 + 커스텀 클레임.
+ *
+ * 권한 판단의 근거는 **클레임**(role, orgId)이다. Rules와 Functions가 클레임을 보기 때문이다.
+ * 클레임은 users 문서가 바뀌면 서버 트리거(setCustomClaims)가 갱신하는데, 브라우저의 ID 토큰은
+ * 저절로 새로 받지 않는다. 그래서 users 문서의 role·organizationId가 토큰 클레임과 다르면
+ * 토큰을 강제로 새로 받는다(가입 직후 "권한 없음"이 뜨는 문제 방지 — 차량운행일지 claimsSync와 같은 이유).
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, type User } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, db, googleProvider } from '../lib/firebase';
+
+export type Role = 'superAdmin' | 'admin' | 'employee';
+
+export interface UserDoc {
+    email?: string;
+    name?: string;
+    role?: Role;
+    organizationId?: string | null;
+    status?: 'active' | 'disabled';
+    phone?: string;
+}
+
+interface Claims {
+    role: Role | null;
+    orgId: string | null;
+}
+
+export interface AuthState {
+    user: User | null;
+    userDoc: UserDoc | null;
+    /** 토큰 클레임 기준 권한 */
+    role: Role | null;
+    orgId: string | null;
+    isSuperAdmin: boolean;
+    isAdmin: boolean;
+    loading: boolean;
+    signInWithGoogle: () => Promise<void>;
+    signOut: () => Promise<void>;
+    /** 서버가 클레임을 바꾼 직후(가입·역할 변경) 토큰을 새로 받는다 */
+    refreshClaims: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+async function readClaims(user: User, force = false): Promise<Claims> {
+    const t = await user.getIdTokenResult(force);
+    const role = (t.claims.role as Role | undefined) ?? null;
+    const orgId = (t.claims.orgId as string | undefined) || null;
+    return { role, orgId };
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+    const [user, setUser] = useState<User | null>(null);
+    const [userDoc, setUserDoc] = useState<UserDoc | null>(null);
+    const [claims, setClaims] = useState<Claims>({ role: null, orgId: null });
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        let unsubDoc: (() => void) | null = null;
+        const unsubAuth = onAuthStateChanged(auth, async (u) => {
+            unsubDoc?.();
+            unsubDoc = null;
+            setUser(u);
+            if (!u) {
+                setUserDoc(null);
+                setClaims({ role: null, orgId: null });
+                setLoading(false);
+                return;
+            }
+            setLoading(true);
+            setClaims(await readClaims(u));
+            unsubDoc = onSnapshot(
+                doc(db, 'users', u.uid),
+                async (snap) => {
+                    const data = snap.exists() ? (snap.data() as UserDoc) : null;
+                    setUserDoc(data);
+                    // 문서와 클레임이 다르면 서버 트리거가 클레임을 갱신했을 것이므로 토큰을 새로 받는다
+                    const current = await readClaims(u);
+                    const wantRole = data?.role ?? null;
+                    const wantOrg = data?.organizationId || null;
+                    if (data && (current.role !== wantRole || current.orgId !== wantOrg)) {
+                        // 트리거가 끝나기 전일 수 있어 잠시 뒤 한 번 더
+                        for (const wait of [0, 1500, 4000]) {
+                            await new Promise((r) => setTimeout(r, wait));
+                            const fresh = await readClaims(u, true);
+                            setClaims(fresh);
+                            if (fresh.role === wantRole && fresh.orgId === wantOrg) break;
+                        }
+                    } else {
+                        setClaims(current);
+                    }
+                    setLoading(false);
+                },
+                () => {
+                    setUserDoc(null);
+                    setLoading(false);
+                },
+            );
+        });
+        return () => {
+            unsubDoc?.();
+            unsubAuth();
+        };
+    }, []);
+
+    const signInWithGoogle = useCallback(async () => {
+        await signInWithPopup(auth, googleProvider);
+    }, []);
+    const signOut = useCallback(async () => {
+        await fbSignOut(auth);
+    }, []);
+    const refreshClaims = useCallback(async () => {
+        if (auth.currentUser) setClaims(await readClaims(auth.currentUser, true));
+    }, []);
+
+    const value = useMemo<AuthState>(
+        () => ({
+            user,
+            userDoc,
+            role: claims.role,
+            orgId: claims.orgId,
+            isSuperAdmin: claims.role === 'superAdmin',
+            isAdmin: claims.role === 'admin',
+            loading,
+            signInWithGoogle,
+            signOut,
+            refreshClaims,
+        }),
+        [user, userDoc, claims, loading, signInWithGoogle, signOut, refreshClaims],
+    );
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthState {
+    const ctx = useContext(AuthContext);
+    if (!ctx) throw new Error('useAuth는 AuthProvider 안에서만 쓸 수 있습니다.');
+    return ctx;
+}

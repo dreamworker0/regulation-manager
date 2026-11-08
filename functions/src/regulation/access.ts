@@ -40,9 +40,21 @@ export function requireOrgMember(actor: Actor, orgId: string): void {
     }
 }
 
-export function requireOrgAdmin(actor: Actor, orgId: string): void {
+/**
+ * 사용자 문서 기준 활성 여부. 비활성화 직후에는 아직 만료되지 않은 ID 토큰에 옛 클레임이 남아 있으므로
+ * (최대 1시간) 쓰기 경로는 클레임만 믿지 않고 문서를 다시 확인한다.
+ */
+async function requireActiveMember(actor: Actor, orgId: string): Promise<void> {
+    const data = (await db.doc(`users/${actor.uid}`).get()).data() ?? {};
+    if (data.organizationId !== orgId || data.status === "disabled") {
+        throw new HttpsError("permission-denied", "이 기관에서 사용할 수 있는 상태가 아닙니다.");
+    }
+}
+
+export async function requireOrgAdmin(actor: Actor, orgId: string): Promise<void> {
     requireOrgMember(actor, orgId);
     if (actor.role !== "admin") throw new HttpsError("permission-denied", "기관관리자만 할 수 있습니다.");
+    await requireActiveMember(actor, orgId);
 }
 
 /** 편집 권한: 기관관리자 또는 이 규정의 편집자(활성 사용자) */
@@ -51,15 +63,10 @@ export async function requireEditor(actor: Actor, orgId: string, reg: Regulation
     if (reg.status === "archived") {
         throw new HttpsError("failed-precondition", "보관된 규정은 수정할 수 없습니다.");
     }
-    if (actor.role === "admin") return;
-    if (!(reg.editorUids ?? []).includes(actor.uid)) {
+    if (actor.role !== "admin" && !(reg.editorUids ?? []).includes(actor.uid)) {
         throw new HttpsError("permission-denied", "이 규정의 편집자로 지정되지 않았습니다.");
     }
-    const user = await db.doc(`users/${actor.uid}`).get();
-    const data = user.data() ?? {};
-    if (data.organizationId !== orgId || data.status === "disabled") {
-        throw new HttpsError("permission-denied", "이 규정을 편집할 수 있는 상태가 아닙니다.");
-    }
+    await requireActiveMember(actor, orgId);
 }
 
 /** 편집 권한 여부만 (예외 없이) — 초안 반환 여부 판단용 */

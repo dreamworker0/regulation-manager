@@ -5,6 +5,7 @@
  * 심사 화면에서 문서를 표시할 때 이 콜러블이 superAdmin에게만 5분 만료 서명 URL을 발급한다.
  * 접근 통제는 여기(역할 검증)와 Storage 보안 규칙으로 이원화된다.
  */
+import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
@@ -35,7 +36,7 @@ function assertSafeOrgPath(filePath: string, orgId: string): void {
 export const getOrgDocumentUrl = onCall(
     {
         region: "asia-northeast3",
-        enforceAppCheck: true,
+        enforceAppCheck: ENFORCE_APP_CHECK,
     },
     async (request) => {
         if (!request.auth) {

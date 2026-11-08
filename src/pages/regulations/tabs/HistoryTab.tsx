@@ -1,0 +1,166 @@
+/**
+ * 개정이력 (HISTORY-01) — 버전 목록, 버전별 변경 전후, 조항별 이력, 초안으로 복원.
+ * 복원은 초안만 바꾼다. 공식 확정본·이력은 그대로다. 확인 문구를 정확히 입력해야 한다.
+ */
+import { useEffect, useState } from 'react';
+import { articleHistory, hashArticles, RESTORE_CONFIRM_TEXT, type CommitRecord, type ArticleHistoryEntry, type Article } from '../../../../shared/regulation';
+import { useReg } from '../RegulationPage';
+import { loadCommitRecord, loadDraft, type CommitMeta } from '../../../lib/regulationData';
+import { callFn, errorMessage } from '../../../lib/callables';
+import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
+import { Card, Notice, Spinner } from '../../../components/common/ui';
+
+function Value({ a }: { a: Article | null }) {
+    if (!a) return <span className="text-surface-400">(없음)</span>;
+    return (
+        <span className="whitespace-pre-wrap">
+            {articleHead(a)} {a.body}
+            {a.note && <span className="block text-xs text-surface-500">[비고] {a.note.startsWith('@@') ? '(별지 표·원문 연혁)' : a.note}</span>}
+        </span>
+    );
+}
+
+export default function HistoryTab() {
+    const { orgId, reg, commits, canEdit } = useReg();
+    const [selected, setSelected] = useState<CommitMeta | null>(null);
+    const [record, setRecord] = useState<CommitRecord | null>(null);
+    const [articleTrail, setArticleTrail] = useState<{ title: string; entries: ArticleHistoryEntry[] } | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [confirmText, setConfirmText] = useState('');
+    const [restoreMsg, setRestoreMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+    const ordered = [...commits].reverse();
+
+    useEffect(() => {
+        if (!selected) return;
+        setRecord(null);
+        setArticleTrail(null);
+        setRestoreMsg(null);
+        loadCommitRecord(orgId, reg.id, selected).then(setRecord).catch((e) => setError(errorMessage(e)));
+    }, [orgId, reg.id, selected]);
+
+    async function showArticle(id: string, title: string) {
+        const all = await Promise.all(commits.map((c) => loadCommitRecord(orgId, reg.id, c)));
+        setArticleTrail({ title, entries: articleHistory(all, id) });
+    }
+
+    async function restore() {
+        if (!selected) return;
+        setRestoreMsg(null);
+        try {
+            const draft = await loadDraft(orgId, reg);
+            await callFn('restoreCommitToDraft', { orgId, regId: reg.id, commitId: selected.id, expectedHash: await hashArticles(draft), confirmText });
+            setRestoreMsg({ tone: 'success', text: `초안을 ${selected.version} 내용으로 바꿨습니다. 공식 확정본은 그대로입니다.` });
+            setConfirmText('');
+        } catch (e) {
+            setRestoreMsg({ tone: 'error', text: errorMessage(e) });
+        }
+    }
+
+    if (commits.length === 0) return <Notice tone="info">아직 확정된 버전이 없습니다.</Notice>;
+
+    return (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <section className="space-y-2">
+                {ordered.map((c) => (
+                    <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setSelected(c)}
+                        className={`w-full rounded-xl border px-4 py-3 text-left ${selected?.id === c.id ? 'border-primary-400 bg-primary-50' : 'border-surface-200 bg-white hover:border-primary-200'}`}
+                    >
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">{c.version}</span>
+                            {c.mode === 'BASELINE' && <span className="badge-neutral">기준본</span>}
+                            <span className="text-sm text-surface-500">시행 {c.effective} · 승인 {c.approved}</span>
+                        </div>
+                        <p className="mt-1 line-clamp-2 text-sm text-surface-600">{c.reason}</p>
+                        <p className="mt-1 text-xs text-surface-400">
+                            {c.mode === 'BASELINE'
+                                ? `${c.changeCount}개 항목 이관`
+                                : `신설 ${c.changeSummary.added} · 수정 ${c.changeSummary.modified} · 삭제 ${c.changeSummary.deleted} · 이동 ${c.changeSummary.moved}`}
+                        </p>
+                    </button>
+                ))}
+            </section>
+
+            <section className="space-y-3">
+                {error && <Notice tone="error">{error}</Notice>}
+                {!selected ? (
+                    <Notice tone="info">왼쪽에서 버전을 고르면 변경 내용을 보여줍니다.</Notice>
+                ) : !record ? (
+                    <Spinner />
+                ) : (
+                    <>
+                        <Card>
+                            <h2 className="font-semibold">{selected.version} 상세</h2>
+                            <dl className="mt-2 grid grid-cols-[6rem_1fr] gap-y-1 text-sm">
+                                <dt className="text-surface-500">승인일</dt><dd>{selected.approved}</dd>
+                                <dt className="text-surface-500">시행일</dt><dd>{selected.effective}</dd>
+                                <dt className="text-surface-500">사유</dt><dd className="whitespace-pre-wrap">{selected.reason}</dd>
+                                <dt className="text-surface-500">승인 근거</dt><dd>{selected.basis}</dd>
+                                {selected.source && (<><dt className="text-surface-500">원본 출처</dt><dd>{selected.source}</dd></>)}
+                                {selected.createdBy && (<><dt className="text-surface-500">등록자</dt><dd>{selected.createdBy.name}</dd></>)}
+                            </dl>
+                        </Card>
+                        {selected.mode !== 'BASELINE' && (
+                            <Card>
+                                <h3 className="font-semibold">변경 {record.changes.length}건</h3>
+                                <ul className="mt-2 divide-y divide-surface-100 text-sm">
+                                    {record.changes.map((ch) => {
+                                        const a = (ch.after ?? ch.before)!;
+                                        return (
+                                            <li key={ch.articleId} className="py-2">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className={KIND_BADGE[ch.kind] ?? 'badge-neutral'}>{ch.kind}</span>
+                                                    <span className="font-medium">{a.type} {articleHead(a)}</span>
+                                                    {ch.fields.length > 0 && <span className="text-surface-400">({ch.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
+                                                    <button type="button" className="ml-auto text-xs text-primary-700 underline" onClick={() => void showArticle(ch.articleId, `${a.type} ${articleHead(a)}`)}>
+                                                        이 조문의 이력
+                                                    </button>
+                                                </div>
+                                                {(ch.kind === '수정' || ch.kind === '이동') && (
+                                                    <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                                                        <div className="rounded bg-red-50 p-2"><Value a={ch.before} /></div>
+                                                        <div className="rounded bg-accent-50 p-2"><Value a={ch.after} /></div>
+                                                    </div>
+                                                )}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            </Card>
+                        )}
+                        {articleTrail && (
+                            <Card>
+                                <h3 className="font-semibold">{articleTrail.title} — 조문별 이력</h3>
+                                <ul className="mt-2 space-y-1 text-sm">
+                                    {articleTrail.entries.map((e) => (
+                                        <li key={e.commitId}>
+                                            <span className={KIND_BADGE[e.kind] ?? 'badge-neutral'}>{e.kind}</span> {e.version} · 승인 {e.approved} · 시행 {e.effective} — {e.reason}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </Card>
+                        )}
+                        {canEdit && (
+                            <Card>
+                                <h3 className="font-semibold">이 버전으로 초안 복원</h3>
+                                <p className="mt-1 text-sm text-surface-500">
+                                    현재 작업 초안을 {selected.version}(정정 반영) 내용으로 통째로 바꿉니다. 공식 확정본과 이력은 바뀌지 않습니다. 계속하려면 <b>{RESTORE_CONFIRM_TEXT}</b>를 입력하세요.
+                                </p>
+                                <div className="mt-2 flex gap-2">
+                                    <label className="sr-only" htmlFor="restore-confirm">확인 문구</label>
+                                    <input id="restore-confirm" className="input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={RESTORE_CONFIRM_TEXT} />
+                                    <button type="button" className="btn-danger shrink-0" disabled={confirmText !== RESTORE_CONFIRM_TEXT} onClick={() => void restore()}>
+                                        복원
+                                    </button>
+                                </div>
+                                {restoreMsg && <div className="mt-2"><Notice tone={restoreMsg.tone}>{restoreMsg.text}</Notice></div>}
+                            </Card>
+                        )}
+                    </>
+                )}
+            </section>
+        </div>
+    );
+}

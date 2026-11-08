@@ -1,0 +1,139 @@
+/**
+ * DOCX 출력 (EXPORT-01) — 확정본 문서와 신구조문대비표.
+ *
+ * docx 라이브러리는 무거워서 출력 버튼을 누를 때만 불러온다(동적 import).
+ * 별지 표는 셀 병합(rowspan/colspan)까지 재구성한다. 파일명은 shared/compare의 규칙을 쓴다.
+ */
+import {
+    noteToLines,
+    parseRichNote,
+    regulationFileName,
+    comparisonFileName,
+    type CompareGroup,
+    type RichTable,
+} from '../../shared/regulation';
+import type { CommitMeta } from './regulationData';
+import type { DisplayArticle } from '../components/regulation/articleView';
+import { articleHead } from '../components/regulation/articleView';
+
+const INDENT_TWIP: Record<string, number> = { 항: 400, 호: 800, 목: 1200 };
+const FONT = '맑은 고딕';
+
+function save(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${name}.docx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function tableFrom(t: RichTable) {
+    const d = await import('docx');
+    return new d.Table({
+        width: { size: 100, type: d.WidthType.PERCENTAGE },
+        rows: t.rows.map(
+            (row) =>
+                new d.TableRow({
+                    children: row.map(
+                        (c) =>
+                            new d.TableCell({
+                                rowSpan: c.rowspan > 1 ? c.rowspan : undefined,
+                                columnSpan: c.colspan > 1 ? c.colspan : undefined,
+                                shading: c.header ? { fill: 'EEF2F7', type: d.ShadingType.CLEAR, color: 'auto' } : undefined,
+                                children: c.text.split('\n').map((l) => new d.Paragraph({ children: [new d.TextRun({ text: l, bold: c.header, font: FONT })] })),
+                            }),
+                    ),
+                }),
+        ),
+    });
+}
+
+export async function downloadRegulationDocx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[]) {
+    const d = await import('docx');
+    const children: (InstanceType<typeof d.Paragraph> | InstanceType<typeof d.Table>)[] = [
+        new d.Paragraph({ heading: d.HeadingLevel.TITLE, alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ text: regulationName, font: FONT })] }),
+        new d.Paragraph({
+            alignment: d.AlignmentType.CENTER,
+            children: [new d.TextRun({ text: `${commit.version} | 시행 ${commit.effective} | 승인 ${commit.approved}`, size: 20, color: '555555', font: FONT })],
+        }),
+        new d.Paragraph({
+            children: [new d.TextRun({ text: `${commit.mode === 'BASELINE' ? '기준본 이관 사유' : '개정 사유'}: ${commit.reason}`, size: 20, color: '555555', font: FONT })],
+        }),
+        new d.Paragraph({ text: '' }),
+    ];
+    for (const a of rows) {
+        const heading = a.type === '장' || a.type === '절' || a.type === '부칙' || a.type === '별표';
+        const head = articleHead(a);
+        const runs = [
+            ...(head ? [new d.TextRun({ text: head + (a.body ? ' ' : ''), bold: heading || a.type === '조', font: FONT })] : []),
+            ...a.body.split('\n').flatMap((l, i) => [new d.TextRun({ text: l, break: i > 0 ? 1 : 0, font: FONT })]),
+            ...(a.inlineHistory ? [new d.TextRun({ text: ' ' + a.inlineHistory, color: '1D4ED8', font: FONT })] : []),
+        ];
+        children.push(
+            new d.Paragraph({
+                indent: { left: INDENT_TWIP[a.type] ?? 0 },
+                spacing: { before: heading ? 240 : 60 },
+                children: runs,
+            }),
+        );
+        if (a.blockHistory) {
+            children.push(new d.Paragraph({ indent: { left: INDENT_TWIP[a.type] ?? 0 }, children: [new d.TextRun({ text: a.blockHistory, color: '1D4ED8', font: FONT })] }));
+        }
+        const note = parseRichNote(a.note);
+        if (note.ok) {
+            if (note.value.plainNote) {
+                children.push(new d.Paragraph({ children: [new d.TextRun({ text: note.value.plainNote, size: 20, color: '555555', font: FONT })] }));
+            }
+            for (const [i, t] of note.value.tables.entries()) {
+                children.push(new d.Paragraph({ children: [new d.TextRun({ text: `[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, bold: true, font: FONT })] }));
+                children.push(await tableFrom(t));
+            }
+        }
+    }
+    const doc = new d.Document({ sections: [{ children }] });
+    save(await d.Packer.toBlob(doc), regulationFileName(regulationName, commit.version, commit.effective));
+}
+
+export async function downloadComparisonDocx(opts: {
+    regulationName: string;
+    baseLabel: string;
+    targetLabel: string;
+    reason: string;
+    warning: string | null;
+    groups: CompareGroup[];
+}) {
+    const d = await import('docx');
+    const cellText = (lines: { text: string; indent: number }[]) =>
+        lines.map((l) => new d.Paragraph({ indent: { left: l.indent * 300 }, children: [new d.TextRun({ text: l.text, font: FONT, size: 20 })] }));
+    const headerCell = (t: string) =>
+        new d.TableCell({ shading: { fill: 'EEF2F7', type: d.ShadingType.CLEAR, color: 'auto' }, children: [new d.Paragraph({ alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ text: t, bold: true, font: FONT })] })] });
+    const table = new d.Table({
+        width: { size: 100, type: d.WidthType.PERCENTAGE },
+        rows: [
+            new d.TableRow({ tableHeader: true, children: [headerCell('현행'), headerCell('개정안'), headerCell('개정 내용 및 사유')] }),
+            ...opts.groups.map(
+                (g) =>
+                    new d.TableRow({
+                        children: [
+                            new d.TableCell({ width: { size: 38, type: d.WidthType.PERCENTAGE }, children: cellText(g.before) }),
+                            new d.TableCell({ width: { size: 38, type: d.WidthType.PERCENTAGE }, children: cellText(g.after) }),
+                            new d.TableCell({ width: { size: 24, type: d.WidthType.PERCENTAGE }, children: [new d.Paragraph({ children: [new d.TextRun({ text: g.summary, font: FONT, size: 20 })] })] }),
+                        ],
+                    }),
+            ),
+        ],
+    });
+    const children = [
+        new d.Paragraph({ heading: d.HeadingLevel.TITLE, alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ text: `${opts.regulationName} 신구조문대비표`, font: FONT })] }),
+        new d.Paragraph({ alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ text: `${opts.baseLabel} → ${opts.targetLabel}`, color: '555555', font: FONT })] }),
+        ...(opts.warning ? [new d.Paragraph({ children: [new d.TextRun({ text: `※ ${opts.warning}`, bold: true, color: 'B91C1C', font: FONT })] })] : []),
+        ...(opts.reason ? [new d.Paragraph({ children: [new d.TextRun({ text: `개정 사유: ${opts.reason}`, font: FONT })] })] : []),
+        new d.Paragraph({ text: '' }),
+        table,
+    ];
+    const doc = new d.Document({ sections: [{ properties: { page: { size: { orientation: d.PageOrientation.LANDSCAPE } } }, children }] });
+    save(await d.Packer.toBlob(doc), comparisonFileName(opts.regulationName, opts.baseLabel, opts.targetLabel));
+}
+
+export { noteToLines };

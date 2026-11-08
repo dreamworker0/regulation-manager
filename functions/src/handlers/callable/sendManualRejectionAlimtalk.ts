@@ -4,6 +4,7 @@
  * 프론트엔드에서 관리자가 반려 버튼을 누를 때, 반려 이메일과 함께 호출됩니다.
  * 서버 환경변수(ALIMTALK_PROXY_URL/TOKEN)를 사용하여 알림톡을 발송합니다.
  */
+import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall } from "firebase-functions/v2/https";
 import { sendRejectionAlimtalk } from "../../services/alimtalk/sendAlimtalk";
 import { loadOrgForManualAlimtalk } from "../../services/alimtalk/manualSendHelpers";
@@ -12,7 +13,7 @@ import { getKSTDateString } from "../../utils/kstDate";
 import { ALIMTALK_PROXY_TOKEN } from "../../core/params";
 
 export const sendManualRejectionAlimtalk = onCall(
-    { region: "asia-northeast3", enforceAppCheck: true, secrets: [ALIMTALK_PROXY_TOKEN] },
+    { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [ALIMTALK_PROXY_TOKEN] },
     async (request) => {
         requireSuperAdmin(request);
 

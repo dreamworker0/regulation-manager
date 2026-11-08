@@ -72,6 +72,7 @@ async function clearAll() {
 beforeEach(async () => {
     await clearAll();
     await db().doc(`users/${EMP.uid}`).set({ email: "emp@test", organizationId: ORG, role: "employee", status: "active" });
+    await db().doc(`users/${ADMIN.uid}`).set({ email: "admin@test", organizationId: ORG, role: "admin", status: "active" });
 });
 
 async function newRegulationWithFA() {
@@ -222,6 +223,13 @@ describe("규정 callable (에뮬레이터)", () => {
         await call(fns.restoreCommitToDraft, { ...base, commitId: v0.commitId, expectedHash: reg.draftHash, confirmText: "초안 덮어쓰기" });
         const commits = await db().collection(`organizations/${ORG}/regulations/${base.regId}/commits`).get();
         expect(commits.size).toBe(1);
+    });
+
+    it("비활성화된 관리자는 토큰에 옛 클레임이 남아 있어도 쓰기 거부", async () => {
+        const { base, draftHash } = await newRegulationWithFA();
+        await db().doc(`users/${ADMIN.uid}`).update({ status: "disabled" });
+        await expectCode(call(fns.createRegulation, { orgId: ORG, name: "인사규정" }), "permission-denied");
+        await expectCode(call(fns.saveDraftArticle, { ...base, article: { type: "기타", body: "x" }, expectedHash: draftHash }), "permission-denied");
     });
 
     it("기준본은 한 번만 (T45)", async () => {

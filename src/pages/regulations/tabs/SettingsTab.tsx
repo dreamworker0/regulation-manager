@@ -1,0 +1,120 @@
+/**
+ * 관리·설정 (기관관리자) — 규정명, 규정별 편집자(설계 D-10), 보관.
+ * 편집자는 같은 기관의 활성 직원 중에서 고른다. 기관관리자는 지정하지 않아도 모든 규정을 편집할 수 있다.
+ */
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useReg } from '../RegulationPage';
+import { loadOrgUsers } from '../../../lib/regulationData';
+import { callFn, errorMessage } from '../../../lib/callables';
+import { Card, Notice, Spinner } from '../../../components/common/ui';
+
+type OrgUser = Awaited<ReturnType<typeof loadOrgUsers>>[number];
+
+export default function SettingsTab() {
+    const { orgId, reg } = useReg();
+    const navigate = useNavigate();
+    const [name, setName] = useState(reg.name);
+    const [users, setUsers] = useState<OrgUser[] | null>(null);
+    const [editors, setEditors] = useState<string[]>(reg.editorUids);
+    const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        loadOrgUsers(orgId).then(setUsers).catch((e) => setMsg({ tone: 'error', text: errorMessage(e) }));
+    }, [orgId]);
+    useEffect(() => setEditors(reg.editorUids), [reg.editorUids]);
+
+    async function run(fn: () => Promise<unknown>, ok: string) {
+        setBusy(true);
+        setMsg(null);
+        try {
+            await fn();
+            setMsg({ tone: 'success', text: ok });
+        } catch (e) {
+            setMsg({ tone: 'error', text: errorMessage(e) });
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    const staff = (users ?? []).filter((u) => u.status !== 'disabled' && u.role !== 'admin' && u.role !== 'superAdmin');
+    const admins = (users ?? []).filter((u) => u.role === 'admin');
+    const editorsChanged = [...editors].sort().join() !== [...reg.editorUids].sort().join();
+
+    return (
+        <div className="space-y-4">
+            {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+            <Card>
+                <h2 className="font-semibold">규정명</h2>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <label className="sr-only" htmlFor="set-name">규정명</label>
+                    <input id="set-name" className="input" maxLength={140} value={name} onChange={(e) => setName(e.target.value)} />
+                    <button
+                        type="button"
+                        className="btn-primary shrink-0"
+                        disabled={busy || !name.trim() || name === reg.name}
+                        onClick={() => void run(() => callFn('saveRegulationSettings', { orgId, regId: reg.id, name, nameRevision: reg.nameRevision }), '규정명을 바꿨습니다.')}
+                    >
+                        저장
+                    </button>
+                </div>
+            </Card>
+
+            <Card>
+                <h2 className="font-semibold">편집자</h2>
+                <p className="mt-1 text-sm text-surface-500">
+                    지정한 직원은 이 규정만 편집·확정·정정할 수 있습니다. 기관관리자({admins.map((a) => a.name || a.email).join(', ') || '없음'})는 지정하지 않아도 모든 규정을 편집합니다.
+                </p>
+                {!users ? (
+                    <Spinner />
+                ) : staff.length === 0 ? (
+                    <p className="mt-3 text-sm text-surface-500">지정할 수 있는 직원이 없습니다. 직원이 초대코드로 가입하면 여기에 표시됩니다.</p>
+                ) : (
+                    <ul className="mt-3 space-y-1">
+                        {staff.map((u) => (
+                            <li key={u.uid}>
+                                <label className="flex items-center gap-2 text-sm">
+                                    <input
+                                        type="checkbox"
+                                        checked={editors.includes(u.uid)}
+                                        onChange={(e) => setEditors(e.target.checked ? [...editors, u.uid] : editors.filter((x) => x !== u.uid))}
+                                    />
+                                    {u.name || '(이름 없음)'} <span className="text-surface-400">{u.email}</span>
+                                </label>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <button
+                    type="button"
+                    className="btn-primary mt-3"
+                    disabled={busy || !editorsChanged}
+                    onClick={() => void run(() => callFn('setRegulationEditors', { orgId, regId: reg.id, editorUids: editors, editorsRevision: reg.editorsRevision }), '편집자를 저장했습니다.')}
+                >
+                    편집자 저장
+                </button>
+            </Card>
+
+            <Card>
+                <h2 className="font-semibold">{reg.status === 'archived' ? '보관 해제' : '보관'}</h2>
+                <p className="mt-1 text-sm text-surface-500">
+                    보관하면 읽기 전용이 되고 목록 아래로 내려갑니다. 확정본과 이력은 그대로 남습니다. 규정을 삭제하는 기능은 없습니다.
+                </p>
+                <button
+                    type="button"
+                    className={reg.status === 'archived' ? 'btn-secondary mt-3' : 'btn-soft-red mt-3'}
+                    disabled={busy}
+                    onClick={() =>
+                        void run(async () => {
+                            await callFn('archiveRegulation', { orgId, regId: reg.id, archived: reg.status !== 'archived' });
+                            if (reg.status !== 'archived') navigate('/app');
+                        }, '처리했습니다.')
+                    }
+                >
+                    {reg.status === 'archived' ? '보관 해제' : '이 규정 보관'}
+                </button>
+            </Card>
+        </div>
+    );
+}

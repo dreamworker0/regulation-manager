@@ -4,6 +4,7 @@
  * 프론트엔드에서 관리자가 수동 승인 버튼을 누를 때 호출됩니다.
  * 서버 환경변수(ALIMTALK_PROXY_URL/TOKEN)를 사용하여 알림톡을 발송합니다.
  */
+import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall } from "firebase-functions/v2/https";
 import { sendApprovalAlimtalk } from "../../services/alimtalk/sendAlimtalk";
 import { loadOrgForManualAlimtalk } from "../../services/alimtalk/manualSendHelpers";
@@ -11,7 +12,7 @@ import { requireSuperAdmin } from "../../utils/helpers";
 import { ALIMTALK_PROXY_TOKEN } from "../../core/params";
 
 export const sendManualApprovalAlimtalk = onCall(
-    { region: "asia-northeast3", enforceAppCheck: true, secrets: [ALIMTALK_PROXY_TOKEN] },
+    { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [ALIMTALK_PROXY_TOKEN] },
     async (request) => {
         requireSuperAdmin(request);
 

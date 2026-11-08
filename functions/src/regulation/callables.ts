@@ -89,7 +89,7 @@ export const createRegulation = onCall(
     wrapCallableHandler("createRegulation", WRITE, async (request: CallableRequest<{ orgId: string; name: string }>) => {
         const actor = actorOf(request);
         const orgId = str(request.data?.orgId, "orgId");
-        requireOrgAdmin(actor, orgId);
+        await requireOrgAdmin(actor, orgId);
         const name = validateRegulationName(request.data?.name);
         if (!name.ok) throwOpError(name.error);
 
@@ -146,7 +146,7 @@ export const saveRegulationSettings = onCall(
         async (request: CallableRequest<RegTarget & { name: string; nameRevision: number }>) => {
             const actor = actorOf(request);
             const { orgId, regId } = target(request.data);
-            requireOrgAdmin(actor, orgId);
+            await requireOrgAdmin(actor, orgId);
             const name = validateRegulationName(request.data?.name);
             if (!name.ok) throwOpError(name.error);
             await db.runTransaction(async (tx) => {
@@ -178,7 +178,7 @@ export const setRegulationEditors = onCall(
         async (request: CallableRequest<RegTarget & { editorUids: string[]; editorsRevision: number }>) => {
             const actor = actorOf(request);
             const { orgId, regId } = target(request.data);
-            requireOrgAdmin(actor, orgId);
+            await requireOrgAdmin(actor, orgId);
             const uids = [...new Set(Array.isArray(request.data?.editorUids) ? request.data.editorUids : [])].filter(
                 (u): u is string => typeof u === "string" && u.length > 0,
             );
@@ -219,7 +219,7 @@ export const archiveRegulation = onCall(
     wrapCallableHandler("archiveRegulation", WRITE, async (request: CallableRequest<RegTarget & { archived: boolean }>) => {
         const actor = actorOf(request);
         const { orgId, regId } = target(request.data);
-        requireOrgAdmin(actor, orgId);
+        await requireOrgAdmin(actor, orgId);
         await regRef(orgId, regId).update({
             status: request.data?.archived === false ? "active" : "archived",
             updatedAt: FieldValue.serverTimestamp(),

@@ -1,0 +1,179 @@
+/**
+ * 규정 데이터 읽기 — Firestore 직접 구독(설계 04 §4 "읽기는 callable이 아니라 직접").
+ * 쓰기는 모두 callables.ts의 callFn으로 Cloud Functions를 부른다.
+ *
+ * 묶음(chunk) 문서는 순번대로 이어 붙이고, 초안·스냅샷은 HASH-01로 다시 계산해
+ * 저장된 해시와 맞는지 확인한다(TX-04). 맞지 않으면 손상으로 보고 화면에 쓰지 않는다.
+ */
+import { useEffect, useState } from 'react';
+import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, where, type Timestamp } from 'firebase/firestore';
+import { db } from './firebase';
+import {
+    hashArticles,
+    type Article,
+    type CommitChange,
+    type CommitRecord,
+    type CorrectionRecord,
+    type SpecialHistoryRecord,
+    type PreservedHistoryRecord,
+} from '../../shared/regulation';
+
+export interface RegulationMeta {
+    id: string;
+    orgId: string;
+    name: string;
+    nameRevision: number;
+    status: 'active' | 'archived';
+    editorUids: string[];
+    editorsRevision: number;
+    sortOrder: number;
+    draftRevId: string;
+    draftHash: string;
+    draftCount: number;
+    headCommitId: string | null;
+    headSequence: number;
+    headEffective: string | null;
+    headSnapshotHash: string | null;
+    baselineDone: boolean;
+    correctionSeq: number;
+    historyVersion: number;
+    updatedAt?: Timestamp;
+}
+
+export interface CommitMeta {
+    id: string;
+    sequence: number;
+    version: string;
+    status: string;
+    mode: 'AMENDMENT' | 'BASELINE';
+    approved: string;
+    effective: string;
+    reason: string;
+    basis: string;
+    source: string;
+    changeCount: number;
+    changeSummary: { added: number; modified: number; deleted: number; moved: number; total: number };
+    dataHash: string;
+    snapshotChunkCount: number;
+    changeChunkCount: number;
+    createdBy?: { uid: string; name: string };
+    createdAt?: Timestamp;
+}
+
+export class DataCorruptedError extends Error {}
+
+const regPath = (orgId: string, regId: string) => `organizations/${orgId}/regulations/${regId}`;
+
+export function useRegulationList(orgId: string | null) {
+    const [list, setList] = useState<RegulationMeta[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        if (!orgId) return;
+        return onSnapshot(
+            query(collection(db, `organizations/${orgId}/regulations`), orderBy('sortOrder')),
+            (s) => setList(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RegulationMeta, 'id'>) }))),
+            (e) => setError(e.message),
+        );
+    }, [orgId]);
+    return { list, error };
+}
+
+export function useRegulation(orgId: string | null, regId: string | undefined) {
+    const [reg, setReg] = useState<RegulationMeta | null | undefined>(undefined);
+    useEffect(() => {
+        if (!orgId || !regId) return;
+        return onSnapshot(
+            doc(db, regPath(orgId, regId)),
+            (s) => setReg(s.exists() ? { id: s.id, ...(s.data() as Omit<RegulationMeta, 'id'>) } : null),
+            () => setReg(null),
+        );
+    }, [orgId, regId]);
+    return reg;
+}
+
+/** 확정본 목록(메타) — COMMITTED만, 확정 순서대로 */
+export function useCommits(orgId: string | null, regId: string | undefined) {
+    const [commits, setCommits] = useState<CommitMeta[] | null>(null);
+    useEffect(() => {
+        if (!orgId || !regId) return;
+        return onSnapshot(
+            query(collection(db, `${regPath(orgId, regId)}/commits`), where('status', '==', 'COMMITTED'), orderBy('sequence')),
+            (s) => setCommits(s.docs.map((d) => d.data() as CommitMeta)),
+            () => setCommits([]),
+        );
+    }, [orgId, regId]);
+    return commits;
+}
+
+async function readChunks<T>(path: string, count: number): Promise<T[]> {
+    const s = await getDocs(collection(db, path));
+    const docs = s.docs.map((d) => d.data() as { index: number; items: T[] }).sort((a, b) => a.index - b.index);
+    if (docs.length !== count || docs.some((d, i) => d.index !== i)) {
+        throw new DataCorruptedError('저장된 데이터의 묶음 개수가 맞지 않습니다. 관리자에게 백업 복구를 요청하세요.');
+    }
+    return docs.flatMap((d) => d.items);
+}
+
+export async function loadDraft(orgId: string, reg: RegulationMeta): Promise<Article[]> {
+    const base = `${regPath(orgId, reg.id)}/draftRevisions/${reg.draftRevId}`;
+    const rev = await getDoc(doc(db, base));
+    if (!rev.exists()) throw new DataCorruptedError('현재 초안을 찾을 수 없습니다. 새로고침 후 다시 시도하세요.');
+    const chunkCount = (rev.data().chunkCount as number | undefined) ?? 1;
+    const rows = await readChunks<Article>(`${base}/chunks`, chunkCount);
+    if ((await hashArticles(rows)) !== reg.draftHash) {
+        throw new DataCorruptedError('초안 데이터의 해시가 맞지 않습니다. 새로고침 후에도 같으면 관리자에게 알려주세요.');
+    }
+    return rows;
+}
+
+const commitCache = new Map<string, CommitRecord>();
+
+/** 확정본 하나의 스냅샷·변경 이력 (불변이라 캐시해도 된다) */
+export async function loadCommitRecord(orgId: string, regId: string, meta: CommitMeta): Promise<CommitRecord> {
+    const key = `${orgId}/${regId}/${meta.id}`;
+    const cached = commitCache.get(key);
+    if (cached) return cached;
+    const base = `${regPath(orgId, regId)}/commits/${meta.id}`;
+    const [snapshot, changes] = await Promise.all([
+        readChunks<Article>(`${base}/snapshotChunks`, meta.snapshotChunkCount),
+        readChunks<CommitChange>(`${base}/changeChunks`, meta.changeChunkCount),
+    ]);
+    if ((await hashArticles(snapshot)) !== meta.dataHash) {
+        throw new DataCorruptedError(`${meta.version} 스냅샷의 해시가 맞지 않습니다. 관리자에게 백업 복구를 요청하세요.`);
+    }
+    const rec: CommitRecord = {
+        id: meta.id,
+        sequence: meta.sequence,
+        version: meta.version,
+        approved: meta.approved,
+        effective: meta.effective,
+        reason: meta.reason,
+        mode: meta.mode,
+        snapshot,
+        changes,
+    };
+    commitCache.set(key, rec);
+    return rec;
+}
+
+export async function loadHistorySources(orgId: string, regId: string, commits: CommitMeta[]) {
+    const base = regPath(orgId, regId);
+    const [records, corr, special, preserved] = await Promise.all([
+        Promise.all(commits.map((c) => loadCommitRecord(orgId, regId, c))),
+        getDocs(query(collection(db, `${base}/corrections`), orderBy('seq'))),
+        getDocs(collection(db, `${base}/specialHistory`)),
+        getDocs(collection(db, `${base}/preservedHistory`)),
+    ]);
+    return {
+        commits: records,
+        corrections: corr.docs.map((d) => d.data() as CorrectionRecord),
+        specialHistory: special.docs.map((d) => d.data() as SpecialHistoryRecord),
+        preservedHistory: preserved.docs.map((d) => d.data() as PreservedHistoryRecord),
+    };
+}
+
+/** 조직 사용자 목록 (편집자 지정용) */
+export async function loadOrgUsers(orgId: string) {
+    const s = await getDocs(query(collection(db, 'users'), where('organizationId', '==', orgId)));
+    return s.docs.map((d) => ({ uid: d.id, ...(d.data() as { name?: string; email?: string; role?: string; status?: string }) }));
+}

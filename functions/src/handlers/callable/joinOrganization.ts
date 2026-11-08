@@ -4,6 +4,7 @@
  * 클라이언트에서 직접 Firestore를 조작하면 신규 사용자(Custom Claims 없음)가
  * 보안 규칙에 막히므로, Admin SDK로 서버사이드에서 처리한다.
  */
+import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
@@ -17,7 +18,7 @@ const VERSION_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 export const joinOrganization = onCall(
     {
         region: "asia-northeast3",
-        enforceAppCheck: true,
+        enforceAppCheck: ENFORCE_APP_CHECK,
     },
     async (request) => {
         // 1. 인증 확인

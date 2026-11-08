@@ -14,6 +14,7 @@
  * 권한은 커스텀 클레임(`role`·`orgId`)으로 본다. Rules와 같은 근거를 쓰기 위해서다
  * (`setCustomClaims` 트리거가 users 문서에서 동기화한다).
  */
+import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
 import { wrapCallableHandler } from "../../utils/helpers";
@@ -30,7 +31,7 @@ interface RegenerateInviteCodeRequest {
 
 export const regenerateInviteCode = onCall(
     // 관리자 설정 화면(InAppBrowserGuard 안쪽)에서만 호출되므로 App Check 토큰을 항상 기대할 수 있다.
-    { region: "asia-northeast3", enforceAppCheck: true },
+    { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK },
     wrapCallableHandler<RegenerateInviteCodeRequest, { inviteCode: string }>(
         "regenerateInviteCode",
         // 정상 사용은 한 기관에서 몇 달에 한 번이다. 상한은 남용(코드 회전으로 가입 방해)만 막으면 된다.

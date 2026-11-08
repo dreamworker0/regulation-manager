@@ -10,6 +10,7 @@
  * 늘 "분석에 실패했습니다"로 끝났다. 별도 사업자번호 판정(80~89를 모두 비영리로 본다 — 81·85·86
  * 영리법인 포함)도 트리거 쪽과 갈라져 있었다.
  */
+import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { GEMINI_API_KEY } from "../../core/params";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getStorage } from "firebase-admin/storage";
@@ -57,7 +58,7 @@ export const ocrDocument = onCall(
         secrets: [GEMINI_API_KEY],
         timeoutSeconds: 120,
         memory: "512MiB",
-        enforceAppCheck: true,
+        enforceAppCheck: ENFORCE_APP_CHECK,
     },
     wrapCallableHandler("ocrDocument", { rateLimitKey: "ocrDocument", rateLimitFailMode: "closed" }, async (request) => {
         const { storagePath, imageBase64, mimeType, orgName } = request.data as { storagePath?: string; imageBase64?: string; mimeType?: string; orgName?: string };

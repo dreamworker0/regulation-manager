@@ -12,6 +12,23 @@ import { onDocumentWritten } from "firebase-functions/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { removeEditorFromOrgRegulations, orgToCleanupOnUserChange } from "../../services/organization/removeRegulationEditor";
 
+const VALID_ROLES = ["superAdmin", "admin", "employee"];
+
+/**
+ * 사용자 문서 → 클레임.
+ * 비활성(status === "disabled") 사용자는 orgId를 비운다. Rules의 isOrgMember가 거짓이 되어
+ * 기관 데이터를 읽을 수 없게 된다. role은 employee로 낮춘다(관리자 권한도 함께 끊는다).
+ * 다시 활성화하면 문서 값대로 복원된다.
+ */
+export function claimsFor(doc: Record<string, unknown>): { role: string; orgId: string | null; disabled: boolean } {
+    if (doc.status === "disabled") return { role: "employee", orgId: null, disabled: true };
+    return {
+        role: VALID_ROLES.includes(doc.role as string) ? (doc.role as string) : "employee",
+        orgId: (doc.organizationId as string) || null,
+        disabled: false,
+    };
+}
+
 export const setCustomClaims = onDocumentWritten(
     {
         document: "users/{uid}",
@@ -47,25 +64,28 @@ export const setCustomClaims = onDocumentWritten(
             }
 
             // 시스템에 정의된 역할만 Claims에 반영 — 예상 밖 값이 문서에 들어와도 권한 상승으로 이어지지 않도록 employee로 강등
-            const VALID_ROLES = ["superAdmin", "admin", "employee"];
-            const newClaims = {
-                role: VALID_ROLES.includes(after.role) ? after.role : "employee",
-                orgId: after.organizationId || null,
-            };
+            const newClaims = claimsFor(after);
 
-            // 변경 전 Claims와 비교하여 불필요한 업데이트 방지
             if (before) {
-                const prevRole = before.role || "employee";
-                const prevOrgId = before.organizationId || null;
-                if (prevRole === newClaims.role && prevOrgId === newClaims.orgId) {
-                    // role, orgId 변경 없으면 스킵
+                const prev = claimsFor(before);
+                if (prev.role === newClaims.role && prev.orgId === newClaims.orgId && prev.disabled === newClaims.disabled) {
                     return;
                 }
             }
 
-            await getAuth().setCustomUserClaims(uid, newClaims);
+            // 비활성화 순간 갱신 토큰을 폐기한다 — 지금 쓰는 ID 토큰이 만료(최대 1시간)되면 다시 받을 수 없다.
+            // Rules는 클레임(orgId)으로 판정하므로, 토큰이 갱신되는 순간 기관 데이터 접근이 끊긴다.
+            if (newClaims.disabled && !(before && claimsFor(before).disabled)) {
+                await getAuth().revokeRefreshTokens(uid);
+            }
+
+            // 활성 사용자의 클레임 모양은 {role, orgId} 그대로 둔다 — disabled는 비활성일 때만 싣는다
+            await getAuth().setCustomUserClaims(
+                uid,
+                newClaims.disabled ? newClaims : { role: newClaims.role, orgId: newClaims.orgId },
+            );
             console.log(
-                `[CustomClaims] Claims 설정 완료: ${uid} → role=${newClaims.role}, orgId=${newClaims.orgId}`
+                `[CustomClaims] Claims 설정 완료: ${uid} → role=${newClaims.role}, orgId=${newClaims.orgId}, disabled=${newClaims.disabled}`
             );
         } catch (err: unknown) {
             // Auth에 존재하지 않는 UID인 경우 (문서만 있고 Auth 계정이 없는 경우)

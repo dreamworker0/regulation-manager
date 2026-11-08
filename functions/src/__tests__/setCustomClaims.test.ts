@@ -6,10 +6,12 @@
 
 // ── Firebase Auth Mock ──
 const mockSetCustomUserClaims = jest.fn().mockResolvedValue(undefined);
+const mockRevokeRefreshTokens = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('firebase-admin/auth', () => ({
     getAuth: jest.fn(() => ({
         setCustomUserClaims: mockSetCustomUserClaims,
+        revokeRefreshTokens: mockRevokeRefreshTokens,
     })),
 }));
 
@@ -267,5 +269,39 @@ describe('setCustomClaims — 기관을 떠나면 규정 편집자 목록에서 
         mockSetCustomUserClaims.mockRejectedValueOnce({ code: 'auth/user-not-found' });
         await run({ role: 'employee', organizationId: 'orgA' }, null);
         expect(mockRemoveEditor).toHaveBeenCalledWith('orgA', 'u1');
+    });
+
+    describe('비활성 사용자 — 기관 권한 회수', () => {
+        const ev = (before: unknown, after: unknown) => ({
+            params: { uid: 'u-dis' },
+            data: { before: { data: () => before }, after: { data: () => after } },
+        });
+
+        it('비활성화하면 orgId를 비우고 employee로 낮추며 갱신 토큰을 폐기한다', async () => {
+            await capturedHandler(ev(
+                { role: 'admin', organizationId: 'org1', status: 'active' },
+                { role: 'admin', organizationId: 'org1', status: 'disabled' },
+            ));
+            expect(mockSetCustomUserClaims).toHaveBeenCalledWith('u-dis', { role: 'employee', orgId: null, disabled: true });
+            expect(mockRevokeRefreshTokens).toHaveBeenCalledWith('u-dis');
+        });
+
+        it('다시 활성화하면 문서 값대로 복원하고 토큰은 건드리지 않는다', async () => {
+            await capturedHandler(ev(
+                { role: 'admin', organizationId: 'org1', status: 'disabled' },
+                { role: 'admin', organizationId: 'org1', status: 'active' },
+            ));
+            expect(mockSetCustomUserClaims).toHaveBeenCalledWith('u-dis', { role: 'admin', orgId: 'org1' });
+            expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
+        });
+
+        it('비활성 상태에서 다른 필드만 바뀌면 아무것도 하지 않는다', async () => {
+            await capturedHandler(ev(
+                { role: 'employee', organizationId: 'org1', status: 'disabled', name: 'a' },
+                { role: 'employee', organizationId: 'org1', status: 'disabled', name: 'b' },
+            ));
+            expect(mockSetCustomUserClaims).not.toHaveBeenCalled();
+            expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
+        });
     });
 });
