@@ -8,3 +8,4 @@ firebase-debug.*.log
 *-debug.log
 functions/lib/
 !.env.emulator
+.firebase/
