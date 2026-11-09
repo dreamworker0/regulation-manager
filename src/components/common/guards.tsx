@@ -1,10 +1,26 @@
 /**
  * 라우트 가드 — 클레임(role, orgId) 기준.
  */
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { FullPageSpinner } from './ui';
+import { FullPageSpinner, Notice } from './ui';
+
+/** 소속 기관 상태 — 'deleted'면 규정 화면을 막는다 (시스템관리자가 기관을 삭제한 경우) */
+function useOrgStatus(orgId: string | null): string | null | undefined {
+    const [status, setStatus] = useState<string | null | undefined>(undefined);
+    useEffect(() => {
+        if (!orgId) return setStatus(null);
+        return onSnapshot(
+            doc(db, 'organizations', orgId),
+            (s) => setStatus(s.exists() ? ((s.data().status as string) ?? null) : 'deleted'),
+            () => setStatus(null),
+        );
+    }, [orgId]);
+    return status;
+}
 
 /** 로그인 필요 */
 export function RequireAuth({ children }: { children: ReactNode }) {
@@ -17,11 +33,24 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
 /** 기관 소속 필요 — 미소속이면 초대코드 입력, 시스템관리자는 운영 화면으로 */
 export function RequireOrg({ children }: { children: ReactNode }) {
-    const { user, orgId, isSuperAdmin, loading, userDoc } = useAuth();
-    if (loading) return <FullPageSpinner />;
+    const { user, orgId, isSuperAdmin, loading, userDoc, signOut } = useAuth();
+    const orgStatus = useOrgStatus(orgId);
+    if (loading || (orgId && orgStatus === undefined)) return <FullPageSpinner />;
     if (!user) return <Navigate to="/login" replace />;
     if (userDoc?.status === 'disabled') return <Navigate to="/disabled" replace />;
     if (!orgId) return <Navigate to={isSuperAdmin ? '/super' : '/join'} replace />;
+    if (orgStatus === 'deleted') {
+        return (
+            <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-4">
+                <Notice tone="warning" title="소속 기관이 삭제되었습니다">
+                    시스템관리자가 이 기관을 삭제해 규정 화면을 사용할 수 없습니다. 삭제 후 30일 안에는 복구할 수 있으니, 잘못 삭제된 경우 운영자에게 문의하세요.
+                </Notice>
+                <button type="button" className="btn-secondary" onClick={() => void signOut()}>
+                    로그아웃
+                </button>
+            </div>
+        );
+    }
     return <>{children}</>;
 }
 

@@ -73,6 +73,7 @@ beforeEach(async () => {
     await clearAll();
     await db().doc(`users/${EMP.uid}`).set({ email: "emp@test", organizationId: ORG, role: "employee", status: "active" });
     await db().doc(`users/${ADMIN.uid}`).set({ email: "admin@test", organizationId: ORG, role: "admin", status: "active" });
+    await db().doc(`organizations/${ORG}`).set({ name: "테스트기관", status: "approved" });
 });
 
 async function newRegulationWithFA() {
@@ -230,6 +231,16 @@ describe("규정 callable (에뮬레이터)", () => {
         await db().doc(`users/${ADMIN.uid}`).update({ status: "disabled" });
         await expectCode(call(fns.createRegulation, { orgId: ORG, name: "인사규정" }), "permission-denied");
         await expectCode(call(fns.saveDraftArticle, { ...base, article: { type: "기타", body: "x" }, expectedHash: draftHash }), "permission-denied");
+    });
+
+    it("시스템관리자가 삭제한 기관은 쓰기 거부, 복구하면 다시 가능", async () => {
+        const { base, draftHash } = await newRegulationWithFA();
+        await db().doc(`organizations/${ORG}`).update({ status: "deleted" });
+        await expectCode(call(fns.saveDraftArticle, { ...base, article: { type: "기타", body: "x" }, expectedHash: draftHash }), "failed-precondition");
+        await expectCode(call(fns.createRegulation, { orgId: ORG, name: "인사규정" }), "failed-precondition");
+        await db().doc(`organizations/${ORG}`).update({ status: "approved" });
+        const r = await call<{ changed: boolean }>(fns.saveDraftArticle, { ...base, article: { type: "기타", body: "x" }, expectedHash: draftHash });
+        expect(r.changed).toBe(true);
     });
 
     it("기준본은 한 번만 (T45)", async () => {

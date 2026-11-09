@@ -1,5 +1,6 @@
 /**
- * OrgApplicationsPage — 기관 신청 심사 (/super, /super/applications · 시스템 관리자)
+ * OrgApplicationsPage — 신청 관리 (/super, /super/applications · 시스템 관리자)
+ * 대기 중·반려된 신청만 다룬다. 승인된 기관은 기관 관리(/super/organizations)에서 관리한다.
  *
  * 로직: useOrgApplications (읽기·쓰기 경로와 콜러블 목록은 그 파일 머리 주석 참고)
  */
@@ -10,7 +11,6 @@ import { EmptyState, Notice, PageHeader, Spinner } from '../../components/common
 
 const TABS: { key: AppTab; label: string; empty: string }[] = [
     { key: 'pending', label: '대기 중', empty: '대기 중인 신청이 없습니다' },
-    { key: 'approved', label: '승인됨', empty: '승인된 기관이 없습니다' },
     { key: 'rejected', label: '반려됨', empty: '반려된 신청이 없습니다' },
 ];
 
@@ -51,12 +51,12 @@ export default function OrgApplicationsPage() {
         );
     }, [lists, tab, search]);
 
-    const total = lists.pending.length + lists.approved.length + lists.rejected.length;
+    const total = lists.pending.length + lists.rejected.length;
 
     return (
         <div className="mx-auto max-w-4xl">
             <PageHeader
-                title="기관 신청 심사"
+                title="신청 관리"
                 subtitle="신청 서류를 확인하고 승인·반려합니다. 승인하면 초대 코드가 발급되어 신청자에게 메일·알림톡으로 안내됩니다."
                 actions={
                     <button type="button" className="btn-secondary btn-sm" onClick={() => void reload()} disabled={loading}>

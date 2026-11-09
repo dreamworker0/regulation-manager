@@ -16,6 +16,7 @@ const TermsPage = lazy(() => import('./pages/public/TermsPage'));
 const PrivacyPage = lazy(() => import('./pages/public/PrivacyPage'));
 // 운영
 const OrgApplicationsPage = lazy(() => import('./pages/super/OrgApplicationsPage'));
+const OrgManagementPage = lazy(() => import('./pages/super/OrgManagementPage'));
 const EmployeesPage = lazy(() => import('./pages/admin/EmployeesPage'));
 // 규정
 const RegulationListPage = lazy(() => import('./pages/regulations/RegulationListPage'));
@@ -51,8 +52,9 @@ export default function App() {
                                 </RequireSuperAdmin>
                             }
                         >
-                            <Route index element={<OrgApplicationsPage />} />
+                            <Route index element={<Navigate to="/super/applications" replace />} />
                             <Route path="applications" element={<OrgApplicationsPage />} />
+                            <Route path="organizations" element={<OrgManagementPage />} />
                         </Route>
 
                         <Route

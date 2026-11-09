@@ -1,0 +1,390 @@
+/**
+ * 기관 관리 (/super/organizations · 시스템관리자) — 차량운행일지 OrgManagement와 같은 구성.
+ *
+ * 탭
+ * - 활성 기관: 승인됨 + 소속 사용자 1명 이상
+ * - 미활성 기관: 승인됐지만 아직 아무도 합류하지 않음 (관리자 등록 안내 재발송 대상)
+ * - 삭제된 기관: status 'deleted'. 30일 안에 복구할 수 있다. 영구 삭제(데이터 파기)는 아직 없다.
+ *
+ * 기관을 펼치면 소속 사용자(역할 변경·기관에서 제거)와 규정 수를 보여준다.
+ * 쓰기 경로 (Rules: superAdmin은 organizations·users update 허용)
+ * - 기관 정보 수정: organizations/{id} {name, address}
+ * - 삭제: {status:'deleted', deletedAt, deletedBy:'superAdmin'} / 복구: {status:'approved', deletedAt:null}
+ * - 역할 변경: users/{uid} {role} / 기관에서 제거: users/{uid} {organizationId:null, role:'employee'}
+ *   → setCustomClaims 트리거가 클레임을 맞추고, 규정 편집자 목록에서도 뺀다.
+ * - 안내 재발송: sendApprovalEmail, sendManualApprovalAlimtalk / 초대 코드 재발급: regenerateInviteCode
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+    collection,
+    deleteField,
+    doc,
+    getCountFromServer,
+    getDocs,
+    limit,
+    orderBy,
+    query,
+    serverTimestamp,
+    updateDoc,
+    where,
+    type Timestamp,
+} from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+import { callFn, errorMessage } from '../../lib/callables';
+import { useAuth } from '../../hooks/useAuth';
+import { copyText, formatDateTime, type MemberDoc, type Organization } from '../../lib/orgTypes';
+import { EmptyState, Notice, PageHeader, Spinner } from '../../components/common/ui';
+
+type Tab = 'active' | 'inactive' | 'deleted';
+interface OrgRow extends Organization {
+    deletedAt?: Timestamp | null;
+    deletedBy?: string;
+}
+
+const RESTORE_DAYS = 30;
+const LIST_LIMIT = 500;
+
+async function fetchOrgs(status: 'approved' | 'deleted'): Promise<OrgRow[]> {
+    const s = await getDocs(query(collection(db, 'organizations'), where('status', '==', status), orderBy('createdAt', 'asc'), limit(LIST_LIMIT)));
+    return s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrgRow, 'id'>) })).reverse();
+}
+
+async function countMembers(orgId: string) {
+    return (await getCountFromServer(query(collection(db, 'users'), where('organizationId', '==', orgId)))).data().count;
+}
+
+function daysLeft(deletedAt: Timestamp | null | undefined): number | null {
+    if (!deletedAt) return null;
+    const elapsed = Math.floor((Date.now() - deletedAt.toMillis()) / 86_400_000);
+    return Math.max(0, RESTORE_DAYS - elapsed);
+}
+
+function OrgCard({
+    org,
+    memberCount,
+    tab,
+    onChanged,
+    setFlash,
+}: {
+    org: OrgRow;
+    memberCount: number;
+    tab: Tab;
+    onChanged: () => void;
+    setFlash: (f: { tone: 'success' | 'error' | 'warning'; text: string }) => void;
+}) {
+    const { user } = useAuth();
+    const [open, setOpen] = useState(false);
+    const [members, setMembers] = useState<MemberDoc[] | null>(null);
+    const [regCount, setRegCount] = useState<number | null>(null);
+    const [busy, setBusy] = useState<string | null>(null);
+    const [editing, setEditing] = useState(false);
+    const [form, setForm] = useState({ name: org.name, address: org.address ?? '' });
+
+    const loadMembers = useCallback(async () => {
+        const [m, r] = await Promise.all([
+            getDocs(query(collection(db, 'users'), where('organizationId', '==', org.id))),
+            getCountFromServer(collection(db, `organizations/${org.id}/regulations`)),
+        ]);
+        setMembers(m.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MemberDoc, 'id'>) })));
+        setRegCount(r.data().count);
+    }, [org.id]);
+
+    useEffect(() => {
+        if (open && !members) void loadMembers();
+    }, [open, members, loadMembers]);
+
+    async function act(key: string, fn: () => Promise<unknown>, ok: string, reload = false) {
+        setBusy(key);
+        try {
+            await fn();
+            setFlash({ tone: 'success', text: ok });
+            if (reload) onChanged();
+        } catch (e) {
+            setFlash({ tone: 'error', text: errorMessage(e) });
+        } finally {
+            setBusy(null);
+        }
+    }
+
+    const left = tab === 'deleted' ? daysLeft(org.deletedAt) : null;
+
+    return (
+        <div className="rounded-2xl border border-surface-200 bg-white dark:border-surface-700 dark:bg-surface-900">
+            <div className="flex flex-wrap items-center gap-2 p-4">
+                <button
+                    type="button"
+                    onClick={() => setOpen(!open)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    aria-expanded={open}
+                >
+                    <span className={`text-surface-400 transition-transform dark:text-surface-500 ${open ? 'rotate-90' : ''}`} aria-hidden>
+                        ›
+                    </span>
+                    <span className="truncate font-semibold text-surface-900 dark:text-surface-100">{org.name}</span>
+                </button>
+                <span className="badge-neutral">👥 {memberCount}명</span>
+                <span className="badge-neutral">{formatDateTime(org.approvedAt ?? org.createdAt)}</span>
+                {org.inviteCode && tab !== 'deleted' && <span className="badge-primary font-mono">{org.inviteCode}</span>}
+                {tab === 'deleted' && <span className="badge-danger">복구 가능 {left}일 남음</span>}
+            </div>
+
+            {open && (
+                <div className="space-y-4 border-t border-surface-100 p-4 text-sm dark:border-surface-800">
+                    {editing ? (
+                        <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                            <label className="sr-only" htmlFor={`n-${org.id}`}>기관명</label>
+                            <input id={`n-${org.id}`} className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                            <label className="sr-only" htmlFor={`a-${org.id}`}>주소</label>
+                            <input id={`a-${org.id}`} className="input" placeholder="주소" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                            <div className="flex gap-1">
+                                <button
+                                    type="button"
+                                    className="btn-primary btn-sm"
+                                    disabled={!form.name.trim() || busy !== null}
+                                    onClick={() =>
+                                        void act('edit', async () => {
+                                            await updateDoc(doc(db, 'organizations', org.id), { name: form.name.trim(), address: form.address.trim() });
+                                            setEditing(false);
+                                        }, '기관 정보를 수정했습니다.', true)
+                                    }
+                                >
+                                    저장
+                                </button>
+                                <button type="button" className="btn-ghost btn-sm" onClick={() => setEditing(false)}>
+                                    취소
+                                </button>
+                            </div>
+                        </div>
+                    ) : (
+                        <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[6rem_1fr]">
+                            <dt className="text-surface-500 dark:text-surface-400">신청자</dt>
+                            <dd>{org.applicantName || '-'} {org.applicantEmail && <span className="text-surface-500 dark:text-surface-400">· {org.applicantEmail}</span>}</dd>
+                            <dt className="text-surface-500 dark:text-surface-400">주소</dt>
+                            <dd>{org.address || '-'}</dd>
+                            <dt className="text-surface-500 dark:text-surface-400">고유번호</dt>
+                            <dd>{org.uniqueNumber || '-'}</dd>
+                            <dt className="text-surface-500 dark:text-surface-400">규정</dt>
+                            <dd>{regCount === null ? '…' : `${regCount}개`}</dd>
+                        </dl>
+                    )}
+
+                    <div>
+                        <p className="mb-2 font-semibold">소속 사용자</p>
+                        {!members ? (
+                            <Spinner />
+                        ) : members.length === 0 ? (
+                            <p className="text-surface-500 dark:text-surface-400">아직 합류한 사용자가 없습니다. 초대 코드로 가입하면 첫 사용자가 기관관리자가 됩니다.</p>
+                        ) : (
+                            <ul className="divide-y divide-surface-100 dark:divide-surface-800">
+                                {members.map((m) => (
+                                    <li key={m.id} className="flex flex-wrap items-center gap-2 py-2">
+                                        <span className="min-w-0 flex-1 truncate">
+                                            {m.name || '(이름 없음)'} <span className="text-surface-500 dark:text-surface-400">{m.email}</span>
+                                            {m.status === 'disabled' && <span className="badge-danger ml-1">사용 중지</span>}
+                                        </span>
+                                        <label className="sr-only" htmlFor={`r-${m.id}`}>역할</label>
+                                        <select
+                                            id={`r-${m.id}`}
+                                            className="input w-auto py-1.5"
+                                            value={m.role === 'admin' ? 'admin' : 'employee'}
+                                            disabled={busy !== null || m.id === user?.uid || m.role === 'superAdmin'}
+                                            onChange={(e) => {
+                                                const role = e.target.value as 'admin' | 'employee';
+                                                if (!window.confirm(`${m.name || m.email}의 역할을 ${role === 'admin' ? '기관관리자' : '직원'}(으)로 바꿀까요?`)) return;
+                                                void act(`role-${m.id}`, async () => {
+                                                    await updateDoc(doc(db, 'users', m.id), { role, lastEditedByUid: user!.uid });
+                                                    setMembers((prev) => prev!.map((x) => (x.id === m.id ? { ...x, role } : x)));
+                                                }, '역할을 바꿨습니다.');
+                                            }}
+                                        >
+                                            <option value="admin">기관관리자</option>
+                                            <option value="employee">직원</option>
+                                        </select>
+                                        <button
+                                            type="button"
+                                            className="btn-soft-red btn-sm"
+                                            disabled={busy !== null || m.role === 'superAdmin'}
+                                            onClick={() => {
+                                                if (!window.confirm(`${m.name || m.email}을(를) 이 기관에서 제거할까요?\n초대 코드로 다시 가입할 수 있습니다.`)) return;
+                                                void act(`rm-${m.id}`, async () => {
+                                                    await updateDoc(doc(db, 'users', m.id), { organizationId: null, role: 'employee', lastEditedByUid: user!.uid });
+                                                    setMembers((prev) => prev!.filter((x) => x.id !== m.id));
+                                                }, '기관에서 제거했습니다.', true);
+                                            }}
+                                        >
+                                            기관에서 제거
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 border-t border-surface-100 pt-3 dark:border-surface-800">
+                        {tab !== 'deleted' ? (
+                            <>
+                                {org.inviteCode && (
+                                    <button type="button" className="btn-secondary btn-sm" onClick={() => void copyText(org.inviteCode!).then((ok) => setFlash({ tone: ok ? 'success' : 'error', text: ok ? '초대 코드를 복사했습니다.' : '복사하지 못했습니다.' }))}>
+                                        초대 코드 복사
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="btn-secondary btn-sm"
+                                    disabled={busy !== null || !org.applicantEmail || !org.inviteCode}
+                                    onClick={() =>
+                                        void act('mail', () => callFn('sendApprovalEmail', { recipientEmail: org.applicantEmail, orgName: org.name, inviteCode: org.inviteCode, applicantName: org.applicantName }), '승인 메일을 다시 보냈습니다.')
+                                    }
+                                >
+                                    승인 메일 재발송
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn-secondary btn-sm"
+                                    disabled={busy !== null || !org.applicantPhone}
+                                    onClick={() => void act('talk', () => callFn('sendManualApprovalAlimtalk', { orgId: org.id }), '승인 알림톡을 다시 보냈습니다.')}
+                                >
+                                    승인 알림톡 재발송
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn-secondary btn-sm"
+                                    disabled={busy !== null}
+                                    onClick={() => {
+                                        if (!window.confirm('초대 코드를 새로 발급할까요? 이전 코드는 더 이상 쓸 수 없습니다.')) return;
+                                        void act('regen', () => callFn('regenerateInviteCode', { organizationId: org.id }), '초대 코드를 새로 발급했습니다.', true);
+                                    }}
+                                >
+                                    초대 코드 재발급
+                                </button>
+                                <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(true)} disabled={editing}>
+                                    기관 정보 수정
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn-soft-red btn-sm ml-auto"
+                                    disabled={busy !== null}
+                                    onClick={() => {
+                                        if (!window.confirm(`${org.name} 기관을 삭제할까요?\n\n• ${RESTORE_DAYS}일 안에는 복구할 수 있습니다.\n• 소속 사용자는 규정 화면에 접근할 수 없게 됩니다.`)) return;
+                                        void act('del', () => updateDoc(doc(db, 'organizations', org.id), { status: 'deleted', deletedAt: serverTimestamp(), deletedBy: 'superAdmin' }), '기관을 삭제했습니다. 30일 안에 복구할 수 있습니다.', true);
+                                    }}
+                                >
+                                    기관 삭제
+                                </button>
+                            </>
+                        ) : (
+                            <button
+                                type="button"
+                                className="btn-primary btn-sm"
+                                disabled={busy !== null}
+                                onClick={() => {
+                                    if (!window.confirm(`${org.name} 기관을 복구할까요?`)) return;
+                                    void act('restore', () => updateDoc(doc(db, 'organizations', org.id), { status: 'approved', deletedAt: deleteField(), deletedBy: deleteField() }), '기관을 복구했습니다.', true);
+                                }}
+                            >
+                                기관 복구
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default function OrgManagementPage() {
+    const [approved, setApproved] = useState<OrgRow[] | null>(null);
+    const [deleted, setDeleted] = useState<OrgRow[]>([]);
+    const [counts, setCounts] = useState<Record<string, number>>({});
+    const [tab, setTab] = useState<Tab>('active');
+    const [q, setQ] = useState('');
+    const [error, setError] = useState('');
+    const [flash, setFlash] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(null);
+
+    const load = useCallback(async () => {
+        setError('');
+        try {
+            const [a, d] = await Promise.all([fetchOrgs('approved'), fetchOrgs('deleted')]);
+            const c = Object.fromEntries(await Promise.all([...a, ...d].map(async (o) => [o.id, await countMembers(o.id)] as const)));
+            setApproved(a);
+            setDeleted(d);
+            setCounts(c);
+        } catch (e) {
+            setError(errorMessage(e));
+            setApproved([]);
+        }
+    }, []);
+    useEffect(() => {
+        void load();
+    }, [load]);
+
+    const lists = useMemo(() => {
+        const a = approved ?? [];
+        return {
+            active: a.filter((o) => (counts[o.id] ?? 0) > 0),
+            inactive: a.filter((o) => (counts[o.id] ?? 0) === 0),
+            deleted,
+        };
+    }, [approved, deleted, counts]);
+
+    const shown = useMemo(() => {
+        const s = q.trim().toLowerCase();
+        const list = lists[tab];
+        if (!s) return list;
+        return list.filter((o) =>
+            [o.name, o.uniqueNumber, o.address, o.applicantName, o.applicantEmail, o.inviteCode].some((v) => v?.toLowerCase().includes(s)),
+        );
+    }, [lists, tab, q]);
+
+    const TABS: { key: Tab; label: string; empty: string }[] = [
+        { key: 'active', label: `활성 기관 (${lists.active.length})`, empty: '활성 기관이 없습니다' },
+        { key: 'inactive', label: `미활성 기관 (${lists.inactive.length})`, empty: '미활성 기관이 없습니다' },
+        { key: 'deleted', label: `삭제된 기관 (${lists.deleted.length})`, empty: '삭제된 기관이 없습니다' },
+    ];
+
+    return (
+        <div className="mx-auto max-w-4xl">
+            <PageHeader
+                title="기관 관리"
+                subtitle="승인된 기관과 소속 사용자를 관리합니다. 미활성 기관은 승인됐지만 아직 아무도 합류하지 않은 기관입니다."
+                actions={
+                    <button type="button" className="btn-secondary" onClick={() => void load()}>
+                        새로고침
+                    </button>
+                }
+            />
+            <div className="mb-4 flex gap-1 rounded-xl bg-surface-100 p-1 dark:bg-surface-800" role="tablist" aria-label="기관 상태">
+                {TABS.map((t) => (
+                    <button
+                        key={t.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={tab === t.key}
+                        onClick={() => setTab(t.key)}
+                        className={`min-h-[44px] flex-1 rounded-lg px-2 text-sm font-medium ${
+                            tab === t.key ? 'bg-white text-surface-900 shadow-sm dark:bg-surface-700 dark:text-white' : 'text-surface-500 hover:text-surface-800 dark:text-surface-400 dark:hover:text-surface-100'
+                        }`}
+                    >
+                        {t.label}
+                    </button>
+                ))}
+            </div>
+            <label className="sr-only" htmlFor="org-q">기관 검색</label>
+            <input id="org-q" className="input mb-4" placeholder="기관명, 고유번호, 주소, 신청자, 초대 코드 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+
+            {flash && <div className="mb-3"><Notice tone={flash.tone}>{flash.text}</Notice></div>}
+            {error && <div className="mb-3"><Notice tone="error" title="기관 목록을 불러오지 못했습니다">{error}</Notice></div>}
+            {!approved ? (
+                <Spinner />
+            ) : shown.length === 0 ? (
+                <EmptyState title={q.trim() ? '검색 결과가 없습니다' : (TABS.find((t) => t.key === tab)?.empty ?? '')} />
+            ) : (
+                <div className="space-y-3" role="tabpanel">
+                    {shown.map((o) => (
+                        <OrgCard key={o.id} org={o} memberCount={counts[o.id] ?? 0} tab={tab} onChanged={() => void load()} setFlash={setFlash} />
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}

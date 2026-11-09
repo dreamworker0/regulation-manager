@@ -49,6 +49,11 @@ async function requireActiveMember(actor: Actor, orgId: string): Promise<void> {
     if (data.organizationId !== orgId || data.status === "disabled") {
         throw new HttpsError("permission-denied", "이 기관에서 사용할 수 있는 상태가 아닙니다.");
     }
+    // 시스템관리자가 삭제한 기관(30일 복구 대기)은 쓰기를 막는다
+    const org = await db.doc(`organizations/${orgId}`).get();
+    if (!org.exists || org.get("status") === "deleted") {
+        throw new HttpsError("failed-precondition", "삭제된 기관입니다. 운영자에게 문의하세요.");
+    }
 }
 
 export async function requireOrgAdmin(actor: Actor, orgId: string): Promise<void> {
