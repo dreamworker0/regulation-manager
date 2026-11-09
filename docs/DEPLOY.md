@@ -11,7 +11,7 @@
 | Google 로그인 | 완료 | 승인 도메인에 `regulation.socialprism.co.kr` 추가함 |
 | 웹 앱 등록 | 완료 | 설정값은 `.env.local`(git 제외) |
 | App Check | 완료 | reCAPTCHA Enterprise 키 `6Lf0KxYu…`(공개값) 생성·등록, 프런트 연결 |
-| Secret Manager API | 완료 | 비밀값 4개는 아직 등록 전 (아래 1단계) |
+| Secret Manager API | 완료 | 비밀값 3개는 아직 등록 전 (아래 1단계) |
 | Functions 환경변수 | 완료 | `functions/.env`(git 제외) — 차량운행일지와 같은 Gmail·알림톡 프록시·Discord |
 
 ## 1. 비밀값 등록 (운영자가 직접)
@@ -20,7 +20,7 @@
 **Git Bash에서 실행한다** — PowerShell 5.1의 파이프는 값 끝에 줄바꿈을 붙여 키가 깨진다.
 
 ```bash
-for s in GEMINI_API_KEY GMAIL_APP_PASSWORD EMAILJS_PRIVATE_KEY ALIMTALK_PROXY_TOKEN; do gcloud secrets versions access latest --secret=$s --project=vehicle-drive-log | gcloud secrets create $s --project=regulation-socialprism --replication-policy=automatic --data-file=-; done
+for s in GEMINI_API_KEY GMAIL_APP_PASSWORD ALIMTALK_PROXY_TOKEN; do gcloud secrets versions access latest --secret=$s --project=vehicle-drive-log | gcloud secrets create $s --project=regulation-socialprism --replication-policy=automatic --data-file=-; done
 ```
 
 확인 (이름만 나온다):
@@ -68,7 +68,6 @@ Firebase 콘솔 → Hosting → 커스텀 도메인 추가 → `regulation.socia
 ## 4. 출시 전 남은 결정
 
 - 이용약관·개인정보처리방침: 법무 검토 후 `src/lib/legal.ts`의 `TERMS_VERSION`·`PRIVACY_VERSION`을 실제 시행일로
-- EmailJS 승인 메일 템플릿: 운영규정용 템플릿을 만들어 `functions/.env`에 `EMAILJS_TEMPLATE_ID` 추가 (지금은 차량운행일지 템플릿)
 - 알림톡 템플릿 UN_4742~4744 검수 승인 확인, 서브타이틀 파라미터 필요 여부 실제 발송으로 확인
 - 자동 반려 키워드(종교단체·학교·병원) 유지 여부
 

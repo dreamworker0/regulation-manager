@@ -21,8 +21,7 @@ const EFFECTIVE_DATE = formatLegalVersion(PRIVACY_VERSION);
  * 실제 코드에서 개인정보가 나가는 경로와 1:1로 대응해야 한다. 외부 연동을 추가·제거하면 함께 갱신한다.
  * - Firebase/Google Cloud: src/lib/firebase.ts, functions/src/core/firebase.ts
  * - Gemini: functions/src/services/orgVerification/documentScreen.ts (submitOrgApplication·autoVerifyDocument·ocrDocument)
- * - Gmail: functions/src/core/mailer.ts (sendApprovalEmail·sendRejectionEmail)
- * - EmailJS: functions/src/services/orgVerification/verifyHelpers.ts (자동 승인 메일)
+ * - Gmail: functions/src/core/mailer.ts (승인·반려 메일 — 수동·자동 승인 모두)
  * - 알리고·Cafe24: functions/src/services/alimtalk/sendAlimtalk.ts
  * - Discord: functions/src/core/discord.ts 의 sendDiscordAlert 호출부
  * - Sentry: functions/src/core/sentry.ts (프론트엔드에는 없음)
@@ -54,13 +53,6 @@ const PROCESSORS: {
         task: '기관 신청 승인·반려 안내 메일 발송',
         items: '이메일 주소, 이름, 기관명, 초대 코드, 반려 사유',
         contact: 'https://support.google.com/policies/troubleshooter/7575787',
-    },
-    {
-        name: 'EmailJS Pte. Ltd.',
-        country: '싱가포르 (서버 소재: 미국)',
-        task: '기관 신청 자동 승인 안내 메일 발송',
-        items: '이메일 주소, 이름, 기관명, 초대 코드',
-        contact: 'https://www.emailjs.com/legal/privacy-policy/',
     },
     {
         name: '(주)알리고',
@@ -285,7 +277,7 @@ export default function PrivacyPage() {
                     <ul className="ml-2 list-inside list-disc space-y-1 text-xs text-primary-700">
                         <li>제11조의 개인정보 보호책임자에게 국외 이전 거부를 요청할 수 있습니다.</li>
                         <li>
-                            인증·데이터 저장(Firebase·Google Cloud), 기관 심사(Gemini), 안내 메일 발송(Gmail·EmailJS), 운영자 알림(Discord), 오류
+                            인증·데이터 저장(Firebase·Google Cloud), 기관 심사(Gemini), 안내 메일 발송(Gmail), 운영자 알림(Discord), 오류
                             모니터링(Sentry)은 서비스 제공에 필수적이어서 개별 거부가 어렵습니다. 거부하시는 경우 서비스 이용이 불가하며 계정 삭제로
                             처리됩니다.
                         </li>

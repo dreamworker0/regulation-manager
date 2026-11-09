@@ -6,8 +6,7 @@
  *  차량 경로 계산용이라 이 서비스에서는 제거했다.)
  */
 import { getStorage } from "firebase-admin/storage";
-import * as emailjs from "@emailjs/nodejs";
-import { EMAILJS_PRIVATE_KEY } from "../../core/params";
+import { buildApprovalMail } from "./approvalEmail";
 import { createGmailTransporter, systemMailFrom } from "../../core/mailer";
 import { maskEmail } from "../../utils/mask";
 import { escapeHtml } from "../../utils/helpers";
@@ -59,43 +58,12 @@ export async function downloadFileAsBase64(pathOrUrl: string, expectedPathPrefix
 // ── 이메일 발송 ──
 
 /**
- * EmailJS 설정 — 차량운행일지와 같은 EmailJS 계정의 기본값을 쓰되, 운영규정 관리 전용
- * 서비스·템플릿을 만들면 환경변수(functions/.env)로 바꿀 수 있게 했다.
- *
- * TODO(확인): 기본 템플릿(template_qmfktgb)의 **본문 문구는 EmailJS 대시보드에 저장돼 있어**
- * 코드에서 바꿀 수 없다. 차량운행일지 문구가 그대로 나가지 않도록 운영규정 관리용 템플릿을
- * 복제해 EMAILJS_TEMPLATE_ID로 지정해야 한다. (템플릿 변수: to_email·to_name·name·org_name·
- * invite_code·service_url)
- */
-const EMAILJS_DEFAULTS = {
-    publicKey: "2G7A7gudLQ01I4hJW",
-    serviceId: "service_p4hpecv",
-    templateId: "template_qmfktgb",
-};
-// EMAILJS_PRIVATE_KEY는 defineSecret(core/params) — 사용 함수는 secrets 선언 필수
-
-/**
- * 승인 이메일 발송 (서버 사이드, EmailJS)
+ * 승인 이메일 발송 (서버 사이드, Gmail SMTP) — 수동 승인 메일과 같은 본문(approvalEmail.ts)
  */
 export async function sendApprovalEmailServer(recipientEmail: string, orgName: string, inviteCode: string, applicantName?: string): Promise<boolean> {
     try {
-        const response = await emailjs.send(
-            process.env.EMAILJS_SERVICE_ID || EMAILJS_DEFAULTS.serviceId,
-            process.env.EMAILJS_TEMPLATE_ID || EMAILJS_DEFAULTS.templateId,
-            {
-                to_email: recipientEmail,
-                to_name: applicantName || orgName,
-                name: applicantName || orgName,
-                org_name: orgName,
-                invite_code: inviteCode,
-                service_url: buildInviteLink(inviteCode),
-            },
-            {
-                publicKey: process.env.EMAILJS_PUBLIC_KEY || EMAILJS_DEFAULTS.publicKey,
-                privateKey: EMAILJS_PRIVATE_KEY.value(),
-            }
-        );
-        console.log(`[AutoVerify] 📧 승인 이메일 발송 성공: ${maskEmail(recipientEmail)}`, response.status, response.text);
+        await createGmailTransporter().sendMail(buildApprovalMail(recipientEmail, orgName, inviteCode, applicantName));
+        console.log(`[AutoVerify] 📧 승인 이메일 발송 성공: ${maskEmail(recipientEmail)}`);
         return true;
     } catch (err: unknown) {
         console.error(`[AutoVerify] ❌ 승인 이메일 발송 실패: ${maskEmail(recipientEmail)}`, err);

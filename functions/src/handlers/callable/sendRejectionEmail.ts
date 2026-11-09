@@ -1,7 +1,6 @@
 /**
  * sendRejectionEmail — 기관 신청 반려 시 이메일 발송 (서버사이드)
  *
- * 프론트엔드 EmailJS 키 노출을 방지하기 위해 Cloud Function으로 구현.
  */
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
