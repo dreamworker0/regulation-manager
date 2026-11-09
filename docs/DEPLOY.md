@@ -13,7 +13,7 @@
 | App Check | 완료 | reCAPTCHA Enterprise 키 `6Lf0KxYu…`(공개값) 생성·등록, 프런트 연결 |
 | 비밀값 3개 | 완료 | 차량운행일지 값 복사, 해시 비교로 동일 확인 |
 | 첫 배포 | 완료 | 규칙·인덱스·Storage, Functions 29개, Hosting → https://regulation-socialprism.web.app |
-| 서명 URL 권한(3-1) | **미완료** | 운영자가 직접 실행 필요 |
+| 서명 URL 권한(3-1) | 완료 | 2026-11-09 운영자가 PowerShell로 실행 |
 | Functions 환경변수 | 완료 | `functions/.env`(git 제외) — 차량운행일지와 같은 Gmail·알림톡 프록시·Discord |
 
 ## 1. 비밀값 등록 (운영자가 직접)
