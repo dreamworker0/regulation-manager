@@ -125,7 +125,7 @@ export default memo(function OrgAppCard({
                         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-950 px-3 py-2">
                             <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">초대 코드</span>
                             <span className="font-mono text-lg font-bold tracking-widest text-primary-700 dark:text-primary-300">{app.inviteCode || '없음'}</span>
-                            <button type="button" className="btn-ghost btn-sm ml-auto" disabled={disabled} onClick={() => onRegenerateCode(app)}>
+                            <button type="button" className="btn-secondary btn-sm ml-auto" disabled={disabled} onClick={() => onRegenerateCode(app)}>
                                 <BusyLabel on={busy === 'regen'}>{app.inviteCode ? '재발급' : '발급'}</BusyLabel>
                             </button>
                         </div>
@@ -295,7 +295,7 @@ export default memo(function OrgAppCard({
                             >
                                 <BusyLabel on={busy === 'resend-alimtalk'}>반려 알림톡 재발송</BusyLabel>
                             </button>
-                            <button type="button" onClick={() => onDelete(app)} disabled={disabled} className="btn-ghost btn-sm flex-1 text-red-600 dark:text-red-400 md:flex-none">
+                            <button type="button" onClick={() => onDelete(app)} disabled={disabled} className="btn-soft-red btn-sm flex-1 md:flex-none">
                                 <BusyLabel on={busy === 'delete'}>기록 삭제</BusyLabel>
                             </button>
                         </>

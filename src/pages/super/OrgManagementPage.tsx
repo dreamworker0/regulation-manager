@@ -150,7 +150,7 @@ function OrgCard({
                                 >
                                     저장
                                 </button>
-                                <button type="button" className="btn-ghost btn-sm" onClick={() => setEditing(false)}>
+                                <button type="button" className="btn-secondary btn-sm" onClick={() => setEditing(false)}>
                                     취소
                                 </button>
                             </div>

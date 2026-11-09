@@ -122,7 +122,7 @@ export default function EmployeesPage() {
             <Card className="mb-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-semibold text-surface-700 dark:text-surface-200">직원 초대</h2>
-                    <button type="button" onClick={() => void regenerateCode()} disabled={regenerating} className="btn-ghost btn-sm min-h-[44px]">
+                    <button type="button" onClick={() => void regenerateCode()} disabled={regenerating} className="btn-secondary btn-sm min-h-[44px]">
                         {regenerating ? <span className="spinner h-4 w-4" aria-hidden /> : null}
                         초대 코드 재발급
                     </button>
@@ -131,7 +131,7 @@ export default function EmployeesPage() {
                     <div className="rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-950 p-3 sm:col-span-2">
                         <div className="mb-1 flex items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">초대 링크</span>
-                            <button type="button" onClick={() => void copy('link')} disabled={!inviteLink} className="btn-ghost btn-sm min-h-[36px]">
+                            <button type="button" onClick={() => void copy('link')} disabled={!inviteLink} className="btn-secondary btn-sm min-h-[36px]">
                                 {copied === 'link' ? '복사됨' : '링크 복사'}
                             </button>
                         </div>
@@ -140,7 +140,7 @@ export default function EmployeesPage() {
                     <div className="rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-950 p-3">
                         <div className="mb-1 flex items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">초대 코드</span>
-                            <button type="button" onClick={() => void copy('code')} disabled={!inviteCode} className="btn-ghost btn-sm min-h-[36px]">
+                            <button type="button" onClick={() => void copy('code')} disabled={!inviteCode} className="btn-secondary btn-sm min-h-[36px]">
                                 {copied === 'code' ? '복사됨' : '코드 복사'}
                             </button>
                         </div>

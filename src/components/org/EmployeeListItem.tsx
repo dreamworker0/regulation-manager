@@ -107,7 +107,7 @@ export default function EmployeeListItem({ member, selfUid, busy, onChangeRole, 
                             </select>
                             <button
                                 type="button"
-                                className="btn-ghost btn-sm min-h-[44px]"
+                                className="btn-secondary btn-sm min-h-[44px]"
                                 onClick={() => {
                                     setName(member.name);
                                     setEditing(true);
@@ -120,7 +120,7 @@ export default function EmployeeListItem({ member, selfUid, busy, onChangeRole, 
                             {!isSelf && (
                                 <button
                                     type="button"
-                                    className="btn-ghost btn-sm min-h-[44px] text-red-600 dark:text-red-400"
+                                    className="btn-soft-red btn-sm min-h-[44px]"
                                     onClick={() => onDisable(member)}
                                     disabled={busy}
                                     aria-label={`${label} 비활성화`}
@@ -133,7 +133,7 @@ export default function EmployeeListItem({ member, selfUid, busy, onChangeRole, 
                     {isPending && (
                         <button
                             type="button"
-                            className="btn-ghost btn-sm min-h-[44px] text-red-600 dark:text-red-400"
+                            className="btn-soft-red btn-sm min-h-[44px]"
                             onClick={() => onRemovePreRegistered(member)}
                             disabled={busy}
                             aria-label={`${label} 사전 등록 취소`}
