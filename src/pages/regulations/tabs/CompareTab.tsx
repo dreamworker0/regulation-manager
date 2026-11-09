@@ -110,33 +110,33 @@ export default function CompareTab() {
             ) : !result.ok ? (
                 <Notice tone={result.code === 'NO_CHANGES' ? 'info' : 'warning'}>{result.message}</Notice>
             ) : (
-                <article className="rounded-2xl border border-surface-200 bg-white p-4 sm:p-6">
+                <article className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4 sm:p-6">
                     <h2 className="text-center text-lg font-bold">{reg.name} 신구조문대비표</h2>
-                    <p className="text-center text-sm text-surface-500">{labelOf(base)} → {labelOf(target)} · 변경 조문 {result.result.total}개</p>
-                    {result.warning && <p className="mt-2 text-center text-sm font-semibold text-red-700">※ {result.warning}</p>}
+                    <p className="text-center text-sm text-surface-500 dark:text-surface-400">{labelOf(base)} → {labelOf(target)} · 변경 조문 {result.result.total}개</p>
+                    {result.warning && <p className="mt-2 text-center text-sm font-semibold text-red-700 dark:text-red-300">※ {result.warning}</p>}
                     {result.reason && <p className="mt-2 text-sm"><b>개정 사유:</b> {result.reason}</p>}
                     <div className="mt-4 overflow-x-auto">
                         <table className="w-full min-w-[640px] border-collapse text-sm">
                             <thead>
-                                <tr className="bg-surface-100">
-                                    <th className="w-[38%] border border-surface-200 p-2">현행</th>
-                                    <th className="w-[38%] border border-surface-200 p-2">개정안</th>
-                                    <th className="border border-surface-200 p-2">개정 내용 및 사유</th>
+                                <tr className="bg-surface-100 dark:bg-surface-800">
+                                    <th className="w-[38%] border border-surface-200 dark:border-surface-700 p-2">현행</th>
+                                    <th className="w-[38%] border border-surface-200 dark:border-surface-700 p-2">개정안</th>
+                                    <th className="border border-surface-200 dark:border-surface-700 p-2">개정 내용 및 사유</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {result.result.groups.map((g) => (
                                     <tr key={g.rootId} className="align-top">
                                         {[g.before, g.after].map((lines, k) => (
-                                            <td key={k} className="border border-surface-200 p-2">
+                                            <td key={k} className="border border-surface-200 dark:border-surface-700 p-2">
                                                 {lines.map((l, i) => (
-                                                    <p key={i} className={`whitespace-pre-wrap ${l.changed ? (k === 0 ? 'bg-red-50' : 'bg-accent-50') : ''}`} style={{ paddingLeft: `${l.indent}rem` }}>
+                                                    <p key={i} className={`whitespace-pre-wrap ${l.changed ? (k === 0 ? 'bg-red-50 dark:bg-red-900/20' : 'bg-accent-50 dark:bg-accent-900/20') : ''}`} style={{ paddingLeft: `${l.indent}rem` }}>
                                                         {l.text}
                                                     </p>
                                                 ))}
                                             </td>
                                         ))}
-                                        <td className="border border-surface-200 p-2 text-surface-600">{g.summary}</td>
+                                        <td className="border border-surface-200 dark:border-surface-700 p-2 text-surface-600 dark:text-surface-300">{g.summary}</td>
                                     </tr>
                                 ))}
                             </tbody>

@@ -79,8 +79,8 @@ export default function LandingPage() {
     }, [code, user, loading, navigate]);
 
     return (
-        <div className="min-h-dvh bg-surface-50">
-            <header className="border-b border-surface-200 bg-white/90 backdrop-blur">
+        <div className="min-h-dvh bg-surface-50 dark:bg-surface-950">
+            <header className="border-b border-surface-200 dark:border-surface-700 bg-white/90 dark:bg-surface-900/90 backdrop-blur">
                 <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3">
                     <BrandMark />
                     <nav className="flex items-center gap-2" aria-label="시작하기">
@@ -104,15 +104,15 @@ export default function LandingPage() {
 
             <main>
                 {/* 소개 */}
-                <section className="bg-gradient-to-br from-primary-50 via-white to-surface-50">
+                <section className="bg-gradient-to-br dark:from-surface-950 dark:via-surface-950 dark:to-surface-900 from-primary-50 via-white to-surface-50">
                     <div className="mx-auto max-w-5xl px-4 py-14 sm:py-20">
-                        <p className="mb-3 text-sm font-semibold text-primary-700">사회복지기관·비영리단체를 위한 규정 관리</p>
-                        <h1 className="text-3xl font-bold leading-tight text-surface-900 sm:text-4xl">
+                        <p className="mb-3 text-sm font-semibold text-primary-700 dark:text-primary-300">사회복지기관·비영리단체를 위한 규정 관리</p>
+                        <h1 className="text-3xl font-bold leading-tight text-surface-900 dark:text-surface-100 sm:text-4xl">
                             기관 운영규정을
                             <br />
                             개정 절차대로, 이력까지 한곳에서
                         </h1>
-                        <p className="mt-4 max-w-2xl text-base leading-relaxed text-surface-600">
+                        <p className="mt-4 max-w-2xl text-base leading-relaxed text-surface-600 dark:text-surface-300">
                             초안 작성부터 변경 검토, 승인 후 개정 확정까지 한 흐름으로 관리합니다. 확정된 규정은 날짜별로
                             다시 볼 수 있고, 연혁 표기와 신구조문대비표가 함께 만들어집니다.
                         </p>
@@ -124,42 +124,42 @@ export default function LandingPage() {
                                 {user ? '내 규정으로 가기' : '로그인'}
                             </Link>
                         </div>
-                        <p className="mt-4 text-sm text-surface-500">기관 인증을 마치면 무료로 사용할 수 있습니다.</p>
+                        <p className="mt-4 text-sm text-surface-500 dark:text-surface-400">기관 인증을 마치면 무료로 사용할 수 있습니다.</p>
                     </div>
                 </section>
 
                 {/* 개정 흐름 */}
                 <section className="mx-auto max-w-5xl px-4 py-14" aria-labelledby="flow-title">
-                    <h2 id="flow-title" className="text-2xl font-bold text-surface-900">
+                    <h2 id="flow-title" className="text-2xl font-bold text-surface-900 dark:text-surface-100">
                         개정은 이렇게 진행됩니다
                     </h2>
                     <ol className="mt-6 grid gap-4 md:grid-cols-3">
                         {FLOW.map((f) => (
-                            <li key={f.step} className="rounded-2xl border border-surface-200 bg-white p-5">
+                            <li key={f.step} className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-5">
                                 <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary-600 text-sm font-bold text-white">
                                     {f.step}
                                 </span>
-                                <h3 className="mt-3 font-semibold text-surface-900">{f.title}</h3>
-                                <p className="mt-1 text-sm leading-relaxed text-surface-600">{f.desc}</p>
+                                <h3 className="mt-3 font-semibold text-surface-900 dark:text-surface-100">{f.title}</h3>
+                                <p className="mt-1 text-sm leading-relaxed text-surface-600 dark:text-surface-300">{f.desc}</p>
                             </li>
                         ))}
                     </ol>
                 </section>
 
                 {/* 기능 */}
-                <section className="border-y border-surface-200 bg-white" aria-labelledby="features-title">
+                <section className="border-y border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900" aria-labelledby="features-title">
                     <div className="mx-auto max-w-5xl px-4 py-14">
-                        <h2 id="features-title" className="text-2xl font-bold text-surface-900">
+                        <h2 id="features-title" className="text-2xl font-bold text-surface-900 dark:text-surface-100">
                             주요 기능
                         </h2>
                         <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                             {FEATURES.map((f) => (
-                                <li key={f.title} className="rounded-2xl border border-surface-200 bg-surface-50 p-5">
+                                <li key={f.title} className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-950 p-5">
                                     <span className="text-2xl" aria-hidden>
                                         {f.icon}
                                     </span>
-                                    <h3 className="mt-2 font-semibold text-surface-900">{f.title}</h3>
-                                    <p className="mt-1 text-sm leading-relaxed text-surface-600">{f.desc}</p>
+                                    <h3 className="mt-2 font-semibold text-surface-900 dark:text-surface-100">{f.title}</h3>
+                                    <p className="mt-1 text-sm leading-relaxed text-surface-600 dark:text-surface-300">{f.desc}</p>
                                 </li>
                             ))}
                         </ul>
@@ -168,24 +168,24 @@ export default function LandingPage() {
 
                 {/* 시작 방법 */}
                 <section className="mx-auto max-w-5xl px-4 py-14" aria-labelledby="start-title">
-                    <h2 id="start-title" className="text-2xl font-bold text-surface-900">
+                    <h2 id="start-title" className="text-2xl font-bold text-surface-900 dark:text-surface-100">
                         시작하는 방법
                     </h2>
                     <ol className="mt-6 space-y-3">
                         {START_STEPS.map((s, i) => (
-                            <li key={s.title} className="flex gap-4 rounded-2xl border border-surface-200 bg-white p-5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-50 text-sm font-bold text-primary-700">
+                            <li key={s.title} className="flex gap-4 rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-5">
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-50 dark:bg-primary-900/30 text-sm font-bold text-primary-700 dark:text-primary-300">
                                     {i + 1}
                                 </span>
                                 <div>
-                                    <h3 className="font-semibold text-surface-900">{s.title}</h3>
-                                    <p className="mt-1 text-sm text-surface-600">{s.desc}</p>
+                                    <h3 className="font-semibold text-surface-900 dark:text-surface-100">{s.title}</h3>
+                                    <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">{s.desc}</p>
                                 </div>
                             </li>
                         ))}
                     </ol>
-                    <div className="mt-6 rounded-2xl border border-surface-200 bg-surface-100/60 p-5 text-sm text-surface-600">
-                        <p className="font-semibold text-surface-800">이용 대상</p>
+                    <div className="mt-6 rounded-2xl border border-surface-200 dark:border-surface-700 bg-surface-100/60 p-5 text-sm text-surface-600 dark:text-surface-300">
+                        <p className="font-semibold text-surface-800 dark:text-surface-200">이용 대상</p>
                         <p className="mt-1">
                             사회복지기관과 비영리단체가 대상이며, 기관 인증을 거쳐 무료로 제공합니다. 영리 기업과 종교단체·학교·병원은
                             신청이 반려될 수 있습니다.
@@ -202,8 +202,8 @@ export default function LandingPage() {
                 </section>
             </main>
 
-            <footer className="border-t border-surface-200 bg-white">
-                <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-4 py-8 text-surface-500">
+            <footer className="border-t border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900">
+                <div className="mx-auto flex max-w-5xl flex-col items-center gap-3 px-4 py-8 text-surface-500 dark:text-surface-400">
                     <LegalLinks />
                     <p className="text-xs">© 소셜프리즘 · 운영규정 관리</p>
                 </div>

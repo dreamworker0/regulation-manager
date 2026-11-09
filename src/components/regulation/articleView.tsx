@@ -24,15 +24,15 @@ export function ArticleBlock({ a, highlight }: { a: DisplayArticle; highlight?: 
     const note = noteToLines(a.note);
     const head = articleHead(a);
     return (
-        <div id={`a-${a.id}`} className={`${indent} ${a.deleted ? 'text-surface-400' : ''} scroll-mt-24`}>
-            <p className={`whitespace-pre-wrap leading-7 ${isHeading ? 'mt-4 font-bold text-surface-900' : ''}`}>
+        <div id={`a-${a.id}`} className={`${indent} ${a.deleted ? 'text-surface-400 dark:text-surface-500' : ''} scroll-mt-24`}>
+            <p className={`whitespace-pre-wrap leading-7 ${isHeading ? 'mt-4 font-bold text-surface-900 dark:text-surface-100' : ''}`}>
                 {head && <span className={a.type === '조' ? 'font-semibold' : ''}>{mark(head, highlight)} </span>}
                 {mark(a.body, highlight)}
-                {a.inlineHistory && <span className="ml-1 text-sm text-primary-700">{a.inlineHistory}</span>}
+                {a.inlineHistory && <span className="ml-1 text-sm text-primary-700 dark:text-primary-300">{a.inlineHistory}</span>}
             </p>
-            {a.blockHistory && <p className="text-sm text-primary-700">{a.blockHistory}</p>}
+            {a.blockHistory && <p className="text-sm text-primary-700 dark:text-primary-300">{a.blockHistory}</p>}
             {note.length > 0 && (
-                <div className="my-2 rounded-lg bg-surface-50 px-3 py-2 text-sm text-surface-600">
+                <div className="my-2 rounded-lg bg-surface-50 dark:bg-surface-950 px-3 py-2 text-sm text-surface-600 dark:text-surface-300">
                     {note.map((l, i) => (
                         <p key={i} className="whitespace-pre-wrap">
                             {l}
@@ -51,7 +51,7 @@ function mark(text: string, q?: string) {
     return (
         <>
             {text.slice(0, i)}
-            <mark className="rounded bg-amber-200 px-0.5">{text.slice(i, i + q.length)}</mark>
+            <mark className="rounded bg-amber-200 dark:bg-amber-700/60 px-0.5">{text.slice(i, i + q.length)}</mark>
             {text.slice(i + q.length)}
         </>
     );

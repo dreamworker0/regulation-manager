@@ -13,11 +13,11 @@ function RegulationRow({ r }: { r: RegulationMeta }) {
     return (
         <Link
             to={`/app/r/${r.id}`}
-            className="flex items-center justify-between gap-3 rounded-xl border border-surface-200 bg-white px-4 py-3 hover:border-primary-300 hover:bg-primary-50/40"
+            className="flex items-center justify-between gap-3 rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 px-4 py-3 hover:border-primary-300 dark:hover:border-primary-700 hover:bg-primary-50/40 dark:hover:bg-primary-900/20"
         >
             <div>
-                <p className="font-semibold text-surface-900">{r.name}</p>
-                <p className="mt-0.5 text-sm text-surface-500">
+                <p className="font-semibold text-surface-900 dark:text-surface-100">{r.name}</p>
+                <p className="mt-0.5 text-sm text-surface-500 dark:text-surface-400">
                     {r.headCommitId ? `확정본 ${r.headSequence}건 · 최근 시행일 ${r.headEffective}` : '아직 확정본이 없습니다'}
                 </p>
             </div>
@@ -93,7 +93,7 @@ export default function RegulationListPage() {
 
             {archived.length > 0 && (
                 <details>
-                    <summary className="cursor-pointer text-sm text-surface-500">보관된 규정 {archived.length}개</summary>
+                    <summary className="cursor-pointer text-sm text-surface-500 dark:text-surface-400">보관된 규정 {archived.length}개</summary>
                     <div className="mt-2 space-y-2">{archived.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
                 </details>
             )}

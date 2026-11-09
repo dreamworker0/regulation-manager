@@ -9,7 +9,7 @@ import { copyText } from '../../lib/orgTypes';
 /** 서비스 로고 글자 */
 export function BrandMark({ className = '' }: { className?: string }) {
     return (
-        <span className={`inline-flex items-center gap-2 font-bold text-surface-900 ${className}`}>
+        <span className={`inline-flex items-center gap-2 font-bold text-surface-900 dark:text-surface-100 ${className}`}>
             <span aria-hidden>📘</span>
             {SERVICE_NAME}
         </span>
@@ -23,7 +23,7 @@ export function BackButton({ to, label = '돌아가기' }: { to?: string; label?
         <button
             type="button"
             onClick={() => (to ? navigate(to) : navigate(-1))}
-            className="-ml-2 mb-4 flex min-h-[44px] items-center gap-1 px-2 text-sm text-surface-500 hover:text-surface-800"
+            className="-ml-2 mb-4 flex min-h-[44px] items-center gap-1 px-2 text-sm text-surface-500 dark:text-surface-400 hover:text-surface-800 dark:hover:text-surface-200"
         >
             <svg aria-hidden className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
@@ -55,7 +55,7 @@ export function InAppBrowserNotice() {
     const [copied, setCopied] = useState(false);
     if (!isInAppBrowser()) return null;
     return (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 text-sm text-amber-800 dark:text-amber-200" role="status">
             <p className="font-semibold">앱 안의 브라우저에서는 Google 로그인이 막힐 수 있습니다.</p>
             <p className="mt-1">주소를 복사해 Chrome이나 Safari에서 열어 주세요.</p>
             <button
@@ -73,10 +73,10 @@ export function InAppBrowserNotice() {
 export function LegalLinks({ className = '' }: { className?: string }) {
     return (
         <nav aria-label="약관" className={`flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs ${className}`}>
-            <Link to="/terms" className="underline underline-offset-2 hover:text-surface-900">
+            <Link to="/terms" className="underline underline-offset-2 hover:text-surface-900 dark:hover:text-surface-100">
                 이용약관
             </Link>
-            <Link to="/privacy" className="underline underline-offset-2 hover:text-surface-900">
+            <Link to="/privacy" className="underline underline-offset-2 hover:text-surface-900 dark:hover:text-surface-100">
                 개인정보 처리방침
             </Link>
         </nav>
@@ -97,16 +97,16 @@ export function LegalDocLayout({
     children: ReactNode;
 }) {
     return (
-        <div className="min-h-dvh bg-gradient-to-br from-surface-50 to-primary-50 px-4 py-8">
+        <div className="min-h-dvh bg-gradient-to-br dark:from-surface-950 dark:via-surface-950 dark:to-surface-900 from-surface-50 to-primary-50 px-4 py-8">
             <div className="mx-auto w-full max-w-2xl">
                 <BackButton />
-                <article className="space-y-8 rounded-2xl bg-white p-5 shadow-sm sm:p-8">
-                    <header className="border-b border-surface-100 pb-6 text-center">
-                        <h1 className="mb-1 text-2xl font-bold text-surface-900">{title}</h1>
-                        <p className="text-sm text-surface-400">시행일: {effectiveDate}</p>
+                <article className="space-y-8 rounded-2xl bg-white dark:bg-surface-900 p-5 shadow-sm sm:p-8">
+                    <header className="border-b border-surface-100 dark:border-surface-800 pb-6 text-center">
+                        <h1 className="mb-1 text-2xl font-bold text-surface-900 dark:text-surface-100">{title}</h1>
+                        <p className="text-sm text-surface-400 dark:text-surface-500">시행일: {effectiveDate}</p>
                     </header>
                     {placeholder && (
-                        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+                        <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-800 dark:text-red-200" role="alert">
                             <p className="font-semibold">검토 전 초안입니다.</p>
                             <p className="mt-1">
                                 이 문서는 운영자의 법무 검토와 시행일 확정을 거치지 않았습니다. 정식 공개 전에 내용이 바뀔 수 있습니다.
@@ -124,8 +124,8 @@ export function LegalDocLayout({
 export function Article({ title, children }: { title: string; children: ReactNode }) {
     return (
         <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-surface-800">{title}</h2>
-            <div className="space-y-2 text-sm leading-relaxed text-surface-600">{children}</div>
+            <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">{title}</h2>
+            <div className="space-y-2 text-sm leading-relaxed text-surface-600 dark:text-surface-300">{children}</div>
         </section>
     );
 }

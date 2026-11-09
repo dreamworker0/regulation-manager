@@ -140,7 +140,7 @@ export default function EditTab() {
 
     return (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <section className="rounded-2xl border border-surface-200 bg-white p-4">
+            <section className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4">
                 <div className="mb-3 flex gap-2">
                     <label className="sr-only" htmlFor="draft-q">
                         초안 검색
@@ -150,7 +150,7 @@ export default function EditTab() {
                         새 조항
                     </button>
                 </div>
-                <p className="mb-2 text-xs text-surface-500">작업 초안 {draft.length}개 항목</p>
+                <p className="mb-2 text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
                 {draft.length === 0 ? (
                     <EmptyState title="초안이 비어 있습니다">‘가져오기’로 기존 규정 원문을 한 번에 등록하거나, ‘새 조항’으로 하나씩 추가하세요.</EmptyState>
                 ) : (
@@ -160,10 +160,10 @@ export default function EditTab() {
                                 <button
                                     type="button"
                                     onClick={() => open(a)}
-                                    className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-50 ${form?.id === a.id ? 'bg-primary-100 font-medium' : ''}`}
+                                    className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-900/30 ${form?.id === a.id ? 'bg-primary-100 dark:bg-primary-900/50 font-medium' : ''}`}
                                     style={{ paddingLeft: `${0.5 + depth(a) * 0.9}rem` }}
                                 >
-                                    <span className="mr-1 text-xs text-surface-400">{a.type}</span>
+                                    <span className="mr-1 text-xs text-surface-400 dark:text-surface-500">{a.type}</span>
                                     {articleHead(a) || a.body.slice(0, 30)}
                                 </button>
                             </li>
@@ -186,7 +186,7 @@ export default function EditTab() {
                 {!form ? (
                     <EmptyState title="왼쪽에서 조문을 고르거나 ‘새 조항’을 누르세요" />
                 ) : (
-                    <form onSubmit={save} className="space-y-3 rounded-2xl border border-surface-200 bg-white p-4">
+                    <form onSubmit={save} className="space-y-3 rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4">
                         <h2 className="font-semibold">{form.id ? '조문 수정' : '새 조항'}</h2>
                         {stale && (
                             <Notice tone="warning" title="다른 화면에서 초안이 바뀌었습니다">
@@ -223,14 +223,14 @@ export default function EditTab() {
                                     </option>
                                 ))}
                             </select>
-                            <p className="mt-1 text-xs text-surface-500">
+                            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
                                 {ALLOWED_PARENTS[form.type].length ? `${form.type}의 상위 항목: ${ALLOWED_PARENTS[form.type].join('·')}` : `${form.type}은(는) 최상위 항목입니다.`}
                             </p>
                         </div>
                         <div>
                             <label className="label" htmlFor="f-body">본문</label>
                             <textarea id="f-body" className="input min-h-40 font-[inherit]" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
-                            <p className="mt-1 text-right text-xs text-surface-400">{form.body.length.toLocaleString()} / 45,000자</p>
+                            <p className="mt-1 text-right text-xs text-surface-400 dark:text-surface-500">{form.body.length.toLocaleString()} / 45,000자</p>
                         </div>
                         {rich ? (
                             <Notice tone="info" title="별지 표·원문 연혁이 있는 비고">

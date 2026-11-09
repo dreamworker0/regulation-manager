@@ -11,6 +11,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { useRegulationList } from '../../lib/regulationData';
+import { ThemeSwitch } from './ThemeSwitch';
 
 function useOrgName(orgId: string | null) {
     const [name, setName] = useState('');
@@ -56,13 +57,13 @@ function RegulationLinks({ orgId }: { orgId: string }) {
     const active = (list ?? []).filter((r) => r.status !== 'archived');
     if (!active.length) return null;
     return (
-        <ul className="ml-8 mt-1 space-y-0.5 border-l border-surface-200 pl-2">
+        <ul className="ml-8 mt-1 space-y-0.5 border-l border-surface-200 dark:border-surface-700 pl-2">
             {active.map((r) => (
                 <li key={r.id}>
                     <NavLink
                         to={`/app/r/${r.id}`}
                         className={({ isActive }) =>
-                            `block truncate rounded-lg px-2 py-1.5 text-sm ${isActive ? 'bg-primary-50 font-medium text-primary-700' : 'text-surface-600 hover:bg-surface-100'}`
+                            `block truncate rounded-lg px-2 py-1.5 text-sm ${isActive ? 'bg-primary-50 dark:bg-primary-900/30 font-medium text-primary-700 dark:text-primary-300' : 'text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800'}`
                         }
                     >
                         {r.name}
@@ -91,20 +92,20 @@ export function AppShell() {
     const displayName = userDoc?.name || user?.displayName || user?.email || '';
 
     return (
-        <div className="flex min-h-dvh bg-surface-50">
+        <div className="flex min-h-dvh bg-surface-50 dark:bg-surface-950">
             {open && <div role="presentation" className="fixed inset-0 z-40 bg-black/30 lg:hidden print:hidden" onClick={() => setOpen(false)} />}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 flex-col border-r border-surface-200 bg-white transition-transform duration-200 lg:sticky lg:top-0 lg:translate-x-0 print:hidden ${open ? 'translate-x-0' : '-translate-x-full'}`}
+                className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 flex-col border-r border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 transition-transform duration-200 lg:sticky lg:top-0 lg:translate-x-0 print:hidden ${open ? 'translate-x-0' : '-translate-x-full'}`}
                 aria-label="메뉴"
             >
-                <div className="flex items-center gap-3 border-b border-surface-100 p-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-600">
+                <div className="flex items-center gap-3 border-b border-surface-100 dark:border-surface-800 p-4">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-100 dark:bg-primary-900/50 text-primary-600 dark:text-primary-400">
                         <Icon d={ICON.book} />
                     </div>
                     <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-surface-900">운영규정 관리</p>
-                        <p className="truncate text-xs text-surface-500">{orgName || (isSuperAdmin ? '시스템관리자' : '')}</p>
+                        <p className="truncate text-sm font-semibold text-surface-900 dark:text-surface-100">운영규정 관리</p>
+                        <p className="truncate text-xs text-surface-500 dark:text-surface-400">{orgName || (isSuperAdmin ? '시스템관리자' : '')}</p>
                     </div>
                     <button type="button" className="btn-icon btn-ghost lg:hidden" onClick={() => setOpen(false)} aria-label="메뉴 닫기">
                         <Icon d={ICON.close} />
@@ -132,11 +133,12 @@ export function AppShell() {
                     )}
                 </nav>
 
-                <div className="space-y-1 border-t border-surface-100 p-3">
-                    <p className="truncate px-3 py-1 text-xs text-surface-500" title={user?.email ?? ''}>
+                <div className="space-y-1 border-t border-surface-100 dark:border-surface-800 p-3">
+                    <ThemeSwitch className="mb-2" />
+                    <p className="truncate px-3 py-1 text-xs text-surface-500 dark:text-surface-400" title={user?.email ?? ''}>
                         {displayName}
                     </p>
-                    <button type="button" onClick={() => void signOut()} className="sidebar-link min-h-[44px] w-full text-red-500 hover:bg-red-50 hover:text-red-600">
+                    <button type="button" onClick={() => void signOut()} className="sidebar-link min-h-[44px] w-full text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400">
                         <Icon d={ICON.logout} />
                         로그아웃
                     </button>
@@ -144,7 +146,7 @@ export function AppShell() {
             </aside>
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-surface-200 bg-white/90 px-3 py-2 backdrop-blur lg:hidden print:hidden">
+                <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-surface-200 dark:border-surface-700 bg-white/90 dark:bg-surface-900/90 px-3 py-2 backdrop-blur lg:hidden print:hidden">
                     <button type="button" className="btn-icon btn-ghost" onClick={() => setOpen(true)} aria-label="메뉴 열기" aria-expanded={open}>
                         <Icon d={ICON.menu} />
                     </button>

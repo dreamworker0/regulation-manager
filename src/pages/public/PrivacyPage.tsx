@@ -87,8 +87,8 @@ const PROCESSORS: {
 /** 국외로 이전되는 수탁자만 추린 목록 (제7조) */
 const OVERSEAS_PROCESSORS = PROCESSORS.filter((p) => p.country !== '대한민국');
 
-const box = 'rounded-xl bg-surface-50 p-4 space-y-2';
-const boxTitle = 'font-medium text-surface-700';
+const box = 'rounded-xl bg-surface-50 dark:bg-surface-950 p-4 space-y-2';
+const boxTitle = 'font-medium text-surface-700 dark:text-surface-200';
 
 export default function PrivacyPage() {
     return (
@@ -97,9 +97,9 @@ export default function PrivacyPage() {
               지위 안내 — 조번호를 붙이지 않고 전문으로 둔다(조를 신설하면 이하 번호가 밀려 약관 제9조 참조와 어긋난다).
               본문은 이용약관 제9조(개인정보 처리의 위탁)와 짝을 이루므로 함께 개정해야 한다.
             */}
-            <section className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3">
-                <p className="mb-2 font-medium text-primary-800">개인정보처리자와 수탁자의 구분</p>
-                <div className="space-y-1.5 text-xs text-primary-700">
+            <section className="rounded-xl border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-900/30 px-4 py-3">
+                <p className="mb-2 font-medium text-primary-800 dark:text-primary-200">개인정보처리자와 수탁자의 구분</p>
+                <div className="space-y-1.5 text-xs text-primary-700 dark:text-primary-300">
                     <p>
                         {SERVICE_NAME} 서비스를 이용하는 <strong>각 기관이 소속 직원 개인정보의 개인정보처리자</strong>이며, 서비스 제공자는 기관의
                         위탁을 받아 개인정보를 처리하는 <strong>수탁자</strong>입니다. 위탁의 내용은 <strong>이용약관 제9조</strong>에 정하고 있습니다.
@@ -124,7 +124,7 @@ export default function PrivacyPage() {
                         <li>이름 (Google 계정 표시 이름. 기관 관리자가 직원 이름을 미리 등록한 경우 그 이름)</li>
                         <li>기관 신청 시 신청자의 이름·이메일 주소·휴대전화번호, 기관명, 비영리 증빙서류 사본</li>
                     </ul>
-                    <p className="text-xs text-surface-500">Google 계정의 프로필 사진은 저장하지 않습니다.</p>
+                    <p className="text-xs text-surface-500 dark:text-surface-400">Google 계정의 프로필 사진은 저장하지 않습니다.</p>
                 </div>
                 <div className={box}>
                     <p className={boxTitle}>서비스 이용 과정에서 생성되는 정보</p>
@@ -143,14 +143,14 @@ export default function PrivacyPage() {
                             받지 않습니다)
                         </li>
                     </ul>
-                    <p className="text-xs text-surface-500">
+                    <p className="text-xs text-surface-500 dark:text-surface-400">
                         위탁 계약(이용약관 제9조)의 성립과 동의 사실을 입증하기 위한 항목으로, 기관 신청 기록은 해당 기관 정보와 함께, 직원 동의
                         기록은 해당 계정 정보와 함께 보관됩니다. 동의 시점의 IP 주소는 수집하지 않습니다.
                     </p>
                 </div>
-                <div className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3">
-                    <p className="mb-1 font-medium text-primary-800">비밀번호 미저장</p>
-                    <p className="text-xs text-primary-700">본 서비스는 Google 계정으로 인증하며, 비밀번호를 직접 저장하거나 관리하지 않습니다.</p>
+                <div className="rounded-xl border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-900/30 px-4 py-3">
+                    <p className="mb-1 font-medium text-primary-800 dark:text-primary-200">비밀번호 미저장</p>
+                    <p className="text-xs text-primary-700 dark:text-primary-300">본 서비스는 Google 계정으로 인증하며, 비밀번호를 직접 저장하거나 관리하지 않습니다.</p>
                 </div>
             </Article>
 
@@ -164,9 +164,9 @@ export default function PrivacyPage() {
             </Article>
 
             <Article title="제3조 (AI 처리 및 증빙서류)">
-                <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
-                    <p className="mb-2 font-medium text-amber-800">비영리 증빙서류 처리</p>
-                    <ul className="ml-2 list-inside list-disc space-y-1 text-xs text-amber-700">
+                <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-4 py-3">
+                    <p className="mb-2 font-medium text-amber-800 dark:text-amber-200">비영리 증빙서류 처리</p>
+                    <ul className="ml-2 list-inside list-disc space-y-1 text-xs text-amber-700 dark:text-amber-300">
                         <li>비영리 증빙서류(고유번호증 또는 사업자등록증)는 기관 신청 심사 목적으로 제출받습니다.</li>
                         <li>AI(Google Gemini API)가 문서 유형을 판별하고 기관명·고유번호·주소 등을 추출합니다.</li>
                         <li>
@@ -186,9 +186,9 @@ export default function PrivacyPage() {
             </Article>
 
             <Article title="제4조 (데이터 소유권 및 보존)">
-                <div className="rounded-xl border border-accent-200 bg-accent-50 px-4 py-3">
-                    <p className="mb-2 font-medium text-accent-800">데이터 소유</p>
-                    <p className="text-xs text-accent-700">
+                <div className="rounded-xl border border-accent-200 dark:border-accent-800 bg-accent-50 dark:bg-accent-900/20 px-4 py-3">
+                    <p className="mb-2 font-medium text-accent-800 dark:text-accent-200">데이터 소유</p>
+                    <p className="text-xs text-accent-700 dark:text-accent-300">
                         서비스 내 규정 본문과 개정 이력은 <strong>해당 기관의 소유</strong>입니다. 기관을 삭제하면 해당 기관의 데이터는{' '}
                         <strong>제8조(개인정보의 파기)</strong>에 따라 파기됩니다.
                     </p>
@@ -213,16 +213,16 @@ export default function PrivacyPage() {
                     본 조의 위탁은 <strong>수탁자인 서비스 제공자가 업무 수행을 위해 다시 위탁하는 것</strong>이므로, 개인정보처리자인 기관의 관점에서
                     아래 사업자는 <strong>재수탁자</strong>에 해당합니다. 재위탁의 조건은 이용약관 제9조 ④에 정하고 있습니다.
                 </p>
-                <ul className="divide-y divide-surface-100 overflow-hidden rounded-xl border border-surface-200">
+                <ul className="divide-y divide-surface-100 dark:divide-surface-800 overflow-hidden rounded-xl border border-surface-200 dark:border-surface-700">
                     {PROCESSORS.map((p) => (
-                        <li key={`${p.name}-${p.task}`} className="space-y-1.5 bg-surface-50 p-4">
-                            <p className="font-medium text-surface-700">{p.name}</p>
+                        <li key={`${p.name}-${p.task}`} className="space-y-1.5 bg-surface-50 dark:bg-surface-950 p-4">
+                            <p className="font-medium text-surface-700 dark:text-surface-200">{p.name}</p>
                             <p className="text-xs">
-                                <span className="text-surface-400">위탁 업무 · </span>
+                                <span className="text-surface-400 dark:text-surface-500">위탁 업무 · </span>
                                 {p.task}
                             </p>
                             <p className="text-xs">
-                                <span className="text-surface-400">처리 항목 · </span>
+                                <span className="text-surface-400 dark:text-surface-500">처리 항목 · </span>
                                 {p.items}
                             </p>
                         </li>
@@ -239,29 +239,29 @@ export default function PrivacyPage() {
 
             <Article title="제7조 (개인정보의 국외 이전)">
                 <p>제6조의 수탁자 중 다음 사업자는 국외에 소재하므로, 위탁 업무 수행 과정에서 개인정보가 국외로 이전됩니다.</p>
-                <ul className="divide-y divide-surface-100 overflow-hidden rounded-xl border border-surface-200">
+                <ul className="divide-y divide-surface-100 dark:divide-surface-800 overflow-hidden rounded-xl border border-surface-200 dark:border-surface-700">
                     {OVERSEAS_PROCESSORS.map((p) => (
-                        <li key={`overseas-${p.name}`} className="space-y-1.5 bg-surface-50 p-4">
-                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-surface-700">
+                        <li key={`overseas-${p.name}`} className="space-y-1.5 bg-surface-50 dark:bg-surface-950 p-4">
+                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-surface-700 dark:text-surface-200">
                                 <span>{p.name}</span>
-                                <span className="rounded-md bg-surface-200 px-1.5 py-0.5 text-[11px] font-normal text-surface-600">{p.country}</span>
+                                <span className="rounded-md bg-surface-200 dark:bg-surface-700 px-1.5 py-0.5 text-[11px] font-normal text-surface-600 dark:text-surface-300">{p.country}</span>
                             </p>
                             <p className="text-xs">
-                                <span className="text-surface-400">이전 항목 · </span>
+                                <span className="text-surface-400 dark:text-surface-500">이전 항목 · </span>
                                 {p.items}
                             </p>
                             <p className="text-xs">
-                                <span className="text-surface-400">이용 목적 · </span>
+                                <span className="text-surface-400 dark:text-surface-500">이용 목적 · </span>
                                 {p.task}
                             </p>
                             <p className="break-all text-xs">
-                                <span className="text-surface-400">문의처 · </span>
+                                <span className="text-surface-400 dark:text-surface-500">문의처 · </span>
                                 {p.contact}
                             </p>
                         </li>
                     ))}
                 </ul>
-                <p className="font-medium text-surface-700">이전 시기 및 방법</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">이전 시기 및 방법</p>
                 <ul className="ml-2 list-inside list-disc space-y-1 text-xs">
                     <li>해당 기능을 이용하는 시점에 정보통신망을 통해 암호화(HTTPS/TLS) 전송됩니다.</li>
                     <li>
@@ -270,11 +270,11 @@ export default function PrivacyPage() {
                     </li>
                     <li>Gemini API를 통한 증빙서류 판별은 Google의 해외 처리 시설에서 이루어질 수 있습니다.</li>
                 </ul>
-                <p className="font-medium text-surface-700">보유 및 이용 기간</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">보유 및 이용 기간</p>
                 <p className="text-xs">위탁 목적 달성 시까지 보유하며, 회원 탈퇴 또는 기관 삭제 시 제8조에 따라 파기합니다.</p>
-                <div className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3">
-                    <p className="mb-2 font-medium text-primary-800">국외 이전 거부 방법 및 절차</p>
-                    <ul className="ml-2 list-inside list-disc space-y-1 text-xs text-primary-700">
+                <div className="rounded-xl border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-900/30 px-4 py-3">
+                    <p className="mb-2 font-medium text-primary-800 dark:text-primary-200">국외 이전 거부 방법 및 절차</p>
+                    <ul className="ml-2 list-inside list-disc space-y-1 text-xs text-primary-700 dark:text-primary-300">
                         <li>제11조의 개인정보 보호책임자에게 국외 이전 거부를 요청할 수 있습니다.</li>
                         <li>
                             인증·데이터 저장(Firebase·Google Cloud), 기관 심사(Gemini), 안내 메일 발송(Gmail), 운영자 알림(Discord), 오류
@@ -327,15 +327,15 @@ export default function PrivacyPage() {
                     개인정보 보호책임자를 지정하고 있습니다. 소속 기관의 개인정보 보호책임자는 각 기관이 별도로 지정·공개합니다.
                 </p>
                 {/* TODO(법무 검토): 운영 주체·책임자·연락처 확인 */}
-                <div className="space-y-1 rounded-xl bg-surface-50 p-4 text-xs">
+                <div className="space-y-1 rounded-xl bg-surface-50 dark:bg-surface-950 p-4 text-xs">
                     <p>
-                        <span className="text-surface-400">운영 주체 · </span>소셜프리즘
+                        <span className="text-surface-400 dark:text-surface-500">운영 주체 · </span>소셜프리즘
                     </p>
                     <p>
-                        <span className="text-surface-400">개인정보 보호책임자 · </span>김종원
+                        <span className="text-surface-400 dark:text-surface-500">개인정보 보호책임자 · </span>김종원
                     </p>
                     <p className="break-all">
-                        <span className="text-surface-400">연락처 · </span>ehsheh@gmail.com
+                        <span className="text-surface-400 dark:text-surface-500">연락처 · </span>ehsheh@gmail.com
                     </p>
                 </div>
                 <p className="text-xs">
@@ -344,7 +344,7 @@ export default function PrivacyPage() {
                 </p>
             </Article>
 
-            <footer className="space-y-2 border-t border-surface-100 pt-4 text-center text-xs text-surface-400">
+            <footer className="space-y-2 border-t border-surface-100 dark:border-surface-800 pt-4 text-center text-xs text-surface-400 dark:text-surface-500">
                 <p>본 개인정보 처리방침은 {EFFECTIVE_DATE}부터 시행됩니다.</p>
                 {/* 지난 개정의 날짜는 고정 문자열로 남긴다 — EFFECTIVE_DATE로 쓰면 다음 개정 때 과거 내용이 새 날짜로 바뀐다 */}
                 <p>개정 이력 · {EFFECTIVE_DATE} 최초 시행</p>

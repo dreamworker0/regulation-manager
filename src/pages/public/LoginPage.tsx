@@ -68,24 +68,24 @@ export default function LoginPage() {
     const waiting = busy || (!!user && loading);
 
     return (
-        <div className="flex min-h-dvh flex-col items-center justify-center bg-gradient-to-br from-primary-50 via-white to-surface-50 px-4 py-10">
+        <div className="flex min-h-dvh flex-col items-center justify-center bg-gradient-to-br dark:from-surface-950 dark:via-surface-950 dark:to-surface-900 from-primary-50 via-white to-surface-50 px-4 py-10">
             <div className="w-full max-w-sm">
                 <BackButton to="/" label="첫 화면으로" />
                 <div className="mb-8 text-center">
                     <BrandMark className="text-2xl" />
-                    <p className="mt-2 text-sm text-surface-500">기관 운영규정을 개정 절차대로 관리합니다</p>
+                    <p className="mt-2 text-sm text-surface-500 dark:text-surface-400">기관 운영규정을 개정 절차대로 관리합니다</p>
                 </div>
 
                 <div className="glass-card space-y-5 p-6">
                     <div className="text-center">
-                        <h1 className="text-lg font-semibold text-surface-800">로그인</h1>
-                        <p className="mt-1 text-sm text-surface-500">Google 계정으로 로그인하세요</p>
+                        <h1 className="text-lg font-semibold text-surface-800 dark:text-surface-200">로그인</h1>
+                        <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">Google 계정으로 로그인하세요</p>
                     </div>
 
                     <InAppBrowserNotice />
 
                     {error && (
-                        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+                        <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-700 dark:text-red-300" role="alert">
                             {error}
                         </div>
                     )}
@@ -94,22 +94,22 @@ export default function LoginPage() {
                         type="button"
                         onClick={handleLogin}
                         disabled={waiting}
-                        className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-surface-200 bg-white px-4 py-3 font-medium text-surface-700 transition hover:bg-surface-50 hover:shadow-md disabled:opacity-50"
+                        className="flex min-h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 px-4 py-3 font-medium text-surface-700 dark:text-surface-200 transition hover:bg-surface-50 dark:hover:bg-surface-950 hover:shadow-md disabled:opacity-50"
                     >
                         {waiting ? <span className="spinner h-5 w-5" aria-hidden /> : <GoogleLogo />}
                         {waiting ? '로그인 중…' : 'Google로 로그인'}
                     </button>
 
-                    <p className="text-center text-xs text-surface-500">
+                    <p className="text-center text-xs text-surface-500 dark:text-surface-400">
                         아직 기관 등록 전이라면{' '}
-                        <a href="/apply" className="font-medium text-primary-700 underline underline-offset-2">
+                        <a href="/apply" className="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-2">
                             기관 신청
                         </a>
                         을 먼저 해 주세요.
                     </p>
                 </div>
 
-                <LegalLinks className="mt-6 text-surface-500" />
+                <LegalLinks className="mt-6 text-surface-500 dark:text-surface-400" />
             </div>
         </div>
     );

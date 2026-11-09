@@ -63,13 +63,13 @@ export default function SettingsTab() {
 
             <Card>
                 <h2 className="font-semibold">편집자</h2>
-                <p className="mt-1 text-sm text-surface-500">
+                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                     지정한 직원은 이 규정만 편집·확정·정정할 수 있습니다. 기관관리자({admins.map((a) => a.name || a.email).join(', ') || '없음'})는 지정하지 않아도 모든 규정을 편집합니다.
                 </p>
                 {!users ? (
                     <Spinner />
                 ) : staff.length === 0 ? (
-                    <p className="mt-3 text-sm text-surface-500">지정할 수 있는 직원이 없습니다. 직원이 초대코드로 가입하면 여기에 표시됩니다.</p>
+                    <p className="mt-3 text-sm text-surface-500 dark:text-surface-400">지정할 수 있는 직원이 없습니다. 직원이 초대코드로 가입하면 여기에 표시됩니다.</p>
                 ) : (
                     <ul className="mt-3 space-y-1">
                         {staff.map((u) => (
@@ -80,7 +80,7 @@ export default function SettingsTab() {
                                         checked={editors.includes(u.uid)}
                                         onChange={(e) => setEditors(e.target.checked ? [...editors, u.uid] : editors.filter((x) => x !== u.uid))}
                                     />
-                                    {u.name || '(이름 없음)'} <span className="text-surface-400">{u.email}</span>
+                                    {u.name || '(이름 없음)'} <span className="text-surface-400 dark:text-surface-500">{u.email}</span>
                                 </label>
                             </li>
                         ))}
@@ -98,7 +98,7 @@ export default function SettingsTab() {
 
             <Card>
                 <h2 className="font-semibold">{reg.status === 'archived' ? '보관 해제' : '보관'}</h2>
-                <p className="mt-1 text-sm text-surface-500">
+                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                     보관하면 읽기 전용이 되고 목록 아래로 내려갑니다. 확정본과 이력은 그대로 남습니다. 규정을 삭제하는 기능은 없습니다.
                 </p>
                 <button

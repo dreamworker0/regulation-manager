@@ -97,7 +97,7 @@ export default function ImportTab() {
             )}
             <Card>
                 <h2 className="font-semibold">1. 원문 입력</h2>
-                <p className="mt-1 text-sm text-surface-500">규정 전문을 붙여 넣거나 TXT 파일을 고르세요. 분석은 이 브라우저에서만 하며 저장하지 않습니다.</p>
+                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">규정 전문을 붙여 넣거나 TXT 파일을 고르세요. 분석은 이 브라우저에서만 하며 저장하지 않습니다.</p>
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
                     <textarea id="imp-text" className="input min-h-56 font-[inherit]" value={text} onChange={(e) => setText(e.target.value)} placeholder={'제1장 총칙\n제1조(목적) 이 규정은 …'} />
@@ -106,7 +106,7 @@ export default function ImportTab() {
                             TXT 파일 열기
                             <input type="file" accept=".txt,text/plain" className="sr-only" onChange={(e) => e.target.files?.[0] && void readFile(e.target.files[0])} />
                         </label>
-                        <span className="text-surface-400">{text.length.toLocaleString()} / 300,000자</span>
+                        <span className="text-surface-400 dark:text-surface-500">{text.length.toLocaleString()} / 300,000자</span>
                     </div>
                 </div>
             </Card>
@@ -114,7 +114,7 @@ export default function ImportTab() {
             {parsed && (
                 <Card>
                     <h2 className="font-semibold">2. 분석 결과</h2>
-                    <p className="mt-1 text-sm text-surface-600">
+                    <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
                         총 {parsed.rows.length}개 항목 — {Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}
                     </p>
                     {parsed.preamble.length > 0 && (
@@ -130,7 +130,7 @@ export default function ImportTab() {
                     {parsed.issues.length > 0 && (
                         <ul className="mt-3 max-h-60 space-y-1 overflow-y-auto text-sm">
                             {parsed.issues.map((i, k) => (
-                                <li key={k} className={i.level === 'error' ? 'text-red-700' : 'text-amber-700'}>
+                                <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
                                     {i.level === 'error' ? '오류' : '경고'}
                                     {i.line ? ` ${i.line}행` : ''}: {i.message}
                                 </li>
@@ -185,12 +185,12 @@ export default function ImportTab() {
                                             <span className={KIND_BADGE[it.status] ?? 'badge-neutral'}>{it.status}</span>
                                             <span>
                                                 {a.type} {articleHead(a) || a.body.slice(0, 30)}
-                                                {it.fields.length > 0 && <span className="text-surface-400"> ({it.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
+                                                {it.fields.length > 0 && <span className="text-surface-400 dark:text-surface-500"> ({it.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
                                             </span>
                                         </li>
                                     );
                                 })}
-                                {changedItems.length === 0 && <li className="text-surface-500">기존 초안과 같습니다. 반영할 변경이 없습니다.</li>}
+                                {changedItems.length === 0 && <li className="text-surface-500 dark:text-surface-400">기존 초안과 같습니다. 반영할 변경이 없습니다.</li>}
                             </ul>
                             <button type="button" className="btn-primary mt-4" disabled={busy || changedItems.length === 0} onClick={() => void apply()}>
                                 {busy ? '반영 중…' : '초안에 반영'}

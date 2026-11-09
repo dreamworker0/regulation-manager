@@ -94,8 +94,8 @@ export default function EmployeesPage() {
                     <>
                         {orgName && <span>{orgName} · </span>}총 {stats.total}명
                         {stats.active > 0 && <> · 활성 {stats.active}명</>}
-                        {stats.pending > 0 && <span className="text-amber-700"> · 가입 대기 {stats.pending}명</span>}
-                        {stats.disabled > 0 && <span className="text-red-600"> · 비활성 {stats.disabled}명</span>}
+                        {stats.pending > 0 && <span className="text-amber-700 dark:text-amber-300"> · 가입 대기 {stats.pending}명</span>}
+                        {stats.disabled > 0 && <span className="text-red-600 dark:text-red-400"> · 비활성 {stats.disabled}명</span>}
                     </>
                 }
                 actions={
@@ -121,33 +121,33 @@ export default function EmployeesPage() {
             {/* 직원 초대 */}
             <Card className="mb-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold text-surface-700">직원 초대</h2>
+                    <h2 className="text-sm font-semibold text-surface-700 dark:text-surface-200">직원 초대</h2>
                     <button type="button" onClick={() => void regenerateCode()} disabled={regenerating} className="btn-ghost btn-sm min-h-[44px]">
                         {regenerating ? <span className="spinner h-4 w-4" aria-hidden /> : null}
                         초대 코드 재발급
                     </button>
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="rounded-lg border border-surface-200 bg-surface-50 p-3 sm:col-span-2">
+                    <div className="rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-950 p-3 sm:col-span-2">
                         <div className="mb-1 flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-surface-500">초대 링크</span>
+                            <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">초대 링크</span>
                             <button type="button" onClick={() => void copy('link')} disabled={!inviteLink} className="btn-ghost btn-sm min-h-[36px]">
                                 {copied === 'link' ? '복사됨' : '링크 복사'}
                             </button>
                         </div>
-                        <p className="select-all break-all font-mono text-sm text-surface-700">{inviteLink || '초대 코드가 없습니다'}</p>
+                        <p className="select-all break-all font-mono text-sm text-surface-700 dark:text-surface-200">{inviteLink || '초대 코드가 없습니다'}</p>
                     </div>
-                    <div className="rounded-lg border border-surface-200 bg-surface-50 p-3">
+                    <div className="rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-950 p-3">
                         <div className="mb-1 flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-surface-500">초대 코드</span>
+                            <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">초대 코드</span>
                             <button type="button" onClick={() => void copy('code')} disabled={!inviteCode} className="btn-ghost btn-sm min-h-[36px]">
                                 {copied === 'code' ? '복사됨' : '코드 복사'}
                             </button>
                         </div>
-                        <p className="select-all font-mono text-lg font-bold tracking-widest text-primary-700">{inviteCode || '------'}</p>
+                        <p className="select-all font-mono text-lg font-bold tracking-widest text-primary-700 dark:text-primary-300">{inviteCode || '------'}</p>
                     </div>
                 </div>
-                <p className="mt-3 text-xs text-surface-500">
+                <p className="mt-3 text-xs text-surface-500 dark:text-surface-400">
                     링크나 코드를 직원에게 공유하세요. 직원은 Google 계정으로 로그인한 뒤 코드를 입력하면 기관에 합류합니다. 재발급하면 이전 코드는
                     쓸 수 없습니다.
                 </p>
@@ -159,20 +159,20 @@ export default function EmployeesPage() {
             {/* 사전 등록 */}
             {showAdd && (
                 <Card className="mb-5">
-                    <h2 className="text-sm font-semibold text-surface-700">직원 사전 등록</h2>
-                    <p className="mt-1 text-sm text-surface-500">
+                    <h2 className="text-sm font-semibold text-surface-700 dark:text-surface-200">직원 사전 등록</h2>
+                    <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                         이름과 이메일을 미리 등록하면, 그 이메일 계정으로 초대 코드를 입력할 때 이름이 자동으로 설정됩니다.
                     </p>
                     <form onSubmit={handleAdd} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <div>
                             <label htmlFor="pre-name" className="label">
-                                이름 <span className="text-red-500">*</span>
+                                이름 <span className="text-red-500 dark:text-red-400">*</span>
                             </label>
                             <input id="pre-name" value={newName} onChange={(e) => setNewName(e.target.value)} className="input" placeholder="홍길동" maxLength={50} required />
                         </div>
                         <div>
                             <label htmlFor="pre-email" className="label">
-                                이메일 <span className="text-red-500">*</span>
+                                이메일 <span className="text-red-500 dark:text-red-400">*</span>
                             </label>
                             <input
                                 id="pre-email"

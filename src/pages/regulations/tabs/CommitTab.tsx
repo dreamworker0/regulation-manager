@@ -113,12 +113,12 @@ export default function CommitTab() {
                                             <span className={KIND_BADGE[c.kind] ?? 'badge-neutral'}>{c.kind}</span>
                                             <span>
                                                 {a.type} {articleHead(a) || a.body.slice(0, 30)}
-                                                {c.fields.length > 0 && <span className="text-surface-400"> ({c.fields.map((x) => FIELD_LABEL[x]).join('·')})</span>}
+                                                {c.fields.length > 0 && <span className="text-surface-400 dark:text-surface-500"> ({c.fields.map((x) => FIELD_LABEL[x]).join('·')})</span>}
                                             </span>
                                         </li>
                                     );
                                 })}
-                                {preview.changes.length === 0 && <li className="text-surface-500">직전 확정본과 달라진 내용이 없습니다.</li>}
+                                {preview.changes.length === 0 && <li className="text-surface-500 dark:text-surface-400">직전 확정본과 달라진 내용이 없습니다.</li>}
                             </ul>
                         )}
                     </div>
@@ -137,7 +137,7 @@ export default function CommitTab() {
                             <div>
                                 <label className="label" htmlFor="c-effective">시행일</label>
                                 <input id="c-effective" type="date" className="input" min={last?.effective} value={f.effective} onChange={(e) => setF({ ...f, effective: e.target.value })} required />
-                                {last && <p className="mt-1 text-xs text-surface-500">직전 {last.version} 시행일 {last.effective} 이후여야 합니다.</p>}
+                                {last && <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">직전 {last.version} 시행일 {last.effective} 이후여야 합니다.</p>}
                             </div>
                         </div>
                         <div>

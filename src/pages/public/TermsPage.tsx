@@ -99,16 +99,16 @@ export default function TermsPage() {
               관리 현황 점검 등 감독 / 손해배상 책임). 수탁자 목록·국외 이전은 처리방침 제7조·제8조가 단일 원본이다.
             */}
             <Article title="제9조 (개인정보 처리의 위탁)">
-                <div className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3">
-                    <p className="mb-2 font-medium text-primary-800">개인정보처리자는 기관입니다</p>
-                    <p className="text-xs text-primary-700">
+                <div className="rounded-xl border border-primary-200 dark:border-primary-800 bg-primary-50 dark:bg-primary-900/30 px-4 py-3">
+                    <p className="mb-2 font-medium text-primary-800 dark:text-primary-200">개인정보처리자는 기관입니다</p>
+                    <p className="text-xs text-primary-700 dark:text-primary-300">
                         서비스를 이용하는 <strong>기관이 소속 직원 개인정보의 개인정보처리자(위탁자)</strong>이며, 서비스 제공자는 기관의 위탁을
                         받아 개인정보를 처리하는 <strong>수탁자</strong>입니다. 기관은 서비스 이용을 신청할 때 본 조에 따라 개인정보 처리업무를
                         서비스 제공자에게 위탁합니다.
                     </p>
                 </div>
 
-                <p className="font-medium text-surface-700">① 위탁업무의 목적 및 범위</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">① 위탁업무의 목적 및 범위</p>
                 <ul className="ml-2 list-inside list-disc space-y-1 text-xs">
                     <li>제3조의 서비스 기능 제공 (규정 본문·개정 이력의 저장·조회·출력, 작성자·승인자 기록, 안내 발송)</li>
                     <li>이용자 인증 및 역할 기반 접근 권한 관리</li>
@@ -116,19 +116,19 @@ export default function TermsPage() {
                     <li>위탁 대상 개인정보 항목은 개인정보 처리방침 제1조에 따릅니다.</li>
                 </ul>
 
-                <p className="font-medium text-surface-700">② 목적 외 처리 금지</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">② 목적 외 처리 금지</p>
                 <p className="text-xs">
                     서비스 제공자는 위탁받은 개인정보를 제1항의 목적 범위를 넘어 이용하거나 제3자에게 제공하지 않습니다. 법령에 의한 요청이 있는
                     경우에만 관련 법률에 따라 제공될 수 있습니다.
                 </p>
 
-                <p className="font-medium text-surface-700">③ 기술적·관리적 보호조치 및 접근 제한</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">③ 기술적·관리적 보호조치 및 접근 제한</p>
                 <p className="text-xs">
                     서비스 제공자는 개인정보 처리방침 제10조에 정한 보호조치를 이행합니다. 기관별 데이터는 보안 규칙으로 격리되며, 개인정보에
                     접근할 수 있는 권한은 업무 수행에 필요한 최소한의 범위로 제한합니다.
                 </p>
 
-                <p className="font-medium text-surface-700">④ 재위탁 제한</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">④ 재위탁 제한</p>
                 <ul className="ml-2 list-inside list-disc space-y-1 text-xs">
                     <li>
                         서비스 제공자는 위탁업무 수행에 필수적인 범위에서만 제3자에게 다시 위탁(재위탁)하며, 그 수탁자와 업무 범위를 개인정보
@@ -144,20 +144,20 @@ export default function TermsPage() {
                     </li>
                 </ul>
 
-                <p className="font-medium text-surface-700">⑤ 관리 현황 점검 등 감독</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">⑤ 관리 현황 점검 등 감독</p>
                 <ul className="ml-2 list-inside list-disc space-y-1 text-xs">
                     <li>기관은 서비스 제공자의 개인정보 처리 현황을 점검할 수 있으며, 서비스 제공자는 이에 성실히 협조합니다.</li>
                     <li>서비스 제공자는 기관의 요청 시 위탁업무와 관련한 개인정보 처리 현황을 제공합니다.</li>
                     <li>기관은 소속 직원의 서비스 내 접근 권한을 직접 부여·변경·말소할 수 있습니다.</li>
                 </ul>
 
-                <p className="font-medium text-surface-700">⑥ 손해배상 책임</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">⑥ 손해배상 책임</p>
                 <p className="text-xs">
                     서비스 제공자가 본 조의 의무를 위반하여 개인정보가 분실·도난·유출·위조·변조 또는 훼손되어 기관 또는 정보주체에게 손해가
                     발생한 경우, 서비스 제공자는 그 범위에서 책임을 부담합니다. 다만 제6조(면책 조항)에 해당하는 사유로 인한 손해는 제외합니다.
                 </p>
 
-                <p className="font-medium text-surface-700">⑦ 기관(위탁자)의 의무</p>
+                <p className="font-medium text-surface-700 dark:text-surface-200">⑦ 기관(위탁자)의 의무</p>
                 <ul className="ml-2 list-inside list-disc space-y-1 text-xs">
                     <li>기관은 소속 직원에게 개인정보의 수집·이용 및 본 위탁 사실을 고지할 책임이 있습니다.</li>
                     <li>
@@ -172,7 +172,7 @@ export default function TermsPage() {
                 </ul>
             </Article>
 
-            <footer className="space-y-2 border-t border-surface-100 pt-4 text-center text-xs text-surface-400">
+            <footer className="space-y-2 border-t border-surface-100 dark:border-surface-800 pt-4 text-center text-xs text-surface-400 dark:text-surface-500">
                 <p>본 약관은 {EFFECTIVE_DATE}부터 시행됩니다.</p>
                 {/* 지난 개정의 날짜는 고정 문자열로 남긴다 — EFFECTIVE_DATE로 쓰면 다음 개정 때 과거 내용이 새 날짜로 바뀐다 */}
                 <p>개정 이력 · {EFFECTIVE_DATE} 최초 시행</p>

@@ -79,7 +79,7 @@ export default function OrgApplicationsPage() {
             )}
 
             {/* 탭 */}
-            <div className="mb-4 flex gap-1 rounded-xl bg-surface-100 p-1" role="tablist" aria-label="신청 상태">
+            <div className="mb-4 flex gap-1 rounded-xl bg-surface-100 dark:bg-surface-800 p-1" role="tablist" aria-label="신청 상태">
                 {TABS.map((t) => {
                     const active = tab === t.key;
                     const count = lists[t.key].length;
@@ -91,7 +91,7 @@ export default function OrgApplicationsPage() {
                             aria-selected={active}
                             onClick={() => setTab(t.key)}
                             className={`min-h-[44px] flex-1 rounded-lg px-2 text-sm font-medium transition ${
-                                active ? 'bg-white text-surface-900 shadow-sm' : 'text-surface-500 hover:text-surface-700'
+                                active ? 'bg-white dark:bg-surface-900 text-surface-900 dark:text-surface-100 shadow-sm' : 'text-surface-500 dark:text-surface-400 hover:text-surface-700 dark:hover:text-surface-200'
                             }`}
                         >
                             {t.label}

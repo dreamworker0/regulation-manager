@@ -30,14 +30,14 @@ export function OrgDocumentViewer({ orgId, storagePath }: { orgId: string; stora
 
     if (error) {
         return (
-            <p className="mt-2 text-xs text-red-600" role="alert">
+            <p className="mt-2 text-xs text-red-600 dark:text-red-400" role="alert">
                 증빙서류를 불러오지 못했습니다: {error}
             </p>
         );
     }
     if (!url) {
         return (
-            <p className="mt-2 text-xs text-surface-400" role="status">
+            <p className="mt-2 text-xs text-surface-400 dark:text-surface-500" role="status">
                 증빙서류 불러오는 중…
             </p>
         );
@@ -51,7 +51,7 @@ export function OrgDocumentViewer({ orgId, storagePath }: { orgId: string; stora
     }
     return (
         <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 block" aria-label="증빙서류 원본 크기로 보기 (새 창)">
-            <img src={url} alt="기관 증빙서류" className="block max-h-[480px] w-full max-w-md rounded-lg border border-surface-200 object-contain" />
+            <img src={url} alt="기관 증빙서류" className="block max-h-[480px] w-full max-w-md rounded-lg border border-surface-200 dark:border-surface-700 object-contain" />
         </a>
     );
 }

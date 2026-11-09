@@ -31,7 +31,7 @@ export function useReg(): RegContext {
 }
 
 const tab = ({ isActive }: { isActive: boolean }) =>
-    `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary-600 text-white' : 'text-surface-600 hover:bg-surface-100'}`;
+    `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary-600 text-white' : 'text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800'}`;
 
 export default function RegulationPage() {
     const { regId } = useParams();

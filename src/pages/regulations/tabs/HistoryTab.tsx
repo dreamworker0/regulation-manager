@@ -11,11 +11,11 @@ import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regula
 import { Card, Notice, Spinner } from '../../../components/common/ui';
 
 function Value({ a }: { a: Article | null }) {
-    if (!a) return <span className="text-surface-400">(없음)</span>;
+    if (!a) return <span className="text-surface-400 dark:text-surface-500">(없음)</span>;
     return (
         <span className="whitespace-pre-wrap">
             {articleHead(a)} {a.body}
-            {a.note && <span className="block text-xs text-surface-500">[비고] {a.note.startsWith('@@') ? '(별지 표·원문 연혁)' : a.note}</span>}
+            {a.note && <span className="block text-xs text-surface-500 dark:text-surface-400">[비고] {a.note.startsWith('@@') ? '(별지 표·원문 연혁)' : a.note}</span>}
         </span>
     );
 }
@@ -66,15 +66,15 @@ export default function HistoryTab() {
                         key={c.id}
                         type="button"
                         onClick={() => setSelected(c)}
-                        className={`w-full rounded-xl border px-4 py-3 text-left ${selected?.id === c.id ? 'border-primary-400 bg-primary-50' : 'border-surface-200 bg-white hover:border-primary-200'}`}
+                        className={`w-full rounded-xl border px-4 py-3 text-left ${selected?.id === c.id ? 'border-primary-400 dark:border-primary-600 bg-primary-50 dark:bg-primary-900/30' : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:border-primary-200 dark:hover:border-primary-800'}`}
                     >
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold">{c.version}</span>
                             {c.mode === 'BASELINE' && <span className="badge-neutral">기준본</span>}
-                            <span className="text-sm text-surface-500">시행 {c.effective} · 승인 {c.approved}</span>
+                            <span className="text-sm text-surface-500 dark:text-surface-400">시행 {c.effective} · 승인 {c.approved}</span>
                         </div>
-                        <p className="mt-1 line-clamp-2 text-sm text-surface-600">{c.reason}</p>
-                        <p className="mt-1 text-xs text-surface-400">
+                        <p className="mt-1 line-clamp-2 text-sm text-surface-600 dark:text-surface-300">{c.reason}</p>
+                        <p className="mt-1 text-xs text-surface-400 dark:text-surface-500">
                             {c.mode === 'BASELINE'
                                 ? `${c.changeCount}개 항목 이관`
                                 : `신설 ${c.changeSummary.added} · 수정 ${c.changeSummary.modified} · 삭제 ${c.changeSummary.deleted} · 이동 ${c.changeSummary.moved}`}
@@ -94,18 +94,18 @@ export default function HistoryTab() {
                         <Card>
                             <h2 className="font-semibold">{selected.version} 상세</h2>
                             <dl className="mt-2 grid grid-cols-[6rem_1fr] gap-y-1 text-sm">
-                                <dt className="text-surface-500">승인일</dt><dd>{selected.approved}</dd>
-                                <dt className="text-surface-500">시행일</dt><dd>{selected.effective}</dd>
-                                <dt className="text-surface-500">사유</dt><dd className="whitespace-pre-wrap">{selected.reason}</dd>
-                                <dt className="text-surface-500">승인 근거</dt><dd>{selected.basis}</dd>
-                                {selected.source && (<><dt className="text-surface-500">원본 출처</dt><dd>{selected.source}</dd></>)}
-                                {selected.createdBy && (<><dt className="text-surface-500">등록자</dt><dd>{selected.createdBy.name}</dd></>)}
+                                <dt className="text-surface-500 dark:text-surface-400">승인일</dt><dd>{selected.approved}</dd>
+                                <dt className="text-surface-500 dark:text-surface-400">시행일</dt><dd>{selected.effective}</dd>
+                                <dt className="text-surface-500 dark:text-surface-400">사유</dt><dd className="whitespace-pre-wrap">{selected.reason}</dd>
+                                <dt className="text-surface-500 dark:text-surface-400">승인 근거</dt><dd>{selected.basis}</dd>
+                                {selected.source && (<><dt className="text-surface-500 dark:text-surface-400">원본 출처</dt><dd>{selected.source}</dd></>)}
+                                {selected.createdBy && (<><dt className="text-surface-500 dark:text-surface-400">등록자</dt><dd>{selected.createdBy.name}</dd></>)}
                             </dl>
                         </Card>
                         {selected.mode !== 'BASELINE' && (
                             <Card>
                                 <h3 className="font-semibold">변경 {record.changes.length}건</h3>
-                                <ul className="mt-2 divide-y divide-surface-100 text-sm">
+                                <ul className="mt-2 divide-y divide-surface-100 dark:divide-surface-800 text-sm">
                                     {record.changes.map((ch) => {
                                         const a = (ch.after ?? ch.before)!;
                                         return (
@@ -113,15 +113,15 @@ export default function HistoryTab() {
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <span className={KIND_BADGE[ch.kind] ?? 'badge-neutral'}>{ch.kind}</span>
                                                     <span className="font-medium">{a.type} {articleHead(a)}</span>
-                                                    {ch.fields.length > 0 && <span className="text-surface-400">({ch.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
-                                                    <button type="button" className="ml-auto text-xs text-primary-700 underline" onClick={() => void showArticle(ch.articleId, `${a.type} ${articleHead(a)}`)}>
+                                                    {ch.fields.length > 0 && <span className="text-surface-400 dark:text-surface-500">({ch.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
+                                                    <button type="button" className="ml-auto text-xs text-primary-700 dark:text-primary-300 underline" onClick={() => void showArticle(ch.articleId, `${a.type} ${articleHead(a)}`)}>
                                                         이 조문의 이력
                                                     </button>
                                                 </div>
                                                 {(ch.kind === '수정' || ch.kind === '이동') && (
                                                     <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                                                        <div className="rounded bg-red-50 p-2"><Value a={ch.before} /></div>
-                                                        <div className="rounded bg-accent-50 p-2"><Value a={ch.after} /></div>
+                                                        <div className="rounded bg-red-50 dark:bg-red-900/20 p-2"><Value a={ch.before} /></div>
+                                                        <div className="rounded bg-accent-50 dark:bg-accent-900/20 p-2"><Value a={ch.after} /></div>
                                                     </div>
                                                 )}
                                             </li>
@@ -145,7 +145,7 @@ export default function HistoryTab() {
                         {canEdit && (
                             <Card>
                                 <h3 className="font-semibold">이 버전으로 초안 복원</h3>
-                                <p className="mt-1 text-sm text-surface-500">
+                                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                                     현재 작업 초안을 {selected.version}(정정 반영) 내용으로 통째로 바꿉니다. 공식 확정본과 이력은 바뀌지 않습니다. 계속하려면 <b>{RESTORE_CONFIRM_TEXT}</b>를 입력하세요.
                                 </p>
                                 <div className="mt-2 flex gap-2">

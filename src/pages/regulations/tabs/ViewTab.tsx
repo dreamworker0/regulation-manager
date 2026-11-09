@@ -34,7 +34,7 @@ export default function ViewTab() {
             <EmptyState title="아직 확정된 규정이 없습니다">
                 {canEdit ? (
                     <>
-                        <Link className="text-primary-700 underline" to={`/app/r/${reg.id}/import`}>
+                        <Link className="text-primary-700 dark:text-primary-300 underline" to={`/app/r/${reg.id}/import`}>
                             기존 규정 원문을 가져온 뒤
                         </Link>{' '}
                         기준본으로 이관하거나 개정 확정하면 여기에 표시됩니다.
@@ -88,15 +88,15 @@ export default function ViewTab() {
             ) : !view ? (
                 <Spinner />
             ) : (
-                <article className="rounded-2xl border border-surface-200 bg-white p-5 sm:p-8">
-                    <header className="mb-4 border-b border-surface-100 pb-4">
+                <article className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-5 sm:p-8">
+                    <header className="mb-4 border-b border-surface-100 dark:border-surface-800 pb-4">
                         <h2 className="text-lg font-bold">{reg.name}</h2>
-                        <p className="mt-1 text-sm text-surface-500">
+                        <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                             {effective.version} · 시행 {effective.effective} · 승인 {effective.approved}
                             {effective.mode === 'BASELINE' && ' · 기준본'}
                         </p>
                     </header>
-                    {q && <p className="mb-3 text-sm text-surface-500 print:hidden">검색 결과 {rows.length}건</p>}
+                    {q && <p className="mb-3 text-sm text-surface-500 dark:text-surface-400 print:hidden">검색 결과 {rows.length}건</p>}
                     <div className="space-y-1">{rows.map((r) => <ArticleBlock key={r.id + (r.deleted ? '-d' : '')} a={r} highlight={q.trim()} />)}</div>
                 </article>
             )}

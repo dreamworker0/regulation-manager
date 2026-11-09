@@ -104,19 +104,19 @@ export default function InviteCodePage() {
             <div className="flex min-h-dvh items-center justify-center px-4">
                 <div className="text-center" role="status">
                     <span className="spinner mx-auto block h-6 w-6" aria-hidden />
-                    <p className="mt-3 text-sm text-surface-600">{joined}에 합류했습니다. 이동하는 중…</p>
+                    <p className="mt-3 text-sm text-surface-600 dark:text-surface-300">{joined}에 합류했습니다. 이동하는 중…</p>
                 </div>
             </div>
         );
     }
 
     return (
-        <div className="flex min-h-dvh flex-col items-center justify-center bg-gradient-to-br from-surface-50 to-primary-50 px-4 py-10">
+        <div className="flex min-h-dvh flex-col items-center justify-center bg-gradient-to-br dark:from-surface-950 dark:via-surface-950 dark:to-surface-900 from-surface-50 to-primary-50 px-4 py-10">
             <div className="w-full max-w-sm">
                 <div className="mb-8 text-center">
                     <BrandMark className="mb-4" />
-                    <h1 className="text-2xl font-bold text-surface-900">{showLinkCopy ? '기관 합류 확인' : '초대 코드 입력'}</h1>
-                    <p className="mt-1 text-sm text-surface-500">
+                    <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100">{showLinkCopy ? '기관 합류 확인' : '초대 코드 입력'}</h1>
+                    <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                         {showLinkCopy
                             ? '초대 코드를 불러왔습니다. 이용약관에 동의하면 합류가 끝납니다.'
                             : '기관에서 받은 6자리 코드를 입력하세요.'}
@@ -124,16 +124,16 @@ export default function InviteCodePage() {
                 </div>
 
                 <div className="glass-card p-6">
-                    <div className="mb-5 flex items-center gap-3 border-b border-surface-100 pb-4">
+                    <div className="mb-5 flex items-center gap-3 border-b border-surface-100 dark:border-surface-800 pb-4">
                         <div
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-100 font-bold text-primary-700"
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary-100 dark:bg-primary-900/50 font-bold text-primary-700 dark:text-primary-300"
                             aria-hidden
                         >
                             {(user?.displayName || user?.email || '?').charAt(0).toUpperCase()}
                         </div>
                         <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-surface-800">{user?.displayName || '이름 없음'}</p>
-                            <p className="truncate text-xs text-surface-500">{user?.email}</p>
+                            <p className="truncate text-sm font-medium text-surface-800 dark:text-surface-200">{user?.displayName || '이름 없음'}</p>
+                            <p className="truncate text-xs text-surface-500 dark:text-surface-400">{user?.email}</p>
                         </div>
                     </div>
 
@@ -159,7 +159,7 @@ export default function InviteCodePage() {
                                 maxLength={6}
                                 aria-describedby="invite-code-help"
                             />
-                            <p id="invite-code-help" className="mt-1 text-xs text-surface-400">
+                            <p id="invite-code-help" className="mt-1 text-xs text-surface-400 dark:text-surface-500">
                                 승인 안내 메일·알림톡이나 기관 관리자에게 받은 코드입니다.
                             </p>
                         </div>
@@ -174,21 +174,21 @@ export default function InviteCodePage() {
                                 type="checkbox"
                                 checked={agreeTerms}
                                 onChange={(e) => setAgreeTerms(e.target.checked)}
-                                className="mt-0.5 h-4 w-4 rounded border-surface-300"
+                                className="mt-0.5 h-4 w-4 rounded border-surface-300 dark:border-surface-600"
                             />
-                            <span className="text-sm text-surface-600">
+                            <span className="text-sm text-surface-600 dark:text-surface-300">
                                 <a
                                     href="/terms"
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-medium text-primary-700 underline underline-offset-2"
+                                    className="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-2"
                                 >
                                     이용약관
                                 </a>
-                                에 동의합니다. <span className="text-red-500">*</span>
+                                에 동의합니다. <span className="text-red-500 dark:text-red-400">*</span>
                             </span>
                         </label>
-                        <div className="space-y-1.5 text-xs leading-relaxed text-surface-500">
+                        <div className="space-y-1.5 text-xs leading-relaxed text-surface-500 dark:text-surface-400">
                             <p>
                                 소속 기관이 개인정보처리자이며, 서비스 제공자는 기관의 위탁을 받아 개인정보를 처리하는 수탁자입니다.
                                 개인정보의 수집·이용에 관한 고지는 소속 기관이 담당합니다.
@@ -200,7 +200,7 @@ export default function InviteCodePage() {
                         </div>
 
                         {error && (
-                            <p className="text-sm text-red-600" role="alert">
+                            <p className="text-sm text-red-600 dark:text-red-400" role="alert">
                                 {error}
                             </p>
                         )}
@@ -220,14 +220,14 @@ export default function InviteCodePage() {
                         </button>
                     </form>
 
-                    <div className="mt-5 space-y-2 border-t border-surface-100 pt-4">
+                    <div className="mt-5 space-y-2 border-t border-surface-100 dark:border-surface-800 pt-4">
                         <Link to="/apply" className="btn-secondary min-h-[44px] w-full text-sm">
                             초대 코드가 없나요? 기관 신청하기
                         </Link>
                         <button
                             type="button"
                             onClick={() => void signOut().then(() => navigate('/login'))}
-                            className="btn-ghost min-h-[44px] w-full text-sm text-surface-500"
+                            className="btn-ghost min-h-[44px] w-full text-sm text-surface-500 dark:text-surface-400"
                         >
                             다른 계정으로 로그인
                         </button>

@@ -140,11 +140,11 @@ export default function CorrectionTab() {
                     <h2 className="font-semibold">정정 전후</h2>
                     {plan.fields.map((f) => (
                         <div key={f} className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                            <div className="rounded bg-red-50 p-2"><b>{LABEL[f]} (전)</b><p className="whitespace-pre-wrap">{plan.before[f]}</p></div>
-                            <div className="rounded bg-accent-50 p-2"><b>{LABEL[f]} (후)</b><p className="whitespace-pre-wrap">{plan.after[f]}</p></div>
+                            <div className="rounded bg-red-50 dark:bg-red-900/20 p-2"><b>{LABEL[f]} (전)</b><p className="whitespace-pre-wrap">{plan.before[f]}</p></div>
+                            <div className="rounded bg-accent-50 dark:bg-accent-900/20 p-2"><b>{LABEL[f]} (후)</b><p className="whitespace-pre-wrap">{plan.after[f]}</p></div>
                         </div>
                     ))}
-                    <p className="mt-3 text-sm text-surface-500">
+                    <p className="mt-3 text-sm text-surface-500 dark:text-surface-400">
                         {plan.draftSyncFields.length ? `작업 초안의 같은 조문 ${plan.draftSyncFields.map((f) => LABEL[f]).join('·')}도 함께 고칩니다.` : '작업 초안은 바뀌지 않습니다.'}
                     </p>
                     <button type="button" className="btn-primary mt-3" disabled={busy} onClick={() => void apply()}>
