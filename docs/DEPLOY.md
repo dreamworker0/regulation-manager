@@ -1,6 +1,6 @@
 # 배포 안내 — 운영규정 관리 (`regulation-socialprism`)
 
-## 0. 현재 상태 (2026-11-08)
+## 0. 현재 상태 (2026-11-09 첫 배포 완료)
 
 | 항목 | 상태 | 비고 |
 |---|---|---|
@@ -11,7 +11,9 @@
 | Google 로그인 | 완료 | 승인 도메인에 `regulation.socialprism.co.kr` 추가함 |
 | 웹 앱 등록 | 완료 | 설정값은 `.env.local`(git 제외) |
 | App Check | 완료 | reCAPTCHA Enterprise 키 `6Lf0KxYu…`(공개값) 생성·등록, 프런트 연결 |
-| Secret Manager API | 완료 | 비밀값 3개는 아직 등록 전 (아래 1단계) |
+| 비밀값 3개 | 완료 | 차량운행일지 값 복사, 해시 비교로 동일 확인 |
+| 첫 배포 | 완료 | 규칙·인덱스·Storage, Functions 29개, Hosting → https://regulation-socialprism.web.app |
+| 서명 URL 권한(3-1) | **미완료** | 운영자가 직접 실행 필요 |
 | Functions 환경변수 | 완료 | `functions/.env`(git 제외) — 차량운행일지와 같은 Gmail·알림톡 프록시·Discord |
 
 ## 1. 비밀값 등록 (운영자가 직접)
@@ -45,7 +47,8 @@ firebase deploy --only functions --project regulation-socialprism
 npm run build && firebase deploy --only hosting --project regulation-socialprism
 ```
 
-처음 Functions 배포 때 Cloud Functions·Cloud Build·Artifact Registry·Cloud Run·Eventarc API가 자동으로 켜진다(몇 분 걸림).
+처음 Functions 배포 때 "2세대 Functions를 처음 써서 설정에 시간이 더 걸린다"며 일부가 실패할 수 있다 — 몇 분 뒤 실패한 함수만 다시 배포하면 된다(2026-11-09 실제로 11개 실패 후 재시도 성공).
+Cloud Functions·Cloud Build·Artifact Registry·Cloud Run·Eventarc API가 자동으로 켜진다(몇 분 걸림).
 배포 후 Artifact Registry 정리 정책을 물으면 1일 보관으로 설정한다(이미지 보관 비용 방지).
 
 ## 3. 배포 후 1회 설정
