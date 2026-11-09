@@ -120,6 +120,13 @@ describe('joinOrganization — 이용약관 동의', () => {
         mockPreRegDocs = [];
     });
 
+    it('시스템관리자 계정은 합류할 수 없다 — 권한이 덮어써지지 않게', async () => {
+        mockExistingUser = { exists: true, data: () => ({ role: 'superAdmin', email: 'op@example.com' }) };
+        await expect(capturedHandler(makeRequest())).rejects.toThrow('시스템관리자 계정은 기관에 합류할 수 없습니다');
+        expect(mockUserSet).not.toHaveBeenCalled();
+        expect(mockSetCustomUserClaims).not.toHaveBeenCalled();
+    });
+
     it('동의 사실·버전·서버 시각을 사용자 문서에 저장한다', async () => {
         await capturedHandler(makeRequest());
 

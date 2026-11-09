@@ -114,6 +114,15 @@ export const joinOrganization = onCall(
                 );
             }
 
+            // 시스템관리자는 기관에 합류할 수 없다. 합류하면 role이 admin/employee로 덮여 시스템관리자 권한을
+            // 잃는다(되돌리려면 콘솔에서 users 문서를 고쳐야 함). 기관 기능을 시험하려면 다른 계정을 쓴다.
+            if (existingUser.exists && existingUser.data()?.role === "superAdmin") {
+                throw new HttpsError(
+                    "failed-precondition",
+                    "시스템관리자 계정은 기관에 합류할 수 없습니다. 다른 Google 계정으로 로그인해 주세요."
+                );
+            }
+
             if (
                 existingUser.exists &&
                 existingUser.data()?.organizationId
