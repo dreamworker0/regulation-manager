@@ -49,17 +49,24 @@ const USERS = [
     { uid: 'test-staff', email: 'staff@test.local', name: '이직원', role: 'employee', organizationId: ORG_ID },
 ];
 
-/** Google 제공자가 붙은 계정을 만든다 — 에뮬레이터 로그인 창에 이 계정이 뜬다 */
+/**
+ * Google 제공자가 붙은 계정을 만든다 — 에뮬레이터 로그인 창에 이 계정이 뜬다.
+ * 이미 있으면 지우지 않고 그대로 쓴다. 지웠다 다시 만들면 onUserDelete 트리거가 뒤늦게 돌아
+ * 방금 쓴 users 문서를 "탈퇴된 사용자"로 덮어쓴다.
+ */
 async function ensureGoogleUser({ uid, email, name }) {
+    let user;
     try {
-        await auth.deleteUser(uid);
+        user = await auth.getUser(uid);
     } catch (e) {
         if (e.code !== 'auth/user-not-found') throw e;
+        user = await auth.createUser({ uid, email, displayName: name, emailVerified: true });
     }
-    await auth.createUser({ uid, email, displayName: name, emailVerified: true });
-    await auth.updateUser(uid, {
-        providerToLink: { providerId: 'google.com', uid: `google-${uid}`, email, displayName: name },
-    });
+    if (!user.providerData.some((p) => p.providerId === 'google.com')) {
+        await auth.updateUser(uid, {
+            providerToLink: { providerId: 'google.com', uid: `google-${uid}`, email, displayName: name },
+        });
+    }
 }
 
 async function main() {
