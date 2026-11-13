@@ -10,7 +10,7 @@ import {
     initializeTestEnvironment,
     type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, collection, query, where } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, collection, query, where, serverTimestamp } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 const ORG = 'org-a';
@@ -109,5 +109,48 @@ describe('백업·기타', () => {
     it('사용자: 본인은 role·organizationId를 스스로 정할 수 없다', async () => {
         await assertFails(setDoc(doc(as('new-1', 'employee', ''), 'users/new-1'), { email: 'n@test', role: 'admin' }));
         await assertSucceeds(setDoc(doc(as('new-1', 'employee', ''), 'users/new-1'), { email: 'n@test' }));
+    });
+});
+
+describe('의견·전체 공지 (시스템관리자 메뉴)', () => {
+    const superAdmin = () => env.authenticatedContext('super-1', { role: 'superAdmin' }).firestore();
+    const withEmail = (uid: string, email: string) => env.authenticatedContext(uid, { role: 'employee', orgId: ORG, email }).firestore();
+    const feedback = (over: Record<string, unknown> = {}) => ({
+        message: '규정 비교 화면이 좋아요',
+        userName: '이직원',
+        userEmail: 'e@test',
+        organizationId: ORG,
+        organizationName: '테스트복지관',
+        authorUid: 'emp-1',
+        status: 'unread',
+        createdAt: serverTimestamp(),
+        ...over,
+    });
+
+    it('기관 사용자는 자기 이름으로만 의견을 쓴다', async () => {
+        await assertSucceeds(setDoc(doc(withEmail('emp-1', 'e@test'), 'feedbacks/f1'), feedback()));
+        await assertFails(setDoc(doc(withEmail('emp-1', 'e@test'), 'feedbacks/f2'), feedback({ authorUid: 'someone' })));
+        await assertFails(setDoc(doc(withEmail('emp-1', 'e@test'), 'feedbacks/f3'), feedback({ organizationId: 'org-b' })));
+        await assertFails(setDoc(doc(withEmail('emp-1', 'e@test'), 'feedbacks/f4'), feedback({ reply: '스스로 답변' })));
+        await assertFails(setDoc(doc(withEmail('emp-1', 'e@test'), 'feedbacks/f5'), feedback({ status: 'resolved' })));
+    });
+    it('의견은 시스템관리자만 읽고, 상태만 바꿀 수 있다', async () => {
+        await env.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), 'feedbacks/f1'), { message: 'x', status: 'unread', authorUid: 'emp-1' });
+        });
+        await assertFails(getDoc(doc(employee(), 'feedbacks/f1')));
+        await assertSucceeds(getDoc(doc(superAdmin(), 'feedbacks/f1')));
+        await assertSucceeds(setDoc(doc(superAdmin(), 'feedbacks/f1'), { status: 'resolved' }, { merge: true }));
+        await assertFails(setDoc(doc(superAdmin(), 'feedbacks/f1'), { reply: '화면에서 직접' }, { merge: true }));
+    });
+    it('공지는 로그인 사용자가 읽고, 쓰기는 서버만 — 시스템관리자는 내리기만', async () => {
+        await env.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), 'broadcasts/n1'), { title: 't', message: 'm', endedAt: null });
+        });
+        await assertSucceeds(getDoc(doc(employee(), 'broadcasts/n1')));
+        await assertFails(getDoc(doc(anon(), 'broadcasts/n1')));
+        await assertFails(setDoc(doc(superAdmin(), 'broadcasts/n2'), { title: 't', message: 'm' }));
+        await assertFails(setDoc(doc(superAdmin(), 'broadcasts/n1'), { title: '고침' }, { merge: true }));
+        await assertSucceeds(setDoc(doc(superAdmin(), 'broadcasts/n1'), { endedAt: serverTimestamp(), endedBy: 'super-1' }, { merge: true }));
     });
 });

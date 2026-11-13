@@ -20,6 +20,11 @@ export const DEFAULT_RATE_LIMITS = {
     regulationWrite: { max: 120, windowSec: 600 },           // uid당 10분당 120회
     // 백업 생성 — 규정 전체를 읽고 Storage에 쓴다.
     regulationBackup: { max: 10, windowSec: 3600 },          // uid당 시간당 10회
+    // 시스템관리자 운영 화면 (차량운행일지 superAdmin 메뉴에서 이식)
+    setSuperAdmin: { max: 20, windowSec: 3600 },             // 관리자 지정·해제
+    sendFeedbackReply: { max: 60, windowSec: 3600 },         // 의견 답변 메일
+    sendBroadcastNotice: { max: 30, windowSec: 3600 },       // 전체 공지 (대상 확인 포함)
+    apiHealthCheck: { max: 60, windowSec: 3600 },            // 헬스 체크 — 외부 서비스를 두드린다
 } as const;
 
 export type RateLimitKey = keyof typeof DEFAULT_RATE_LIMITS;

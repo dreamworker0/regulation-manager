@@ -3,15 +3,50 @@
  *
  * - 데스크톱(lg 이상): 왼쪽에 고정 메뉴
  * - 모바일: 상단 바의 ☰ 버튼으로 메뉴를 연다(바깥을 누르거나 Esc로 닫힘)
- * - 메뉴: 규정 목록과 각 규정 바로가기 / 직원 관리(기관관리자) / 기관 신청 심사(시스템관리자)
+ * - 메뉴: 규정 목록과 각 규정 바로가기 / 직원 관리(기관관리자) /
+ *   시스템관리자 메뉴 7개(차량운행일지 SuperAdminLayout과 같은 순서·배지)
+ * - 기관 사용자: 아래쪽 '의견 보내기', 본문 위 전체 공지 배너
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
 import { useRegulationList } from '../../lib/regulationData';
 import { ThemeSwitch } from './ThemeSwitch';
+import { FeedbackDialog } from './FeedbackDialog';
+import { BroadcastBanner } from './BroadcastBanner';
+
+type Badges = { pending: number; approved: number; feedback: number; admins: number };
+
+/**
+ * 시스템관리자 메뉴 배지 — 화면을 열 때 한 번 센다(차량운행일지와 같이 실시간 구독은 하지 않는다).
+ * 숫자 하나를 못 세도 나머지는 보이게 각각 따로 센다.
+ */
+function useSuperBadges(enabled: boolean, path: string): Partial<Badges> {
+    const [badges, setBadges] = useState<Partial<Badges>>({});
+    useEffect(() => {
+        if (!enabled) return;
+        let alive = true;
+        const count = async (k: keyof Badges, q: Parameters<typeof getCountFromServer>[0]) => {
+            try {
+                const n = (await getCountFromServer(q)).data().count;
+                if (alive) setBadges((b) => ({ ...b, [k]: n }));
+            } catch {
+                // 배지는 보조 정보 — 못 세면 숨긴다
+            }
+        };
+        void count('pending', query(collection(db, 'organizations'), where('status', '==', 'pending')));
+        void count('approved', query(collection(db, 'organizations'), where('status', '==', 'approved')));
+        void count('feedback', query(collection(db, 'feedbacks'), where('status', '==', 'unread')));
+        void count('admins', query(collection(db, 'users'), where('role', '==', 'superAdmin')));
+        return () => {
+            alive = false;
+        };
+        // 메뉴를 옮길 때마다 다시 센다 — 처리한 결과가 배지에 바로 보이도록
+    }, [enabled, path]);
+    return badges;
+}
 
 function useOrgName(orgId: string | null) {
     const [name, setName] = useState('');
@@ -33,6 +68,11 @@ const ICON = {
     building: 'M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21',
     logout: 'M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9',
     menu: 'M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5',
+    chart: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 0 1 3 19.875v-6.75ZM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V8.625ZM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 0 1-1.125-1.125V4.125Z',
+    chat: 'M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z',
+    shield: 'M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z',
+    pulse: 'M3.75 12h3l2.25-6 4.5 12 2.25-6h4.5',
+    megaphone: 'M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 1 1 0-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 0 1-1.44-4.282m3.102.069a18.03 18.03 0 0 1-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 0 1 8.835 2.535M10.34 6.66a23.847 23.847 0 0 0 8.835-2.535m0 0A23.74 23.74 0 0 0 18.795 3m.38 1.125a23.91 23.91 0 0 1 1.014 5.395m-1.014 8.855c-.118.38-.245.754-.38 1.125m.38-1.125a23.91 23.91 0 0 0 1.014-5.395m0-3.46c.495.413.811 1.035.811 1.73 0 .695-.316 1.317-.811 1.73m0-3.46a24.347 24.347 0 0 1 0 3.46',
     close: 'M6 18 18 6M6 6l12 12',
 };
 
@@ -44,11 +84,16 @@ function Icon({ d, className = 'h-5 w-5' }: { d: string; className?: string }) {
     );
 }
 
-function MenuLink({ to, end, icon, children }: { to: string; end?: boolean; icon: string; children: ReactNode }) {
+function MenuLink({ to, end, icon, badge, children }: { to: string; end?: boolean; icon: string; badge?: number; children: ReactNode }) {
     return (
         <NavLink to={to} end={end} className={({ isActive }) => `sidebar-link min-h-[44px] ${isActive ? 'sidebar-link-active' : ''}`}>
             <Icon d={icon} />
-            <span className="truncate">{children}</span>
+            <span className="flex-1 truncate">{children}</span>
+            {badge !== undefined && (
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${badge > 0 ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/50 dark:text-primary-300' : 'bg-surface-100 text-surface-500 dark:bg-surface-800 dark:text-surface-400'}`}>
+                    {badge.toLocaleString()}
+                </span>
+            )}
         </NavLink>
     );
 }
@@ -79,7 +124,9 @@ export function AppShell() {
     const { orgId, isAdmin, isSuperAdmin, userDoc, user, signOut } = useAuth();
     const orgName = useOrgName(orgId);
     const [open, setOpen] = useState(false);
+    const [feedbackOpen, setFeedbackOpen] = useState(false);
     const location = useLocation();
+    const badges = useSuperBadges(isSuperAdmin, location.pathname);
 
     // 메뉴에서 이동하면 모바일 메뉴를 닫는다
     useEffect(() => setOpen(false), [location.pathname]);
@@ -129,11 +176,26 @@ export function AppShell() {
                     )}
                     {isSuperAdmin && (
                         <>
-                            <MenuLink to="/super/applications" icon={ICON.check}>
+                            <MenuLink to="/super/applications" icon={ICON.check} badge={badges.pending}>
                                 신청 관리
                             </MenuLink>
-                            <MenuLink to="/super/organizations" icon={ICON.building}>
+                            <MenuLink to="/super/organizations" icon={ICON.building} badge={badges.approved}>
                                 기관 관리
+                            </MenuLink>
+                            <MenuLink to="/super/dashboard" icon={ICON.chart}>
+                                운영 대시보드
+                            </MenuLink>
+                            <MenuLink to="/super/feedback" icon={ICON.chat} badge={badges.feedback}>
+                                의견 관리
+                            </MenuLink>
+                            <MenuLink to="/super/admins" icon={ICON.shield} badge={badges.admins}>
+                                관리자 관리
+                            </MenuLink>
+                            <MenuLink to="/super/health" icon={ICON.pulse}>
+                                헬스 체크
+                            </MenuLink>
+                            <MenuLink to="/super/notices" icon={ICON.megaphone}>
+                                전체 공지
                             </MenuLink>
                         </>
                     )}
@@ -141,6 +203,12 @@ export function AppShell() {
 
                 <div className="space-y-1 border-t border-surface-100 dark:border-surface-800 p-3">
                     <ThemeSwitch className="mb-2" />
+                    {orgId && !isSuperAdmin && user && (
+                        <button type="button" onClick={() => setFeedbackOpen(true)} className="sidebar-link min-h-[44px] w-full">
+                            <Icon d={ICON.chat} />
+                            의견 보내기
+                        </button>
+                    )}
                     <p className="truncate px-3 py-1 text-xs text-surface-500 dark:text-surface-400" title={user?.email ?? ''}>
                         {displayName}
                     </p>
@@ -160,9 +228,16 @@ export function AppShell() {
                     {orgName && <span className="badge-neutral truncate">{orgName}</span>}
                 </header>
                 <main className="mx-auto w-full max-w-6xl px-4 py-6">
+                    {orgId && <BroadcastBanner />}
                     <Outlet />
                 </main>
             </div>
+            {feedbackOpen && user && orgId && (
+                <FeedbackDialog
+                    onClose={() => setFeedbackOpen(false)}
+                    who={{ uid: user.uid, email: user.email ?? '', name: displayName, orgId, orgName }}
+                />
+            )}
         </div>
     );
 }

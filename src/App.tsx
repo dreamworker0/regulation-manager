@@ -17,6 +17,11 @@ const PrivacyPage = lazy(() => import('./pages/public/PrivacyPage'));
 // 운영
 const OrgApplicationsPage = lazy(() => import('./pages/super/OrgApplicationsPage'));
 const OrgManagementPage = lazy(() => import('./pages/super/OrgManagementPage'));
+const DashboardPage = lazy(() => import('./pages/super/DashboardPage'));
+const FeedbackPage = lazy(() => import('./pages/super/FeedbackPage'));
+const SuperAdminsPage = lazy(() => import('./pages/super/SuperAdminsPage'));
+const HealthPage = lazy(() => import('./pages/super/HealthPage'));
+const BroadcastPage = lazy(() => import('./pages/super/BroadcastPage'));
 const EmployeesPage = lazy(() => import('./pages/admin/EmployeesPage'));
 // 규정
 const RegulationListPage = lazy(() => import('./pages/regulations/RegulationListPage'));
@@ -52,9 +57,14 @@ export default function App() {
                                 </RequireSuperAdmin>
                             }
                         >
-                            <Route index element={<Navigate to="/super/applications" replace />} />
+                            <Route index element={<Navigate to="/super/dashboard" replace />} />
                             <Route path="applications" element={<OrgApplicationsPage />} />
                             <Route path="organizations" element={<OrgManagementPage />} />
+                            <Route path="dashboard" element={<DashboardPage />} />
+                            <Route path="feedback" element={<FeedbackPage />} />
+                            <Route path="admins" element={<SuperAdminsPage />} />
+                            <Route path="health" element={<HealthPage />} />
+                            <Route path="notices" element={<BroadcastPage />} />
                         </Route>
 
                         <Route

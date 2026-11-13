@@ -1,7 +1,8 @@
 import * as logger from "firebase-functions/logger";
 import { defineString } from "firebase-functions/params";
 
-const discordWebhookUrl = defineString("DISCORD_WEBHOOK_URL", { default: "" });
+/** 헬스 체크도 같은 값을 본다 — 같은 이름의 파라미터를 두 번 정의하지 않도록 여기서 내보낸다 */
+export const discordWebhookUrl = defineString("DISCORD_WEBHOOK_URL", { default: "" });
 
 export interface DiscordAlertOptions {
     title: string;

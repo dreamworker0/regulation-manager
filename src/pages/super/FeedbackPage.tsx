@@ -1,0 +1,259 @@
+/**
+ * 의견 관리 — 기관 사용자가 보낸 의견 확인·답변 (차량운행일지 FeedbackManagement에서 이식)
+ *
+ * 필터(미확인·처리완료·전체), 보기(사람별·시간순), 검색. 답변은 sendFeedbackReply 콜러블이 메일로 보내고
+ * 처리완료로 바꾼다. 상태 전환·삭제는 시스템관리자 Rules 범위 안에서 화면이 직접 한다.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, updateDoc } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+import { callFn, errorMessage } from '../../lib/callables';
+import { copyText, formatDateTime } from '../../lib/orgTypes';
+import { isResolved, type Feedback } from '../../lib/feedback';
+import { EmptyState, Notice, PageHeader, SegmentTabs, Spinner, TrashButton } from '../../components/common/ui';
+
+type Filter = 'unread' | 'resolved' | 'all';
+type View = 'person' | 'time';
+type Flash = { tone: 'success' | 'error'; text: string } | null;
+
+const LIST_LIMIT = 300;
+const REPLY_MAX = 3000;
+
+function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (next: Feedback | null) => void; setFlash: (x: Flash) => void }) {
+    const [open, setOpen] = useState(false);
+    const [reply, setReply] = useState('');
+    const [busy, setBusy] = useState<string | null>(null);
+    const resolved = isResolved(f);
+
+    async function run(key: string, fn: () => Promise<void>, ok: string) {
+        setBusy(key);
+        try {
+            await fn();
+            setFlash({ tone: 'success', text: ok });
+        } catch (e) {
+            setFlash({ tone: 'error', text: errorMessage(e) });
+        } finally {
+            setBusy(null);
+        }
+    }
+
+    return (
+        <li className="rounded-2xl border border-surface-200 bg-white p-4 dark:border-surface-700 dark:bg-surface-900">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+                {!resolved && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="미확인" />}
+                <span className="font-semibold text-surface-900 dark:text-surface-100">{f.userName || '이름 없음'}</span>
+                <span className="text-surface-500 dark:text-surface-400">{f.userEmail}</span>
+                {f.organizationName && <span className="badge-neutral">{f.organizationName}</span>}
+                <span className={resolved ? 'badge-success' : 'badge-warning'}>{resolved ? '처리완료' : '미확인'}</span>
+                <span className="ml-auto text-xs text-surface-500 dark:text-surface-400">{formatDateTime(f.createdAt)}</span>
+            </div>
+
+            <p className="mt-3 whitespace-pre-wrap break-words text-surface-800 dark:text-surface-200">{f.message}</p>
+
+            {f.reply && (
+                <div className="mt-3 rounded-xl bg-primary-50 p-3 text-sm dark:bg-primary-900/20">
+                    <p className="mb-1 text-xs font-semibold text-primary-700 dark:text-primary-300">보낸 답변 · {formatDateTime(f.repliedAt)}</p>
+                    <p className="whitespace-pre-wrap text-surface-700 dark:text-surface-200">{f.reply}</p>
+                </div>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    disabled={busy !== null}
+                    onClick={() =>
+                        void run('status', async () => {
+                            const status = resolved ? 'unread' : 'resolved';
+                            await updateDoc(doc(db, 'feedbacks', f.id), { status });
+                            onChanged({ ...f, status });
+                        }, resolved ? '미확인으로 돌렸습니다.' : '처리완료로 바꿨습니다.')
+                    }
+                >
+                    {resolved ? '미확인으로' : '처리완료'}
+                </button>
+                <button type="button" className="btn-secondary btn-sm" onClick={() => void copyText(f.message).then((ok) => setFlash(ok ? { tone: 'success', text: '내용을 복사했습니다.' } : { tone: 'error', text: '복사하지 못했습니다.' }))}>
+                    내용 복사
+                </button>
+                {f.userEmail && (
+                    <button type="button" className="btn-secondary btn-sm" onClick={() => void copyText(f.userEmail!).then((ok) => setFlash(ok ? { tone: 'success', text: '이메일을 복사했습니다.' } : { tone: 'error', text: '복사하지 못했습니다.' }))}>
+                        이메일 복사
+                    </button>
+                )}
+                {!f.reply && (
+                    <button type="button" className="btn-soft-primary btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+                        {open ? '답변 닫기' : '답변하기'}
+                    </button>
+                )}
+                <span className="ml-auto">
+                    <TrashButton
+                        label="의견 삭제"
+                        disabled={busy !== null}
+                        onClick={() => {
+                            if (!window.confirm('이 의견을 삭제할까요? 되돌릴 수 없습니다.')) return;
+                            void run('delete', async () => {
+                                await deleteDoc(doc(db, 'feedbacks', f.id));
+                                onChanged(null);
+                            }, '의견을 삭제했습니다.');
+                        }}
+                    />
+                </span>
+            </div>
+
+            {open && !f.reply && (
+                <div className="mt-3 space-y-2">
+                    <label className="sr-only" htmlFor={`reply-${f.id}`}>답변</label>
+                    <textarea
+                        id={`reply-${f.id}`}
+                        className="input min-h-[120px]"
+                        maxLength={REPLY_MAX}
+                        placeholder={`${f.userEmail ?? '보낸 사람'}에게 메일로 보낼 답변`}
+                        value={reply}
+                        onChange={(e) => setReply(e.target.value)}
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-surface-500 dark:text-surface-400">{reply.length} / {REPLY_MAX}자 · 보내면 처리완료로 바뀝니다</span>
+                        <button
+                            type="button"
+                            className="btn-primary btn-sm"
+                            disabled={busy !== null || !reply.trim()}
+                            onClick={() =>
+                                void run('reply', async () => {
+                                    await callFn('sendFeedbackReply', { feedbackId: f.id, replyText: reply.trim() });
+                                    onChanged({ ...f, reply: reply.trim(), status: 'resolved' });
+                                    setOpen(false);
+                                }, '답변 메일을 보냈습니다.')
+                            }
+                        >
+                            {busy === 'reply' ? '보내는 중…' : '답변 발송'}
+                        </button>
+                    </div>
+                </div>
+            )}
+        </li>
+    );
+}
+
+export default function FeedbackPage() {
+    const [list, setList] = useState<Feedback[] | null>(null);
+    const [error, setError] = useState('');
+    const [filter, setFilter] = useState<Filter>('unread');
+    const [view, setView] = useState<View>('person');
+    const [q, setQ] = useState('');
+    const [flash, setFlash] = useState<Flash>(null);
+
+    const load = useCallback(async () => {
+        setError('');
+        try {
+            const s = await getDocs(query(collection(db, 'feedbacks'), orderBy('createdAt', 'desc'), limit(LIST_LIMIT)));
+            setList(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Feedback, 'id'>) })));
+        } catch (e) {
+            setError(errorMessage(e));
+            setList([]);
+        }
+    }, []);
+
+    useEffect(() => {
+        void load();
+    }, [load]);
+
+    const counts = useMemo(() => {
+        const all = list ?? [];
+        const resolved = all.filter(isResolved).length;
+        return { unread: all.length - resolved, resolved, all: all.length };
+    }, [list]);
+
+    const shown = useMemo(() => {
+        const needle = q.trim().toLowerCase();
+        return (list ?? []).filter((f) => {
+            if (filter === 'unread' && isResolved(f)) return false;
+            if (filter === 'resolved' && !isResolved(f)) return false;
+            if (!needle) return true;
+            return [f.userName, f.userEmail, f.message, f.organizationName].some((v) => v?.toLowerCase().includes(needle));
+        });
+    }, [list, filter, q]);
+
+    const groups = useMemo(() => {
+        const m = new Map<string, Feedback[]>();
+        for (const f of shown) {
+            const k = f.userEmail || f.authorUid || '알 수 없음';
+            m.set(k, [...(m.get(k) ?? []), f]);
+        }
+        return [...m.entries()];
+    }, [shown]);
+
+    const change = (id: string) => (next: Feedback | null) =>
+        setList((prev) => (prev ?? []).flatMap((x) => (x.id !== id ? [x] : next ? [next] : [])));
+
+    const renderItems = (items: Feedback[]) => (
+        <ul className="space-y-3">
+            {items.map((f) => (
+                <FeedbackItem key={f.id} f={f} onChanged={change(f.id)} setFlash={setFlash} />
+            ))}
+        </ul>
+    );
+
+    return (
+        <div>
+            <PageHeader
+                title="의견 관리"
+                subtitle="기관 사용자가 화면의 '의견 보내기'로 보낸 의견입니다. 답변은 보낸 사람에게 메일로 갑니다."
+                actions={
+                    <button type="button" className="btn-secondary" onClick={() => void load()}>
+                        새로고침
+                    </button>
+                }
+            />
+            <SegmentTabs
+                label="의견 상태"
+                value={filter}
+                onChange={setFilter}
+                tabs={[
+                    { key: 'unread', label: `미확인 (${counts.unread})` },
+                    { key: 'resolved', label: `처리완료 (${counts.resolved})` },
+                    { key: 'all', label: `전체 (${counts.all})` },
+                ]}
+            />
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+                <label className="sr-only" htmlFor="fb-q">의견 검색</label>
+                <input id="fb-q" className="input flex-1" placeholder="이름, 이메일, 기관, 내용 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+                <div className="flex gap-1 rounded-xl bg-surface-100 p-1 dark:bg-surface-800" role="group" aria-label="보기 방식">
+                    {(['person', 'time'] as const).map((v) => (
+                        <button
+                            key={v}
+                            type="button"
+                            aria-pressed={view === v}
+                            onClick={() => setView(v)}
+                            className={`min-h-[40px] rounded-lg px-3 text-sm font-medium ${view === v ? 'bg-white shadow-sm dark:bg-surface-700 dark:text-white' : 'text-surface-500 dark:text-surface-400'}`}
+                        >
+                            {v === 'person' ? '사람별' : '시간순'}
+                        </button>
+                    ))}
+                </div>
+            </div>
+
+            {flash && <div className="mb-3"><Notice tone={flash.tone}>{flash.text}</Notice></div>}
+            {error && <div className="mb-3"><Notice tone="error" title="의견을 불러오지 못했습니다">{error}</Notice></div>}
+
+            {!list ? (
+                <Spinner />
+            ) : shown.length === 0 ? (
+                <EmptyState title={q.trim() ? '검색 결과가 없습니다' : filter === 'unread' ? '확인할 의견이 없습니다' : '의견이 없습니다'} />
+            ) : view === 'time' ? (
+                renderItems(shown)
+            ) : (
+                <div className="space-y-5">
+                    {groups.map(([key, items]) => (
+                        <section key={key}>
+                            <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-surface-700 dark:text-surface-300">
+                                {items.some((f) => !isResolved(f)) && <span className="h-2 w-2 rounded-full bg-red-500" aria-hidden />}
+                                {items[0]?.userName || key} <span className="font-normal text-surface-500">{key} · {items.length}건</span>
+                            </h2>
+                            {renderItems(items)}
+                        </section>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}

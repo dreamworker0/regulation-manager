@@ -168,6 +168,34 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // === 의견 (차량운행일지에서 이식) ===
+    // 기관 사용자가 자기 이름으로 쓰고, 시스템관리자만 본다. 답변(reply·repliedAt·repliedBy)은 서버(sendFeedbackReply)만 쓴다.
+    match /feedbacks/{feedbackId} {
+      allow read, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow create: if isSignedIn()
+                    && request.resource.data.keys().hasOnly(['message', 'userName', 'userEmail', 'organizationId', 'organizationName', 'authorUid', 'status', 'createdAt'])
+                    && request.resource.data.authorUid == request.auth.uid
+                    && request.resource.data.userEmail == request.auth.token.email
+                    && request.resource.data.organizationId == request.auth.token.get('orgId', null)
+                    && request.resource.data.message is string
+                    && request.resource.data.message.size() > 0
+                    && request.resource.data.message.size() <= 5000
+                    && request.resource.data.status == 'unread'
+                    && request.resource.data.createdAt == request.time;
+    }
+
+    // === 전체 공지 — 서버(sendBroadcastNotice)가 쓰고, 로그인 사용자 화면이 배너로 보여 준다 ===
+    match /broadcasts/{noticeId} {
+      allow read: if isSignedIn();
+      // 시스템관리자는 공지 내리기(endedAt)만 할 수 있다
+      allow update: if isSuperAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['endedAt', 'endedBy'])
+                    && request.resource.data.endedBy == request.auth.uid;
+      allow create, delete: if false;
+    }
+
     // === 레이트 리밋 카운터·시스템 — 서버만 ===
     match /_rateLimits/{docId} {
       allow read, write: if false;
