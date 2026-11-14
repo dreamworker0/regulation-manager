@@ -303,6 +303,9 @@ export function AppShell() {
                     {orgName && <span className="badge-neutral truncate">{orgName}</span>}
                 </header>
                 {/* 아래쪽 여백 — 오른쪽 아래 도우미 버튼이 페이지 끝 내용을 가리지 않게 */}
+                {/* 본문 폭 기준(2026-11-14): 화면은 모두 왼쪽 정렬로 이 폭 안에서 시작한다 — 메뉴를 옮겨도 제목 위치가 같게.
+                    표·차트·목록 화면은 이 폭을 다 쓰고, 입력 양식(설정)·읽는 글(사용 안내)만 max-w-3xl로 좁힌다.
+                    화면 안에서 mx-auto로 가운데 정렬하지 않는다(예전 직원 관리·신청 관리·기관 관리는 제목이 오른쪽으로 밀렸다). */}
                 <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 print:pb-6">
                     {orgId && <PrintHeader orgId={orgId} orgName={orgName} />}
                     {orgId && <BroadcastBanner />}

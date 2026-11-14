@@ -75,7 +75,7 @@ export default function EmployeesPage() {
     if (loading) return <Spinner />;
     if (loadError) {
         return (
-            <div className="mx-auto max-w-4xl space-y-3">
+            <div className="space-y-3">
                 <Notice tone="error" title="직원 목록을 불러오지 못했습니다">
                     {loadError}
                 </Notice>
@@ -87,7 +87,7 @@ export default function EmployeesPage() {
     }
 
     return (
-        <div className="mx-auto max-w-4xl">
+        <div>
             <PageHeader
                 title="직원 관리"
                 subtitle={

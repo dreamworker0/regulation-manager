@@ -367,7 +367,7 @@ export default function OrgManagementPage() {
     ];
 
     return (
-        <div className="mx-auto max-w-4xl">
+        <div>
             <PageHeader
                 title="기관 관리"
                 subtitle="승인된 기관과 소속 사용자를 관리합니다. 미활성 기관은 승인됐지만 아직 아무도 합류하지 않은 기관입니다."

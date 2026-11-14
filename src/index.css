@@ -96,6 +96,8 @@
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+    /* 세로 스크롤 막대 자리를 늘 비워 둔다 — 긴 화면과 짧은 화면을 오갈 때 본문이 좌우로 8px쯤 흔들리지 않게 */
+    scrollbar-gutter: stable;
   }
 
   body {

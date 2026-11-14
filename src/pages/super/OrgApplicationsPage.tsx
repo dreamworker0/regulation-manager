@@ -54,7 +54,7 @@ export default function OrgApplicationsPage() {
     const total = lists.pending.length + lists.rejected.length;
 
     return (
-        <div className="mx-auto max-w-4xl">
+        <div>
             <PageHeader
                 title="신청 관리"
                 subtitle="신청 서류를 확인하고 승인·반려합니다. 승인하면 초대 코드가 발급되어 신청자에게 메일·알림톡으로 안내됩니다."
