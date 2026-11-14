@@ -33,6 +33,36 @@ const SECTION_LABEL: Record<string, string> = {
     faq: '자주 묻는 질문',
 };
 
+/** 번호·글머리 줄: "1. 글", "- 글" → [표시, 글] */
+function splitListMarker(line: string): [string, string] | null {
+    const m = line.match(/^\s*(\d{1,2}\.|[-•·])\s+(.*)$/);
+    return m ? [m[1]!, m[2]!] : null;
+}
+
+/**
+ * 도우미 답 — 줄마다 나눠 보여 준다(2026-11-14).
+ *  - 한국어는 단어 중간에서 줄이 넘어가지 않게(break-keep, 아주 긴 낱말만 overflow-wrap으로 끊음)
+ *  - "1. …"·"- …" 줄은 번호 뒤 글자에 맞춰 둘째 줄을 들여 써 단계가 한눈에 구분되게
+ *  - 빈 줄은 단락 간격으로
+ */
+function AnswerText({ text }: { text: string }) {
+    return (
+        <div className="break-keep leading-relaxed [overflow-wrap:anywhere]">
+            {text.split('\n').map((line, i) => {
+                if (!line.trim()) return <div key={i} className="h-2" aria-hidden />;
+                const item = splitListMarker(line);
+                if (!item) return <p key={i}>{line}</p>;
+                return (
+                    <p key={i} className="flex gap-1.5">
+                        <span className="shrink-0 tabular-nums">{item[0]}</span>
+                        <span className="min-w-0">{item[1]}</span>
+                    </p>
+                );
+            })}
+        </div>
+    );
+}
+
 const SAMPLES = ['기존 규정을 처음 등록하려면 어떻게 하나요?', '확정을 잘못했어요. 지울 수 있나요?', '직원이 규정을 볼 수 없다고 해요', '신구조문대비표를 한글 파일로 받으려면?'];
 const MAX = 500;
 
@@ -109,7 +139,7 @@ export function HelpChat({ turns, setTurns, onClose }: { turns: ChatTurn[]; setT
                 )}
                 {turns.map((t, i) =>
                     t.role === 'user' ? (
-                        <div key={i} className="ml-auto max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-primary-600 px-3.5 py-2 text-sm text-white">
+                        <div key={i} className="ml-auto max-w-[85%] whitespace-pre-line break-keep rounded-2xl rounded-br-md bg-primary-600 px-3.5 py-2 text-sm text-white">
                             {t.text}
                         </div>
                     ) : (
@@ -117,7 +147,7 @@ export function HelpChat({ turns, setTurns, onClose }: { turns: ChatTurn[]; setT
                             key={i}
                             className={`max-w-[92%] rounded-2xl rounded-bl-md px-3.5 py-2.5 text-sm ${t.error ? 'bg-red-50 text-red-800 dark:bg-red-900/30 dark:text-red-200' : 'bg-surface-100 text-surface-900 dark:bg-surface-800 dark:text-surface-100'}`}
                         >
-                            <p className="whitespace-pre-line leading-relaxed">{t.text}</p>
+                            <AnswerText text={t.text} />
                             {t.sections && t.sections.length > 0 && (
                                 <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
                                     {t.sections.map((s) => (
