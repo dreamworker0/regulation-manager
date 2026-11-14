@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route, RouterProvider } from 'react-router-dom';
+import { RouteError } from './components/common/RouteError';
 import { ConfirmHost } from './components/common/ConfirmDialog';
 import { AuthProvider } from './hooks/useAuth';
 import { AppShell } from './components/common/AppShell';
@@ -35,12 +36,25 @@ const RegulationListPage = lazy(() => import('./pages/regulations/RegulationList
 const RegulationPage = lazy(() => import('./pages/regulations/RegulationPage'));
 const HelpPage = lazy(() => import('./pages/HelpPage'));
 
-export default function App() {
+/**
+ * 데이터 라우터(createBrowserRouter) — 2026-11-15 BrowserRouter에서 바꿨다.
+ * 저장하지 않은 입력이 있을 때 useBlocker로 앱 안 링크·뒤로/앞으로 가기·코드의 navigate() 이동을 모두 막으려면
+ * 데이터 라우터여야 한다(BrowserRouter에서는 useBlocker를 쓸 수 없어 링크 클릭만 가로챘었다).
+ * 화면 오류는 맨 바깥 경로의 errorElement(RouteError)가 받아 다시 시도 안내를 보여 준다.
+ */
+function RootLayout() {
     return (
-        <AuthProvider>
-            <BrowserRouter>
-                <Suspense fallback={<FullPageSpinner />}>
-                    <Routes>
+        <>
+            <Suspense fallback={<FullPageSpinner />}>
+                <Outlet />
+            </Suspense>
+            <ConfirmHost />
+        </>
+    );
+}
+
+export const appRoutes = createRoutesFromElements(
+                    <Route element={<RootLayout />} errorElement={<RouteError />}>
                         <Route path="/" element={<LandingPage />} />
                         <Route path="/login" element={<LoginPage />} />
                         <Route path="/apply" element={<OrgApplicationPage />} />
@@ -105,10 +119,15 @@ export default function App() {
                         {/* 알림톡·이메일의 기관 신청 심사 링크 */}
                         <Route path="/super-admin/applications" element={<Navigate to="/super/applications" replace />} />
                         <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
-                </Suspense>
-                <ConfirmHost />
-            </BrowserRouter>
+                    </Route>,
+);
+
+const router = createBrowserRouter(appRoutes);
+
+export default function App() {
+    return (
+        <AuthProvider>
+            <RouterProvider router={router} />
         </AuthProvider>
     );
 }

@@ -1,7 +1,8 @@
 rules_version = '2';
 
 function isSuperAdmin() {
-  return request.auth != null && request.auth.token.role == 'superAdmin';
+  // token.get — 역할 값이 없는 계정에서 규칙 평가 오류가 나지 않게(2026-11-15)
+  return request.auth != null && request.auth.token.get('role', '') == 'superAdmin';
 }
 
 service firebase.storage {

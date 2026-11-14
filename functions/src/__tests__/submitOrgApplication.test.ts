@@ -91,6 +91,8 @@ beforeEach(() => {
 });
 
 // 모듈 로드 (capturedHandler 설정)
+// 동의 버전은 화면·서버 공용 기준(shared/legal/versions.ts)의 현재 값만 받는다(2026-11-15)
+const { PRIVACY_VERSION, TERMS_VERSION } = require('../../../shared/legal/versions');
 require('../handlers/https/submitOrgApplication');
 
 describe('submitOrgApplication — MIME 화이트리스트', () => {
@@ -104,8 +106,8 @@ describe('submitOrgApplication — MIME 화이트리스트', () => {
         imageMimeType: 'image/jpeg',
         agreedTerms: true,
         agreedPrivacy: true,
-        termsVersion: '2026-08-05',
-        privacyVersion: '2026-08-05',
+        termsVersion: TERMS_VERSION,
+        privacyVersion: PRIVACY_VERSION,
     };
 
     const makeRequest = (overrides: Record<string, unknown> = {}) => ({
@@ -195,8 +197,8 @@ describe('submitOrgApplication — 동의 기록', () => {
         imageMimeType: 'image/jpeg',
         agreedTerms: true,
         agreedPrivacy: true,
-        termsVersion: '2026-08-05',
-        privacyVersion: '2026-08-05',
+        termsVersion: TERMS_VERSION,
+        privacyVersion: PRIVACY_VERSION,
     };
 
     const makeRequest = (overrides: Record<string, unknown> = {}) => ({
@@ -215,8 +217,8 @@ describe('submitOrgApplication — 동의 기록', () => {
         expect(savedDoc.consent).toEqual({
             terms: true,
             privacy: true,
-            termsVersion: '2026-08-05',
-            privacyVersion: '2026-08-05',
+            termsVersion: TERMS_VERSION,
+            privacyVersion: PRIVACY_VERSION,
             agreedAt: 'mock-timestamp',
         });
     });
@@ -252,6 +254,7 @@ describe('submitOrgApplication — 동의 기록', () => {
         ['형식 불일치(구분자 없음)', { privacyVersion: '20260805' }],
         ['형식 불일치(월·일 자릿수)', { termsVersion: '2026-8-5' }],
         ['형식 불일치(앞뒤 공백)', { privacyVersion: ' 2026-08-05 ' }],
+        ['현재 시행 버전이 아닌 날짜(옛 화면·임의 버전)', { privacyVersion: '2026-08-05' }],
     ])('%s → invalid-argument 거부', async (_label, overrides) => {
         await expect(
             capturedHandler(makeRequest(overrides as Record<string, unknown>))
@@ -274,8 +277,8 @@ describe('submitOrgApplication — 증빙서류 프리스크린', () => {
         imageMimeType: 'image/jpeg',
         agreedTerms: true,
         agreedPrivacy: true,
-        termsVersion: '2026-08-05',
-        privacyVersion: '2026-08-05',
+        termsVersion: TERMS_VERSION,
+        privacyVersion: PRIVACY_VERSION,
     };
 
     const makeRequest = (overrides: Record<string, unknown> = {}) => ({
@@ -416,8 +419,8 @@ describe('submitOrgApplication — 전역 예산', () => {
             imageMimeType: 'image/jpeg',
             agreedTerms: true,
             agreedPrivacy: true,
-            termsVersion: '2026-08-05',
-            privacyVersion: '2026-08-05',
+            termsVersion: TERMS_VERSION,
+            privacyVersion: PRIVACY_VERSION,
         },
     });
 

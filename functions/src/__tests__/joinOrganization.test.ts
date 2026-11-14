@@ -95,6 +95,8 @@ jest.mock('../utils/rateLimit', () => ({
 }));
 
 // 모듈 로드 (capturedHandler 설정)
+// 동의 버전은 화면·서버 공용 기준(shared/legal/versions.ts)의 현재 값만 받는다(2026-11-15)
+const { PRIVACY_VERSION, TERMS_VERSION } = require('../../../shared/legal/versions');
 require('../handlers/callable/joinOrganization');
 
 describe('joinOrganization — 이용약관 동의', () => {
@@ -107,7 +109,7 @@ describe('joinOrganization — 이용약관 동의', () => {
                 firebase: { sign_in_provider: 'google.com' },
             },
         },
-        data: { code: 'ABC123', agreedTerms: true, termsVersion: '2026-08-05', ...data },
+        data: { code: 'ABC123', agreedTerms: true, termsVersion: TERMS_VERSION, ...data },
     });
 
     beforeEach(() => {
@@ -134,7 +136,7 @@ describe('joinOrganization — 이용약관 동의', () => {
         const savedDoc = mockUserSet.mock.calls[0][0];
         expect(savedDoc.consent).toEqual({
             terms: true,
-            termsVersion: '2026-08-05',
+            termsVersion: TERMS_VERSION,
             agreedAt: 'mock-timestamp',
         });
     });
@@ -166,6 +168,7 @@ describe('joinOrganization — 이용약관 동의', () => {
         ['타입 불일치', { termsVersion: 20260805 }],
         ['형식 불일치(자유 문자열)', { termsVersion: 'latest' }],
         ['형식 불일치(구분자 없음)', { termsVersion: '20260805' }],
+        ['현재 시행 버전이 아닌 날짜(옛 화면·임의 버전)', { termsVersion: '2026-08-05' }],
     ])('termsVersion %s → invalid-argument 거부', async (_label, overrides) => {
         await expect(
             capturedHandler(makeRequest(overrides))

@@ -3,8 +3,11 @@
  * 기관이 설정 › 기능 사용 › '법령 대조 점검'을 켰고, 이 규정의 편집자·기관관리자일 때만 보인다. 누를 때만 부른다.
  * AI 결과라 검토 참고용으로만 보여 주고, 근거 법령 원문을 함께 연다.
  * 규정에 적힌 인용이 법제처에 없는 것, 규정 승인 뒤 개정 시행된 법령도 함께 알린다(2026-11-15 '인용 법령'을 합침).
+ *
+ * 결과는 점검한 조건(기관·규정·조회일·시행 판·정정 순번)에 묶는다(2026-11-15). 조건이 바뀌면 이전 결과를 지우고,
+ * 점검 중에 조건이 바뀌면 늦게 온 응답은 버린다 — 다른 날짜·판의 결과를 지금 결과로 보이지 않게.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useOrgFeature } from '../../lib/orgPublic';
 import { BusySpinner } from '../common/ui';
@@ -33,6 +36,9 @@ interface Checked {
     items: Place[];
 }
 interface Result {
+    /** 점검 기준일(YYYY-MM-DD)과 그때의 정정 순번 — 서버가 실제로 점검한 조건 */
+    date?: string;
+    correctionSeq?: number;
     version: string | null;
     approved?: string;
     pending?: boolean;
@@ -40,8 +46,14 @@ interface Result {
     findings: Finding[];
     checked: Checked[];
     notFound: string[];
+    /** 법제처 응답 오류로 확인하지 못한 조문(찾지 못함과 다름) */
+    unavailable?: string[];
     partial: boolean;
 }
+
+/** 점검 조건 열쇠 — 이 값이 같을 때만 결과를 보여 준다 */
+export const reviewKey = (p: { orgId: string; regId: string; date: string; commitId: string; correctionSeq: number }) =>
+    [p.orgId, p.regId, p.date, p.commitId, p.correctionSeq].join('|');
 
 const muted = 'text-surface-500 dark:text-surface-400';
 
@@ -62,22 +74,48 @@ function Places({ items, prefix }: { items: Place[]; prefix: string }) {
     );
 }
 
-export function LawReviewPanel({ orgId, regId, date, canEdit }: { orgId: string; regId: string; date: string; canEdit: boolean }) {
+export function LawReviewPanel({
+    orgId,
+    regId,
+    date,
+    commitId,
+    correctionSeq,
+    canEdit,
+}: {
+    orgId: string;
+    regId: string;
+    date: string;
+    /** 조회일에 시행 중인 확정본 id */
+    commitId: string;
+    correctionSeq: number;
+    canEdit: boolean;
+}) {
     const enabled = useOrgFeature(orgId, 'lawReview');
-    const [busy, setBusy] = useState(false);
-    const [result, setResult] = useState<Result | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const key = reviewKey({ orgId, regId, date, commitId, correctionSeq });
+    const keyRef = useRef(key);
+    keyRef.current = key;
+    const [busyKey, setBusyKey] = useState<string | null>(null);
+    const [state, setState] = useState<{ key: string; result: Result | null; error: string | null } | null>(null);
+    // 조건이 바뀌면 이전 조건의 결과·오류를 지운다
+    useEffect(() => setState((s) => (s && s.key !== key ? null : s)), [key]);
     if (!enabled || !canEdit) return null;
 
+    const busy = busyKey === key;
+    const result = state?.key === key ? state.result : null;
+    const error = state?.key === key ? state.error : null;
+
     async function run() {
-        setBusy(true);
-        setError(null);
+        const asked = key;
+        setBusyKey(asked);
+        setState({ key: asked, result: null, error: null });
         try {
-            setResult(await callFn<unknown, Result>('reviewRegulationLaws', { orgId, regId, date }));
+            const r = await callFn<unknown, Result>('reviewRegulationLaws', { orgId, regId, date });
+            // 기다리는 동안 조회일·판이 바뀌었으면 이 응답은 버린다
+            if (keyRef.current === asked) setState({ key: asked, result: r, error: null });
         } catch (e) {
-            setError(errorMessage(e));
+            if (keyRef.current === asked) setState({ key: asked, result: null, error: errorMessage(e) });
         } finally {
-            setBusy(false);
+            setBusyKey((b) => (b === asked ? null : b));
         }
     }
 
@@ -107,6 +145,10 @@ export function LawReviewPanel({ orgId, regId, date, canEdit }: { orgId: string;
             )}
             {result && (
                 <div className="mt-3 space-y-3" role="status">
+                    <p className={`text-xs ${muted}`}>
+                        점검 기준일 {result.date ?? date} · {result.version ?? '시행 중인 판 없음'}
+                        {result.correctionSeq ? ` · 정정 ${result.correctionSeq}회 반영` : ''}
+                    </p>
                     {result.version === null ? (
                         <p className={`text-sm ${muted}`}>이 날짜에 확정된 버전이 없어 점검하지 못했습니다.</p>
                     ) : result.checked.length === 0 ? (
@@ -211,6 +253,13 @@ export function LawReviewPanel({ orgId, regId, date, canEdit }: { orgId: string;
                                 ))}
                             </ul>
                         </details>
+                    )}
+
+                    {(result.unavailable?.length ?? 0) > 0 && (
+                        <p className="text-sm text-red-700 dark:text-red-300">
+                            법제처 응답 오류로 확인하지 못한 조문: {result.unavailable!.join(', ')} — 법령이 없는 것이 아니라 일시적인 연결 문제일 수 있으니 잠시 뒤 다시
+                            점검해 주세요.
+                        </p>
                     )}
 
                     {result.partial && <p className={`text-xs ${muted}`}>규정이 길어 앞부분만 점검했습니다.</p>}

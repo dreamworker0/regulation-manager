@@ -16,6 +16,7 @@ import { articleHead } from '../../../components/regulation/articleView';
 import { EmptyState, Notice, Spinner, BusySpinner } from '../../../components/common/ui';
 import { markPractice } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
+import { copyText } from '../../../lib/orgTypes';
 
 interface FormState {
     id?: string;
@@ -100,9 +101,11 @@ export default function EditTab() {
     function open(a: Article) {
         show({ id: a.id, type: a.type, number: a.number, title: a.title, body: a.body, note: a.note, parent: a.parent, baseHash: loadedHash! });
     }
-    function reopen() {
+    async function reopen() {
         if (!form) return;
         const latest = form.id ? byId.get(form.id) : null;
+        // 최신 내용으로 바꾸면 내 입력이 사라진다 — 고친 것이 있으면 먼저 묻는다(2026-11-15)
+        if (dirty && !(await confirmDialog({ title: '내 입력을 버리고 최신 내용을 불러올까요?', body: '먼저 [내 입력 복사]로 옮겨 두면 다시 붙여 넣을 수 있습니다.', confirmLabel: '최신 내용 불러오기', danger: true }))) return;
         if (form.id && !latest) {
             setForm(null);
             setResult({ tone: 'warning', text: '이 조문은 다른 화면에서 삭제되었습니다.' });
@@ -111,6 +114,23 @@ export default function EditTab() {
         if (latest) open(latest); // 다시 열기는 사용자가 누른 것 — 최신 내용으로 바꾼다
         else setForm({ ...form, baseHash: loadedHash! });
     }
+    /** 충돌했을 때 내 입력을 그대로 두고 최신 초안 기준으로 저장할 수 있게 한다 — 저장하면 이 조문은 내 입력으로 바뀐다 */
+    async function keepMine() {
+        if (!form || !loadedHash) return;
+        if (form.id && !byId.get(form.id)) {
+            setResult({ tone: 'warning', text: '이 조문은 다른 화면에서 삭제되었습니다. [내 입력 복사]로 옮긴 뒤 새 조항으로 추가하세요.' });
+            return;
+        }
+        if (!(await confirmDialog({ title: '내 입력으로 이어서 저장할까요?', body: '저장하면 다른 화면에서 바꾼 이 조문의 내용은 내 입력으로 바뀝니다. 다른 조문의 변경은 그대로 둡니다.', confirmLabel: '내 입력 유지' }))) return;
+        setForm({ ...form, baseHash: loadedHash });
+    }
+    async function copyMine() {
+        if (!form) return;
+        const text = [[form.number, form.title && `(${form.title})`].filter(Boolean).join(''), form.body, form.note && `비고: ${form.note}`].filter(Boolean).join('\n');
+        const ok = await copyText(text);
+        setResult({ tone: ok ? 'success' : 'error', text: ok ? '내 입력을 복사했습니다.' : '복사하지 못했습니다. 본문 칸을 직접 선택해 복사하세요.' });
+    }
+    const latestOfForm = form?.id ? byId.get(form.id) : undefined;
 
     const parentOptions = useMemo(() => {
         if (!form || !draft) return [];
@@ -214,10 +234,33 @@ export default function EditTab() {
                         <h2 className="font-semibold">{form.id ? '조문 수정' : '새 조항'}</h2>
                         {stale && (
                             <Notice tone="warning" title="다른 화면에서 초안이 바뀌었습니다">
-                                이 폼은 이전 초안을 기준으로 열렸습니다. 그대로 저장하면 거부됩니다.{' '}
-                                <button type="button" className="font-semibold underline" onClick={reopen}>
-                                    최신 내용 다시 불러오기
-                                </button>
+                                <p>이 폼은 이전 초안을 기준으로 열렸습니다. 그대로 저장하면 거부됩니다. 내 입력은 아래 칸에 그대로 있습니다.</p>
+                                {latestOfForm && (
+                                    <details className="mt-2">
+                                        <summary className="cursor-pointer font-medium">최신 내용과 비교</summary>
+                                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                            <div className="diff-del rounded p-2 pl-3">
+                                                <b>내 입력</b>
+                                                <p className="whitespace-pre-wrap">{form.body}</p>
+                                            </div>
+                                            <div className="diff-add rounded p-2 pl-3">
+                                                <b>최신 초안</b>
+                                                <p className="whitespace-pre-wrap">{latestOfForm.body}</p>
+                                            </div>
+                                        </div>
+                                    </details>
+                                )}
+                                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                    <button type="button" className="font-semibold underline" onClick={() => void copyMine()}>
+                                        내 입력 복사
+                                    </button>
+                                    <button type="button" className="font-semibold underline" onClick={() => void keepMine()}>
+                                        내 입력으로 이어서 저장
+                                    </button>
+                                    <button type="button" className="font-semibold underline" onClick={() => void reopen()}>
+                                        최신 내용 다시 불러오기
+                                    </button>
+                                </div>
                             </Notice>
                         )}
                         <div className="grid gap-3 sm:grid-cols-3">

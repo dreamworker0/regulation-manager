@@ -56,11 +56,16 @@ function save(blob: Blob, name: string) {
 
 async function tableFrom(t: RichTable) {
     const d = await import('docx');
+    // 맨 위에서부터 이어지는 머리줄(칸이 모두 머리 칸)은 '머리글 행 반복'으로 표시한다 — 여러 쪽에 걸친 표에서 쪽마다 머리줄이
+    // 다시 나오고, 다시 가져올 때 두 줄짜리 머리줄도 머리 칸으로 돌아온다(2026-11-15 왕복 검증)
+    let headerRows = 0;
+    while (headerRows < t.rows.length && t.rows[headerRows]!.length > 0 && t.rows[headerRows]!.every((c) => c.header)) headerRows++;
     return new d.Table({
         width: { size: 100, type: d.WidthType.PERCENTAGE },
         rows: t.rows.map(
-            (row) =>
+            (row, ri) =>
                 new d.TableRow({
+                    tableHeader: ri < headerRows ? true : undefined,
                     children: row.map(
                         (c) =>
                             new d.TableCell({
@@ -97,15 +102,20 @@ export async function buildRegulationDocx(regulationName: string, commit: Commit
     for (const a of rows) {
         const heading = a.type === '장' || a.type === '절' || a.type === '부칙' || a.type === '별표';
         const head = articleHead(a);
+        // 부칙·별표·장·절의 본문은 다음 줄에 — 같은 줄에 쓰면 다시 가져올 때 제목으로 읽힌다(2026-11-15 왕복 검증)
+        const bodyBelow = heading && !!head && !!a.body;
+        if (bodyBelow) {
+            children.push(new d.Paragraph({ indent: { left: INDENT_TWIP[a.type] ?? 0 }, spacing: { before: 240 }, children: [new d.TextRun({ text: head, bold: true, font: FONT })] }));
+        }
         const runs = [
-            ...(head ? [new d.TextRun({ text: head + (a.body ? ' ' : ''), bold: heading || a.type === '조', font: FONT })] : []),
+            ...(head && !bodyBelow ? [new d.TextRun({ text: head + (a.body ? ' ' : ''), bold: heading || a.type === '조', font: FONT })] : []),
             ...a.body.split('\n').flatMap((l, i) => [new d.TextRun({ text: l, break: i > 0 ? 1 : 0, font: FONT })]),
             ...(a.inlineHistory ? [new d.TextRun({ text: ' ' + a.inlineHistory, color: '1D4ED8', font: FONT })] : []),
         ];
         children.push(
             new d.Paragraph({
                 indent: { left: INDENT_TWIP[a.type] ?? 0 },
-                spacing: { before: heading ? 240 : 60 },
+                spacing: { before: heading && !bodyBelow ? 240 : 60 },
                 children: runs,
             }),
         );

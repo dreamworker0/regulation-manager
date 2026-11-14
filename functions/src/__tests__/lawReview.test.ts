@@ -134,6 +134,20 @@ describe("reviewLaws", () => {
         expect(ai).toHaveBeenCalledTimes(1);
     });
 
+    it("법제처 응답 오류는 '찾지 못함'과 구분해 unavailable로 알린다", async () => {
+        const ai = jest.fn().mockResolvedValueOnce(JSON.stringify({ refs: [{ law: "근로기준법", article: "제50조", items: ["#2"] }] }));
+        const r = await reviewLaws(ROWS, {
+            ai,
+            search: async () => {
+                throw new LawApiError("법제처 응답이 잠시 불안정합니다.");
+            },
+            article: async () => null,
+        });
+        expect(r.notFound).toEqual([]);
+        expect(r.unavailable).toEqual(["근로기준법 제60조", "근로기준법 제50조"]);
+        expect(r.checked).toEqual([]);
+    });
+
     it("인증키 오류는 위로 올린다", async () => {
         const ai = jest.fn().mockResolvedValueOnce(JSON.stringify({ refs: [] }));
         await expect(
@@ -184,6 +198,7 @@ describe("서버 기록 요약", () => {
             checked: 1,
             findings: 1,
             notFound: 0,
+            unavailable: 0,
             partial: false,
             changedAfterReg: 0,
             laws: ["근로기준법 제60조(조문) (인용)"],

@@ -1,0 +1,86 @@
+/**
+ * HWP 읽기 — 입력 검사·사용 한도·손상 파일 (2026-11-15)
+ *  - Base64를 풀기 전에 길이로 자르고, Base64·OLE 머리를 확인한다
+ *  - 한도를 넘거나 확인할 수 없으면 파싱을 시작하지 않는다
+ *  - 손상 파일은 안내 문구로, 본문은 기록에 남기지 않는다
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { checkHwpInput, hwpLimitPlan, MAX_BASE64_CHARS, MAX_BYTES } from '../validate';
+import { handleReadHwp } from '../index';
+import { LimitError } from '../limits';
+
+const OLE = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]);
+const b64 = (b: Buffer) => b.toString('base64');
+const AUTH = { uid: 'u1', token: { orgId: 'o1' } };
+const okParse = async () => ({ success: true, fileType: 'hwp', blocks: [{ type: 'paragraph', text: '제1조(목적) 비밀 본문' }] });
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('checkHwpInput', () => {
+    it('빈 값·너무 긴 문자열·Base64가 아닌 값·HWP가 아닌 파일을 거른다', () => {
+        expect(checkHwpInput(undefined)).toMatchObject({ ok: false, code: 'empty' });
+        expect(checkHwpInput('A'.repeat(MAX_BASE64_CHARS + 4))).toMatchObject({ ok: false, code: 'too-large' });
+        expect(checkHwpInput('@@@@')).toMatchObject({ ok: false, code: 'not-base64' });
+        expect(checkHwpInput('data:application/x-hwp;base64,AAAA')).toMatchObject({ ok: false, code: 'not-base64' });
+        expect(checkHwpInput(b64(Buffer.from('PK\x03\x04 hwpx는 zip')))).toMatchObject({ ok: false, code: 'not-hwp' });
+        const ok = checkHwpInput(b64(OLE));
+        expect(ok.ok && ok.buf.length).toBe(OLE.length);
+    });
+
+    it('길이 제한은 7MB 파일의 Base64 길이와 맞다', () => {
+        expect(MAX_BASE64_CHARS).toBe(Math.ceil(MAX_BYTES / 3) * 4);
+    });
+});
+
+describe('hwpLimitPlan', () => {
+    it('사람(시간)·기관(하루)·전체(하루) — 기관이 없는 시스템관리자는 기관 한도를 건너뛴다', () => {
+        expect(hwpLimitPlan('u1', 'o1').map((l) => `${l.name}:${l.subject}`)).toEqual(['hwpUserHour:u1', 'hwpOrgDay:o1', 'hwpGlobalDay:__global__']);
+        expect(hwpLimitPlan('s1', null).map((l) => l.name)).toEqual(['hwpUserHour', 'hwpGlobalDay']);
+    });
+});
+
+describe('handleReadHwp', () => {
+    it('정상 파일: 한도를 센 뒤 읽고, 기록에는 크기·개수만 남긴다', async () => {
+        const logs: string[] = [];
+        vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void logs.push(a.join(' ')));
+        const checkLimits = vi.fn().mockResolvedValue(undefined);
+        const r = await handleReadHwp(AUTH, { file: b64(OLE) }, { checkLimits, parse: okParse });
+        expect(checkLimits).toHaveBeenCalledWith(hwpLimitPlan('u1', 'o1'));
+        expect(r.items).toEqual([{ text: '제1조(목적) 비밀 본문' }]);
+        expect(logs.join('\n')).not.toContain('비밀 본문');
+    });
+
+    it('한도를 넘으면 파싱하지 않는다(resource-exhausted)', async () => {
+        const parse = vi.fn(okParse);
+        const checkLimits = vi.fn().mockRejectedValue(new LimitError('너무 자주', 'exceeded'));
+        await expect(handleReadHwp(AUTH, { file: b64(OLE) }, { checkLimits, parse })).rejects.toMatchObject({ code: 'resource-exhausted' });
+        expect(parse).not.toHaveBeenCalled();
+    });
+
+    it('한도를 확인할 수 없으면 파싱하지 않는다(fail-closed)', async () => {
+        const parse = vi.fn(okParse);
+        const checkLimits = vi.fn().mockRejectedValue(new LimitError('확인 불가', 'unavailable'));
+        await expect(handleReadHwp(AUTH, { file: b64(OLE) }, { checkLimits, parse })).rejects.toMatchObject({ code: 'unavailable' });
+        expect(parse).not.toHaveBeenCalled();
+    });
+
+    it('입력이 잘못되면 한도도 세지 않는다', async () => {
+        const checkLimits = vi.fn();
+        await expect(handleReadHwp(AUTH, { file: '@@@@' }, { checkLimits, parse: okParse })).rejects.toMatchObject({ code: 'invalid-argument' });
+        expect(checkLimits).not.toHaveBeenCalled();
+    });
+
+    it('로그인·기관 없음은 거부', async () => {
+        await expect(handleReadHwp(undefined, { file: b64(OLE) }, { checkLimits: vi.fn(), parse: okParse })).rejects.toMatchObject({ code: 'unauthenticated' });
+        await expect(handleReadHwp({ uid: 'u', token: {} }, { file: b64(OLE) }, { checkLimits: vi.fn(), parse: okParse })).rejects.toMatchObject({ code: 'permission-denied' });
+    });
+
+    it('손상 파일(OLE 머리만 맞는 깨진 파일)은 실제 kordoc에서 안내 문구로 끝난다', async () => {
+        const kordoc = (await import('kordoc')) as unknown as { parse: (b: ArrayBuffer) => Promise<{ success: boolean; fileType?: string }> };
+        const broken = Buffer.concat([OLE, Buffer.alloc(600, 7)]);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        await expect(
+            handleReadHwp(AUTH, { file: b64(broken) }, { checkLimits: vi.fn().mockResolvedValue(undefined), parse: (b) => kordoc.parse(b) as never }),
+        ).rejects.toMatchObject({ code: 'invalid-argument', message: expect.stringContaining('손상') });
+    });
+});

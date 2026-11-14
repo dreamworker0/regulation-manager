@@ -3,9 +3,8 @@
  * 확인 모달 — 브라우저 확인 창 대신 (2026-11-14)
  */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { ConfirmHost, confirmDialog } from '../ConfirmDialog';
-import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 
 beforeAll(() => {
     // jsdom에는 <dialog>의 showModal·close가 없다
@@ -47,42 +46,5 @@ describe('confirmDialog', () => {
         expect(screen.getByRole('heading', { name: '두 번째' })).toBeTruthy();
         act(() => fireEvent.click(screen.getByRole('button', { name: '취소' })));
         await expect(second).resolves.toBe(false);
-    });
-});
-
-function Leaving({ onGo }: { onGo: () => void }) {
-    useUnsavedWarning(true);
-    return (
-        <a
-            href="/app/other"
-            onClick={(e) => {
-                e.preventDefault();
-                onGo();
-            }}
-        >
-            다른 화면
-        </a>
-    );
-}
-
-describe('저장 안 한 내용이 있을 때 앱 안 링크', () => {
-    it('모달로 묻고, 취소하면 이동하지 않으며, 확인하면 같은 링크를 다시 눌러 이동한다', async () => {
-        const go = vi.fn();
-        render(
-            <>
-                <Leaving onGo={go} />
-                <ConfirmHost />
-            </>,
-        );
-        act(() => fireEvent.click(screen.getByText('다른 화면')));
-        expect(go).not.toHaveBeenCalled();
-        act(() => fireEvent.click(screen.getByRole('button', { name: '취소' })));
-        await act(async () => {});
-        expect(go).not.toHaveBeenCalled();
-
-        act(() => fireEvent.click(screen.getByText('다른 화면')));
-        act(() => fireEvent.click(screen.getByRole('button', { name: '버리고 이동' })));
-        await act(async () => {});
-        expect(go).toHaveBeenCalledTimes(1);
     });
 });

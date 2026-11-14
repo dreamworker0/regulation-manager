@@ -154,7 +154,7 @@ export default function ViewTab() {
                 </Notice>
             )}
             {error && <Notice tone="error" title="규정을 불러오지 못했습니다">{error}</Notice>}
-            {effective && <LawReviewPanel orgId={orgId} regId={reg.id} date={validDate} canEdit={canEdit} />}
+            {effective && <LawReviewPanel orgId={orgId} regId={reg.id} date={validDate} commitId={effective.id} correctionSeq={reg.correctionSeq} canEdit={canEdit} />}
             {saveError && (
                 <div className="print:hidden">
                     <Notice tone="error" title="파일을 만들지 못했습니다">{saveError}</Notice>

@@ -39,4 +39,9 @@ if (USE_EMULATOR) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
     connectFirestoreEmulator(db, '127.0.0.1', 8080);
     connectFunctionsEmulator(functions, '127.0.0.1', 5001);
+    // 브라우저 테스트(e2e/)용 로그인 — 에뮬레이터 모드에서만 생긴다. Google 팝업 없이 시드 계정으로 들어간다(2026-11-15)
+    (window as unknown as { __e2eSignIn?: (uid: string, email: string) => Promise<unknown> }).__e2eSignIn = async (uid, email) => {
+        const { signInWithCredential } = await import('firebase/auth');
+        return signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${uid}`, email, email_verified: true })));
+    };
 }

@@ -19,6 +19,7 @@ import { writeChangeEntries } from "../services/audit/changeAudit";
 import { actorOf, canViewSync, requireActiveMember, requireEditor, requireOrgAdmin, requireOrgMember, type Actor } from "./access";
 import {
     getRegulation,
+    loadDraftState,
     loadState,
     writeDraftRevision,
     guardedUpdate,
@@ -434,7 +435,7 @@ export const saveDraftArticle = onCall(
     OPTS,
     wrapCallableHandler("saveDraftArticle", WRITE, async (request: CallableRequest<RegTarget & { article: ArticleInput; expectedHash: string }>) => {
         const { actor, orgId, regId, ref, reg } = await editorContext(request);
-        const state = await loadState(orgId, regId, ref, reg);
+        const state = await loadDraftState(orgId, regId, ref, reg);
         const r = await engineSave(state, request.data.article ?? ({} as ArticleInput), str(request.data.expectedHash, "expectedHash"));
         if (!r.ok) throwOpError(r.error);
         if (!r.changed) return { draftHash: r.draftHash, articleId: r.articleId, changed: false };
@@ -447,7 +448,7 @@ export const deleteDraftArticle = onCall(
     OPTS,
     wrapCallableHandler("deleteDraftArticle", WRITE, async (request: CallableRequest<RegTarget & { articleId: string; expectedHash: string }>) => {
         const { actor, orgId, regId, ref, reg } = await editorContext(request);
-        const state = await loadState(orgId, regId, ref, reg);
+        const state = await loadDraftState(orgId, regId, ref, reg);
         const r = await engineDelete(state, str(request.data.articleId, "articleId"), str(request.data.expectedHash, "expectedHash"));
         if (!r.ok) throwOpError(r.error);
         return commitDraft(ref, reg, r.draft, "delete", actor);
@@ -464,7 +465,7 @@ export const previewImportPlan = onCall(
     OPTS,
     wrapCallableHandler("previewImportPlan", WRITE, async (request: CallableRequest<ImportRequest>) => {
         const { orgId, regId, ref, reg } = await editorContext(request);
-        const state = await loadState(orgId, regId, ref, reg);
+        const state = await loadDraftState(orgId, regId, ref, reg);
         const plan = await buildImportPlan({
             regulationId: state.regulationId,
             base: state.draft,
@@ -485,7 +486,7 @@ export const applyImport = onCall(
         WRITE,
         async (request: CallableRequest<ImportRequest & { draftHash: string; planHash: string }>) => {
             const { actor, orgId, regId, ref, reg } = await editorContext(request);
-            const state = await loadState(orgId, regId, ref, reg);
+            const state = await loadDraftState(orgId, regId, ref, reg);
             const v = await verifyImportPlan(
                 {
                     regulationId: state.regulationId,

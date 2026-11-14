@@ -47,7 +47,7 @@ interface SubmitApplicationPayload {
  * 신청 문서의 다른 필드(기관명·연락처)도 모두 신청자가 제출한 값이고 superAdmin 심사를
  * 거치므로, 버전값의 신뢰 수준을 나머지 필드보다 높게 잡을 실익도 없다.
  */
-const VERSION_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+import { consentVersionProblem } from "../../../../shared/legal/versions";
 
 /**
  * submitOrgApplication
@@ -98,10 +98,9 @@ export const submitOrgApplication = onCall(
         if (payload.agreedTerms !== true || payload.agreedPrivacy !== true) {
             throw new HttpsError("invalid-argument", "이용약관과 개인정보 처리방침에 동의해야 신청할 수 있습니다.");
         }
-        if (typeof payload.termsVersion !== "string" || typeof payload.privacyVersion !== "string"
-            || !VERSION_PATTERN.test(payload.termsVersion) || !VERSION_PATTERN.test(payload.privacyVersion)) {
-            throw new HttpsError("invalid-argument", "동의한 약관 버전 정보가 올바르지 않습니다.");
-        }
+        // 현재 시행 중인 버전에 대한 동의만 받는다 — 임의 버전·옛 화면의 동의 기록을 막는다(2026-11-15)
+        const versionProblem = consentVersionProblem({ terms: payload.termsVersion, privacy: payload.privacyVersion }, true);
+        if (versionProblem) throw new HttpsError("invalid-argument", versionProblem);
 
         const email = payload.applicantEmail.trim().toLowerCase();
 

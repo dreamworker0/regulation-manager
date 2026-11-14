@@ -40,11 +40,14 @@ npm run type-check          # 웹 타입 검사
 npm test                    # 웹·shared 단위 테스트 (vitest)
 npm run test:rules          # 보안 규칙 테스트 (에뮬레이터를 스스로 띄움)
 npm run test:functions:emulator   # 규정 callable 통합 테스트 (에뮬레이터를 스스로 띄움)
+npm run test:e2e            # 핵심 흐름 브라우저 테스트(편집→확정→조회→신구대비, 이 PC의 Chrome, 에뮬레이터를 스스로 띄움)
+npm run verify              # 배포 전 검사 전부 (verify:quick은 에뮬레이터 검사 제외)
 cd functions && npx tsc --noEmit && npx jest --testPathIgnorePatterns=emulator --testPathIgnorePatterns=lib   # 함수 단위 테스트
 npm run build               # 웹 빌드
 ```
 
 배포는 GitHub Actions 없이 이 PC에서 한다(자세한 순서는 `docs/DEPLOY.md`).
+배포 전에는 `npm run verify`로 타입 검사·단위 테스트·보안 규칙·통합·핵심 흐름 브라우저 테스트·빌드를 한 번에 돌린다(하나라도 실패하면 실패, 에뮬레이터는 스스로 띄우고 끈다). 에뮬레이터 없이 빠르게는 `npm run verify:quick`.
 
 ```bash
 FUNCTIONS_DISCOVERY_TIMEOUT=60 npx firebase deploy --only functions

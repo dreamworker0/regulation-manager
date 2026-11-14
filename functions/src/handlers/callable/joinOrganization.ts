@@ -13,7 +13,7 @@ import { RATE_LIMITS } from "../../utils/constants";
 const db = getFirestore();
 
 /** 동의한 약관 버전은 시행일(YYYY-MM-DD)만 허용 — submitOrgApplication과 동일 기준. */
-const VERSION_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+import { consentVersionProblem } from "../../../../shared/legal/versions";
 
 export const joinOrganization = onCall(
     {
@@ -66,12 +66,9 @@ export const joinOrganization = onCall(
                 "이용약관에 동의해야 기관에 참여할 수 있습니다."
             );
         }
-        if (typeof termsVersion !== "string" || !VERSION_PATTERN.test(termsVersion)) {
-            throw new HttpsError(
-                "invalid-argument",
-                "동의한 약관 버전 정보가 올바르지 않습니다."
-            );
-        }
+        // 현재 시행 중인 약관 버전에 대한 동의만 받는다(2026-11-15)
+        const versionProblem = consentVersionProblem({ terms: termsVersion }, false);
+        if (versionProblem) throw new HttpsError("invalid-argument", versionProblem);
 
         const upperCode = code.toUpperCase();
 

@@ -40,7 +40,14 @@ export function regulationBlocks(
         const kind = KIND_BY_TYPE[a.type] ?? 'body';
         const head = articleHead(a);
         const strong = kind === 'heading' || kind === 'jo';
-        blocks.push({
+        // 부칙·별표·장·절의 본문은 다음 줄에 — 같은 줄에 쓰면 다시 가져올 때 제목으로 읽힌다(2026-11-15 왕복 검증)
+        if (kind === 'heading' && head && a.body) {
+            blocks.push({ kind, runs: [{ text: head, style: 'heading' }] });
+            blocks.push({
+                kind: 'body',
+                runs: [{ text: a.body, style: 'normal' }, ...(a.inlineHistory ? [{ text: ` ${a.inlineHistory}`, style: 'history' as const }] : [])],
+            });
+        } else blocks.push({
             kind,
             runs: [
                 ...(head ? [{ text: head + (a.body ? ' ' : ''), style: kind === 'heading' ? ('heading' as const) : strong ? ('bold' as const) : ('normal' as const) }] : []),
@@ -86,7 +93,7 @@ export function comparisonBlocks(opts: { regulationName: string; baseLabel: stri
     ];
 }
 
-function logoFor(branding?: Branding): NonNullable<HwpxInput['header']>['logo'] {
+export function logoFor(branding?: Branding): NonNullable<HwpxInput['header']>['logo'] {
     if (!branding?.logo) return null;
     const { bytes, type } = dataUrlBytes(branding.logo.dataUrl);
     return { bytes, type, ...printSize(branding.logo, 32, 140) };

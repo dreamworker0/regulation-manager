@@ -31,7 +31,8 @@ export function regulationTxt(name: string, commit: Commit, rows: DisplayArticle
         const pad = '  '.repeat(LEVEL[a.type] ?? 0);
         const head = articleHead(a);
         if (HEADING_TYPES.has(a.type)) out.push('');
-        const text = [head, a.body].filter(Boolean).join(' ') + (a.inlineHistory ? ` ${a.inlineHistory}` : '');
+        // 부칙·별표·장·절의 본문은 다음 줄에 — 같은 줄에 쓰면 다시 가져올 때 제목으로 읽힌다(2026-11-15 왕복 검증)
+        const text = (HEADING_TYPES.has(a.type) && head && a.body ? `${head}\n${a.body}` : [head, a.body].filter(Boolean).join(' ')) + (a.inlineHistory ? ` ${a.inlineHistory}` : '');
         text.split('\n').forEach((l) => out.push(pad + l));
         if (a.blockHistory) out.push(pad + a.blockHistory);
         const note = parseRichNote(a.note);

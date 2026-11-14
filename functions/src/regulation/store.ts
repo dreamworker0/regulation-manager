@@ -90,6 +90,15 @@ export async function loadCommits(ref: DocumentReference): Promise<(CommitRecord
     );
 }
 
+/**
+ * 초안만 읽는다 — 조문 저장·삭제·가져오기처럼 확정 이력이 필요 없는 작업용(2026-11-15).
+ * loadState는 확정본마다 스냅샷·변경 이력 조각을 모두 읽어(확정 N건이면 약 3N+α번) 초안 저장마다 이력 전체를 읽었다.
+ * 초안 해시 검증(loadDraft)은 그대로 하고, 충돌 검사는 호출자가 초안 해시(expectedHash·guard)로 한다.
+ */
+export async function loadDraftState(orgId: string, regId: string, ref: DocumentReference, reg: RegulationDoc): Promise<Pick<RegulationState, "regulationId" | "draft">> {
+    return { regulationId: `${orgId}/${regId}`, draft: await loadDraft(ref, reg) };
+}
+
 export async function loadState(orgId: string, regId: string, ref: DocumentReference, reg: RegulationDoc): Promise<RegulationState> {
     const [draft, commits, corr, special, preserved] = await Promise.all([
         loadDraft(ref, reg),

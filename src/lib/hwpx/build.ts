@@ -161,7 +161,9 @@ function tableXml(t: TableBlock, nextId: () => number, textWidth: number): strin
         `<hp:p id="${nextId()}" paraPrIDRef="${PARA.body}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${CHAR.normal}">` +
         `<hp:tbl id="${id}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="${t.repeatHeader ? 1 : 0}" rowCnt="${rowCount}" colCnt="${colCount}" cellSpacing="0" borderFillIDRef="${BORDER.tableLine}" noAdjust="0">` +
         `<hp:sz width="${textWidth}" widthRelTo="ABSOLUTE" height="${CELL_HEIGHT * rowCount}" heightRelTo="ABSOLUTE" protect="0"/>` +
-        `<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>` +
+        // treatAsChar="0" — '글자처럼 취급'이면 한글이 표를 쪽에서 나누지 못해 긴 표(여러 쪽 신구조문대비표)가 다음 쪽으로 통째로
+        // 밀리고 잘렸다(2026-11-15 한글 열기 확인). 본문을 따라 흐르는 표로 두고 칸 단위로 나눈다(pageBreak="CELL")
+        `<hp:pos treatAsChar="0" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>` +
         `<hp:outMargin left="0" right="0" top="0" bottom="0"/><hp:inMargin left="510" right="510" top="283" bottom="283"/>` +
         `${rowsXml}</hp:tbl></hp:run></hp:p>`
     );
@@ -206,12 +208,13 @@ function picXml(logo: HwpxLogo, id: number): string {
     );
 }
 
+// 머리말 영역 안에서 위쪽 정렬 — 아래쪽 정렬이면 로고·기관명이 본문 첫 줄에 붙어 2쪽부터 빽빽해 보였다(2026-11-15 한글 열기 확인)
 function headerCtrlXml(header: NonNullable<HwpxInput['header']>, nextId: () => number, textWidth: number): string {
     const pic = header.logo ? `<hp:run charPrIDRef="${CHAR.org}">${picXml(header.logo, nextId())}</hp:run>` : '';
     const name = runXml({ text: `${header.logo ? '  ' : ''}${header.orgName}`, style: 'org' });
     return (
         `<hp:ctrl><hp:header id="${nextId()}" applyPageType="BOTH">` +
-        `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" textWidth="${textWidth}" textHeight="4252" hasTextRef="0" hasNumRef="0">` +
+        `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="TOP" linkListIDRef="0" linkListNextIDRef="0" textWidth="${textWidth}" textHeight="4252" hasTextRef="0" hasNumRef="0">` +
         `<hp:p id="${nextId()}" paraPrIDRef="${PARA.header}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${pic}${name}</hp:p>` +
         `</hp:subList></hp:header></hp:ctrl>`
     );

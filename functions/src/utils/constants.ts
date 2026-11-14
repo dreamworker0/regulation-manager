@@ -59,6 +59,11 @@ const CACHE_TTL_MS = 5 * 60 * 1000;
  * 실패 시 DEFAULT_RATE_LIMITS fallback.
  */
 export async function getRateLimits(name: RateLimitKey): Promise<RateLimitConfig> {
+    // 에뮬레이터·에뮬레이터 테스트에서는 실제 Remote Config(외부 서비스)를 부르지 않는다(2026-11-15)
+    if (process.env.FUNCTIONS_EMULATOR === "true" || process.env.FIRESTORE_EMULATOR_HOST) {
+        return DEFAULT_RATE_LIMITS[name];
+    }
+
     // 캐시 유효 → 즉시 반환
     if (cachedLimits && Date.now() < cacheExpiry) {
         return cachedLimits[name] || DEFAULT_RATE_LIMITS[name];

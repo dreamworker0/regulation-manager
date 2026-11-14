@@ -242,13 +242,14 @@ export async function reviewAi(prompt: string, gen: typeof generateAiContent = g
  * 서버 기록용 요약 — 규정 문장·AI 설명은 넣지 않는다(처리방침: 규정 조문은 저장하지 않음, 2026-11-15).
  * 수준·규정 조문 번호·법령 조문·쓴 모델만 남겨, 모델별 차이나 괜한 지적을 조문 단위로 찾을 수 있게 한다.
  */
-export function reviewLogSummary(r: Pick<Awaited<ReturnType<typeof reviewLaws>>, "findings" | "checked" | "notFound" | "partial">, used: readonly string[]) {
+export function reviewLogSummary(r: Pick<Awaited<ReturnType<typeof reviewLaws>>, "findings" | "checked" | "notFound" | "unavailable" | "partial">, used: readonly string[]) {
     return {
         models: [...new Set(used)],
         fallback: used.includes(FALLBACK_MODEL),
         checked: r.checked.length,
         findings: r.findings.length,
         notFound: r.notFound.length,
+        unavailable: r.unavailable.length,
         partial: r.partial,
         changedAfterReg: r.checked.filter((c) => c.changedAfterReg).length,
         laws: r.checked.map((c) => `${c.name} ${c.label}${c.cited ? " (인용)" : ""}`),
@@ -275,6 +276,8 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, app
 
     const laws: FetchedLaw[] = [];
     const notFound: string[] = [];
+    /** 법제처 응답 오류로 확인하지 못한 조문 — '찾지 못함'(법령·조문이 없음)과 구분한다(2026-11-15) */
+    const unavailable: string[] = [];
     for (const r of refs) {
         const name = `${r.law} 제${r.jo}조${r.branch ? `의${r.branch}` : ""}`;
         try {
@@ -298,7 +301,7 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, app
             });
         } catch (err) {
             if (err instanceof LawApiError && err.message.includes("인증키")) throw err;
-            if (r.cited) notFound.push(name);
+            unavailable.push(name);
         }
     }
     const findings = laws.length ? parseReview(await deps.ai(buildReviewPrompt(items, laws)), items, laws) : [];
@@ -307,6 +310,7 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, app
         partial,
         findings,
         notFound,
+        unavailable,
         checked: laws.map((l) => ({
             key: l.key,
             name: l.name,
@@ -345,7 +349,9 @@ export const reviewRegulationLaws = onCall(
 
         const date = typeof request.data?.date === "string" && isValidDate(request.data.date) ? request.data.date : todayKST();
         const cur = await loadCurrentRows(orgId, regId, reg, date);
-        if (!cur) return { version: null, findings: [], checked: [], notFound: [], partial: false };
+        // 화면이 결과를 어느 조건에서 받은 것인지 맞춰 보게 점검 기준을 함께 돌려준다(기준일·판·정정 순번)
+        const basis = { date, correctionSeq: reg.correctionSeq ?? 0 };
+        if (!cur) return { ...basis, version: null, findings: [], checked: [], notFound: [], unavailable: [], partial: false };
         const used: string[] = [];
         try {
             const r = await reviewLaws(cur.rows, {
@@ -354,7 +360,7 @@ export const reviewRegulationLaws = onCall(
                 article: (mst, jo, branch) => cached(`article:${mst}:${jo}:${branch}`, () => getLawArticle(mst, jo, branch, oc)),
             }, cur.approved);
             log("INFO", "reviewRegulationLaws", "법령 대조 점검", { orgId, regId, version: cur.version, ...reviewLogSummary(r, used) });
-            return { version: cur.version, approved: cur.approved, pending: cur.pending, effective: cur.effective, ...r };
+            return { ...basis, version: cur.version, approved: cur.approved, pending: cur.pending, effective: cur.effective, ...r };
         } catch (err) {
             log("ERROR", "reviewRegulationLaws", "법령 대조 점검 실패", { orgId, regId, error: (err as Error).message });
             throw new HttpsError(err instanceof LawApiError ? "failed-precondition" : "internal", err instanceof LawApiError ? err.message : "지금 점검하지 못했습니다. 잠시 후 다시 시도해 주세요.");

@@ -151,8 +151,11 @@ function coerceArticle(input: ArticleInput, id: string, order: number): Article 
     };
 }
 
+/** 초안만 쓰는 작업(조문 저장·삭제) — 확정 이력은 필요 없다(서버가 초안만 읽게 하려고 타입으로 좁힌다, 2026-11-15) */
+export type DraftOnlyState = Pick<RegulationState, 'draft'>;
+
 export async function saveDraftArticle(
-    state: RegulationState,
+    state: DraftOnlyState,
     input: ArticleInput,
     expectedHash: string,
 ): Promise<OpResult<DraftWriteResult>> {
@@ -189,7 +192,7 @@ export async function saveDraftArticle(
 }
 
 export async function deleteDraftArticle(
-    state: RegulationState,
+    state: DraftOnlyState,
     articleId: string,
     expectedHash: string,
 ): Promise<OpResult<DraftWriteResult>> {
