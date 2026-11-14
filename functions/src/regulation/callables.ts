@@ -301,6 +301,44 @@ export const archiveRegulation = onCall(
     }),
 );
 
+/**
+ * 규정 삭제 — 확정본이 한 번도 없는(초안만 있는) 규정만, 기관관리자가 규정 이름을 그대로 입력했을 때.
+ * 확정된 개정 이력은 보존 대상(처리방침)이라 확정본이 있는 규정은 보관만 할 수 있다.
+ *
+ * 트랜잭션에서 조건을 다시 확인하고 status를 'deleting', draftRevId를 바꿔 둔다 — 그 사이 다른 화면의
+ * 확정·초안 저장은 guardedUpdate가 '다른 화면에서 변경됨'으로 막는다. 그다음 하위까지 통째로 지운다.
+ * 중간에 실패해도 'deleting' 상태로 남아 다시 누르면 이어서 지운다.
+ */
+export const deleteRegulation = onCall(
+    OPTS,
+    wrapCallableHandler("deleteRegulation", WRITE, async (request: CallableRequest<RegTarget & { confirmName: string }>) => {
+        const actor = actorOf(request);
+        const { orgId, regId } = target(request.data);
+        await requireOrgAdmin(actor, orgId);
+        const confirmName = String(request.data?.confirmName ?? "").trim();
+        const ref = regRef(orgId, regId);
+
+        const committed = await ref.collection("commits").where("status", "==", "COMMITTED").limit(1).get();
+        if (!committed.empty) throw new HttpsError("failed-precondition", "확정본이 있는 규정은 삭제할 수 없습니다. 보관을 이용하세요.");
+
+        const name = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(ref);
+            if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+            const reg = snap.data() as RegulationDoc;
+            if (reg.headCommitId || (reg.headSequence ?? 0) > 0 || reg.baselineDone || (reg.correctionSeq ?? 0) > 0) {
+                throw new HttpsError("failed-precondition", "확정본이 있는 규정은 삭제할 수 없습니다. 보관을 이용하세요.");
+            }
+            if (confirmName !== reg.name) throw new HttpsError("invalid-argument", "규정 이름이 맞지 않습니다. 이름을 그대로 입력해 주세요.");
+            tx.update(ref, { status: "deleting", draftRevId: `deleting-${randomUUID()}`, updatedAt: FieldValue.serverTimestamp(), updatedBy: stamp(actor) });
+            return reg.name;
+        });
+
+        await db.recursiveDelete(ref);
+        await writeChangeEntries([{ organizationId: orgId, action: "regulation.delete", actorUid: actor.uid, regId, regTitle: name }]);
+        return { ok: true };
+    }),
+);
+
 // ───────────────────────── 초안 (편집 권한) ─────────────────────────
 
 async function commitDraft(

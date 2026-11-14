@@ -4,6 +4,7 @@ export {
     setRegulationEditors,
     setRegulationViewers,
     archiveRegulation,
+    deleteRegulation,
     saveDraftArticle,
     deleteDraftArticle,
     previewImportPlan,

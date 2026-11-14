@@ -139,6 +139,8 @@ export function actionLabel(log: Pick<AccessLog, 'action' | 'targetType'>): stri
             return '확정본 정정';
         case 'regulation.restore':
             return '초안 되돌리기';
+        case 'regulation.delete':
+            return '규정 삭제';
         case 'purge':
             return '기관 데이터 파기';
         default:

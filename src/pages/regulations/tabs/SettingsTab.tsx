@@ -1,5 +1,6 @@
 /**
- * 관리·설정 (기관관리자) — 규정명, 규정별 편집자(설계 D-10), 공개 범위, 보관.
+ * 관리·설정 (기관관리자) — 규정명, 규정별 편집자(설계 D-10), 공개 범위, 보관, 삭제.
+ * 삭제는 확정본이 한 번도 없는 규정만 — 확정된 개정 이력은 보존 대상이라 보관만 할 수 있다(deleteRegulation).
  * 공개 범위: 전체 직원(기본) 또는 지정한 직원만 — 기관관리자와 이 규정 편집자는 지정하지 않아도 본다.
  * 편집자는 같은 기관의 활성 직원 중에서 고른다. 기관관리자는 지정하지 않아도 모든 규정을 편집할 수 있다.
  */
@@ -22,6 +23,8 @@ export default function SettingsTab() {
     const [viewers, setViewers] = useState<string[]>(reg.viewerUids ?? []);
     const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
+    const [confirmName, setConfirmName] = useState('');
+    const hasCommit = !!reg.headCommitId || (reg.headSequence ?? 0) > 0;
 
     useEffect(() => {
         loadOrgUsers(orgId).then(setUsers).catch((e) => setMsg({ tone: 'error', text: errorMessage(e) }));
@@ -173,7 +176,7 @@ export default function SettingsTab() {
             <Card>
                 <h2 className="font-semibold">{reg.status === 'archived' ? '보관 해제' : '보관'}</h2>
                 <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                    보관하면 읽기 전용이 되고 목록 아래로 내려갑니다. 확정본과 이력은 그대로 남습니다. 규정을 삭제하는 기능은 없습니다.
+                    보관하면 읽기 전용이 되고 목록 아래로 내려갑니다. 확정본과 이력은 그대로 남습니다.
                 </p>
                 <button
                     type="button"
@@ -188,6 +191,39 @@ export default function SettingsTab() {
                 >
                     {reg.status === 'archived' ? '보관 해제' : '이 규정 보관'}
                 </button>
+            </Card>
+
+            <Card className="border-red-200 dark:border-red-900/60">
+                <h2 className="font-semibold text-red-600 dark:text-red-400">규정 삭제</h2>
+                {hasCommit ? (
+                    <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                        확정본이 있는 규정은 개정 이력을 보존하기 위해 삭제할 수 없습니다. 더 쓰지 않는 규정은 위의 보관을 이용하세요.
+                    </p>
+                ) : (
+                    <>
+                        <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                            아직 확정본이 없는 규정이라 삭제할 수 있습니다. 작업 초안과 편집자 지정이 함께 지워지며 되돌릴 수 없습니다. 삭제한 사실은 접속기록에
+                            남습니다.
+                        </p>
+                        <label className="label mt-3" htmlFor="del-name">
+                            확인을 위해 규정 이름 「{reg.name}」을 그대로 입력하세요
+                        </label>
+                        <input id="del-name" className="input" autoComplete="off" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={reg.name} />
+                        <button
+                            type="button"
+                            className="btn-soft-red mt-3"
+                            disabled={busy || confirmName.trim() !== reg.name}
+                            onClick={() =>
+                                void run(async () => {
+                                    await callFn('deleteRegulation', { orgId, regId: reg.id, confirmName: confirmName.trim() });
+                                    navigate('/app', { replace: true });
+                                }, '규정을 삭제했습니다.')
+                            }
+                        >
+                            이 규정 삭제
+                        </button>
+                    </>
+                )}
             </Card>
         </div>
     );
