@@ -7,7 +7,9 @@
  * - 인스턴스 수를 묶어 비용이 번지지 않게 한다(maxInstances).
  * 기본 함수 묶음(functions/)과 의존성을 나눈 별도 묶음(codebase: doc)이다 — kordoc의 무게가 다른 함수에 번지지 않게.
  */
-import { setGlobalOptions } from "firebase-functions/v2";
+// "firebase-functions/v2" 전체가 아니라 필요한 부분만 — 전체를 불러오면 Firestore 트리거 쪽이 @google-cloud/firestore를
+// 찾는데, 이 묶음은 선택 의존성을 빼고 설치해(.npmrc) 그 부품이 없다(배포 분석 오류, 2026-11-14)
+import { setGlobalOptions } from "firebase-functions/v2/options";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { kordocItems, type KordocBlock } from "../../shared/regulation/kordocBlocks";
 
