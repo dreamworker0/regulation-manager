@@ -7,7 +7,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { useRegulationList, type RegulationMeta } from '../../lib/regulationData';
+import { canViewRegulation, useRegulationList, type RegulationMeta } from '../../lib/regulationData';
 import { callFn, errorMessage } from '../../lib/callables';
 import { EmptyState, Notice, PageHeader, Spinner } from '../../components/common/ui';
 import { searchRegulations, termsPattern, type SearchGroup } from '../../lib/regulationSearch';
@@ -94,6 +94,7 @@ function RegulationRow({ r }: { r: RegulationMeta }) {
                 </p>
             </div>
             <div className="flex shrink-0 gap-1">
+                {r.visibility === 'restricted' && <span className="badge-neutral" title="공개 범위: 지정한 직원만">🔒 일부 공개</span>}
                 {r.status === 'archived' && <span className="badge-neutral">보관됨</span>}
                 {!r.headCommitId && r.status !== 'archived' && <span className="badge-warning">준비 중</span>}
             </div>
@@ -170,19 +171,21 @@ function NewRegulationDialog({ orgId, onClose }: { orgId: string; onClose: () =>
 }
 
 export default function RegulationListPage() {
-    const { orgId, isAdmin } = useAuth();
+    const { orgId, isAdmin, user } = useAuth();
     const { list, error } = useRegulationList(orgId);
     const [creating, setCreating] = useState(false);
     const [q, setQ] = useState('');
     const deferredQ = useDeferredValue(q);
-    const active = useMemo(() => (list ?? []).filter((r) => r.status !== 'archived'), [list]);
+    // 공개 범위 밖 규정은 목록·검색에서 숨긴다 (본문은 보안 규칙이 막는다)
+    const visible = useMemo(() => (list ?? []).filter((r) => canViewRegulation(r, user?.uid, isAdmin)), [list, user?.uid, isAdmin]);
+    const active = useMemo(() => visible.filter((r) => r.status !== 'archived'), [visible]);
     const search = useRegulationSearchSources(orgId, active);
     const groups = useMemo(() => (search.sources && deferredQ.trim() ? searchRegulations(search.sources, deferredQ) : []), [search.sources, deferredQ]);
     const searching = q.trim().length > 0;
 
     if (error) return <Notice tone="error" title="규정 목록을 불러오지 못했습니다">{error}</Notice>;
     if (!list) return <Spinner />;
-    const archived = list.filter((r) => r.status === 'archived');
+    const archived = visible.filter((r) => r.status === 'archived');
 
     return (
         <div className="space-y-6">

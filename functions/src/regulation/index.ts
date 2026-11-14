@@ -2,6 +2,7 @@ export {
     createRegulation,
     saveRegulationSettings,
     setRegulationEditors,
+    setRegulationViewers,
     archiveRegulation,
     saveDraftArticle,
     deleteDraftArticle,

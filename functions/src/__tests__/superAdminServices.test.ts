@@ -147,3 +147,23 @@ describe('의견 답변 메일', () => {
         expect(mail.text).toContain('a'.repeat(1000) + '…');
     });
 });
+
+import { canViewSync } from '../regulation/access';
+
+describe('규정 공개 범위 (canViewSync)', () => {
+    const actor = (uid: string, role = 'employee', orgId = 'o1') => ({ uid, name: '', email: '', orgId, role });
+    const restricted = { visibility: 'restricted' as const, viewerUids: ['v1'], editorUids: ['e1'] };
+
+    it('다른 기관은 볼 수 없다', () => {
+        expect(canViewSync(actor('u1', 'admin', 'o2'), 'o1', { editorUids: [] })).toBe(false);
+    });
+    it('전체 공개(기본)면 같은 기관 누구나', () => {
+        expect(canViewSync(actor('u1'), 'o1', { editorUids: [] })).toBe(true);
+    });
+    it('지정한 직원만이면 기관관리자·편집자·지정 열람자만', () => {
+        expect(canViewSync(actor('a', 'admin'), 'o1', restricted)).toBe(true);
+        expect(canViewSync(actor('e1'), 'o1', restricted)).toBe(true);
+        expect(canViewSync(actor('v1'), 'o1', restricted)).toBe(true);
+        expect(canViewSync(actor('u1'), 'o1', restricted)).toBe(false);
+    });
+});

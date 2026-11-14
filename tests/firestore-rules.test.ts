@@ -193,3 +193,44 @@ describe('출력 로고 (organizations/{orgId}/branding/logo)', () => {
     });
 });
 
+describe('규정 공개 범위 (지정한 직원만)', () => {
+    const SECRET = `organizations/${ORG}/regulations/reg-secret`;
+    const ctx = (uid: string, role = 'employee') => env.authenticatedContext(uid, { role, orgId: ORG }).firestore();
+
+    beforeEach(async () => {
+        await env.withSecurityRulesDisabled(async (c) => {
+            const db = c.firestore();
+            await setDoc(doc(db, SECRET), { orgId: ORG, name: '보수 세부 기준', status: 'active', editorUids: ['editor-s'], visibility: 'restricted', viewerUids: ['viewer-s'] });
+            await setDoc(doc(db, `${SECRET}/commits/C-1`), { status: 'COMMITTED', sequence: 1 });
+            await setDoc(doc(db, `${SECRET}/commits/C-1/snapshotChunks/0000`), { index: 0, items: [] });
+            await setDoc(doc(db, `${SECRET}/corrections/R-1`), { seq: 1 });
+            await setDoc(doc(db, `${SECRET}/views/C-1`), { rows: [] });
+        });
+    });
+
+    it('지정되지 않은 직원은 확정본·본문·정정·보기 캐시를 읽지 못한다', async () => {
+        const db = ctx('emp-x');
+        await assertFails(getDoc(doc(db, `${SECRET}/commits/C-1`)));
+        await assertFails(getDocs(query(collection(db, `${SECRET}/commits`), where('status', '==', 'COMMITTED'))));
+        await assertFails(getDoc(doc(db, `${SECRET}/commits/C-1/snapshotChunks/0000`)));
+        await assertFails(getDoc(doc(db, `${SECRET}/corrections/R-1`)));
+        await assertFails(getDoc(doc(db, `${SECRET}/views/C-1`)));
+    });
+
+    it('지정 열람자·편집자·기관관리자는 읽는다', async () => {
+        for (const db of [ctx('viewer-s'), ctx('editor-s'), ctx('admin-1', 'admin')]) {
+            await assertSucceeds(getDocs(query(collection(db, `${SECRET}/commits`), where('status', '==', 'COMMITTED'))));
+            await assertSucceeds(getDoc(doc(db, `${SECRET}/commits/C-1/snapshotChunks/0000`)));
+        }
+    });
+
+    it('규정 목록 정보(이름 등)는 같은 기관 직원이 읽는다 — 화면이 숨긴다', async () => {
+        await assertSucceeds(getDoc(doc(ctx('emp-x'), SECRET)));
+        await assertFails(getDoc(doc(otherOrg(), SECRET)));
+    });
+
+    it('공개 범위 필드가 없는 기존 규정은 지금처럼 전체 직원이 본다', async () => {
+        await assertSucceeds(getDoc(doc(employee(), `${REG}/commits/C-1/snapshotChunks/0000`)));
+        await assertSucceeds(getDocs(query(collection(employee(), `${REG}/commits`), where('status', '==', 'COMMITTED'))));
+    });
+});

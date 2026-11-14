@@ -12,7 +12,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { collection, doc, getCountFromServer, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { useAuth } from '../../hooks/useAuth';
-import { useRegulationList } from '../../lib/regulationData';
+import { canViewRegulation, useRegulationList } from '../../lib/regulationData';
 import { ThemeSwitch } from './ThemeSwitch';
 import { FeedbackDialog } from './FeedbackDialog';
 import { BroadcastBanner } from './BroadcastBanner';
@@ -134,7 +134,8 @@ function MenuLink({ to, end, icon, badge, children }: { to: string; end?: boolea
 
 function RegulationLinks({ orgId }: { orgId: string }) {
     const { list } = useRegulationList(orgId);
-    const active = (list ?? []).filter((r) => r.status !== 'archived');
+    const { user, isAdmin } = useAuth();
+    const active = (list ?? []).filter((r) => r.status !== 'archived' && canViewRegulation(r, user?.uid, isAdmin));
     if (!active.length) return null;
     return (
         <ul className="ml-8 mt-1 space-y-0.5 border-l border-surface-200 dark:border-surface-700 pl-2">

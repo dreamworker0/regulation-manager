@@ -1,5 +1,6 @@
 /**
- * 관리·설정 (기관관리자) — 규정명, 규정별 편집자(설계 D-10), 보관.
+ * 관리·설정 (기관관리자) — 규정명, 규정별 편집자(설계 D-10), 공개 범위, 보관.
+ * 공개 범위: 전체 직원(기본) 또는 지정한 직원만 — 기관관리자와 이 규정 편집자는 지정하지 않아도 본다.
  * 편집자는 같은 기관의 활성 직원 중에서 고른다. 기관관리자는 지정하지 않아도 모든 규정을 편집할 수 있다.
  */
 import { useEffect, useState } from 'react';
@@ -17,6 +18,8 @@ export default function SettingsTab() {
     const [name, setName] = useState(reg.name);
     const [users, setUsers] = useState<OrgUser[] | null>(null);
     const [editors, setEditors] = useState<string[]>(reg.editorUids);
+    const [visibility, setVisibility] = useState<'all' | 'restricted'>(reg.visibility ?? 'all');
+    const [viewers, setViewers] = useState<string[]>(reg.viewerUids ?? []);
     const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
     const [busy, setBusy] = useState(false);
 
@@ -24,6 +27,10 @@ export default function SettingsTab() {
         loadOrgUsers(orgId).then(setUsers).catch((e) => setMsg({ tone: 'error', text: errorMessage(e) }));
     }, [orgId]);
     useEffect(() => setEditors(reg.editorUids), [reg.editorUids]);
+    useEffect(() => {
+        setVisibility(reg.visibility ?? 'all');
+        setViewers(reg.viewerUids ?? []);
+    }, [reg.visibility, reg.viewerUids]);
 
     async function run(fn: () => Promise<unknown>, ok: string) {
         setBusy(true);
@@ -41,6 +48,8 @@ export default function SettingsTab() {
     const staff = (users ?? []).filter((u) => u.status !== 'disabled' && u.role !== 'admin' && u.role !== 'superAdmin');
     const admins = (users ?? []).filter((u) => u.role === 'admin');
     const editorsChanged = [...editors].sort().join() !== [...reg.editorUids].sort().join();
+    const viewersChanged =
+        visibility !== (reg.visibility ?? 'all') || (visibility === 'restricted' && [...viewers].sort().join() !== [...(reg.viewerUids ?? [])].sort().join());
 
     return (
         <div className="space-y-4">
@@ -96,6 +105,71 @@ export default function SettingsTab() {
                 </button>
             </Card>
 
+            <Card>
+                <h2 className="font-semibold">공개 범위</h2>
+                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                    누가 이 규정의 확정본을 볼 수 있는지 정합니다. 기관관리자와 이 규정의 편집자는 언제나 볼 수 있습니다.
+                </p>
+                <fieldset className="mt-3 space-y-2">
+                    <legend className="sr-only">공개 범위</legend>
+                    <label className="flex items-center gap-2 text-sm">
+                        <input type="radio" name="visibility" checked={visibility === 'all'} onChange={() => setVisibility('all')} />
+                        <span className="font-medium">전체 직원</span>
+                        <span className="text-surface-500 dark:text-surface-400">— 기관의 모든 직원이 봅니다</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                        <input type="radio" name="visibility" checked={visibility === 'restricted'} onChange={() => setVisibility('restricted')} />
+                        <span className="font-medium">지정한 직원만</span>
+                        <span className="text-surface-500 dark:text-surface-400">— 다른 직원의 목록·검색에서 보이지 않습니다</span>
+                    </label>
+                </fieldset>
+                {visibility === 'restricted' &&
+                    (!users ? (
+                        <Spinner />
+                    ) : staff.length === 0 ? (
+                        <p className="mt-3 text-sm text-surface-500 dark:text-surface-400">지정할 수 있는 직원이 없습니다.</p>
+                    ) : (
+                        <ul className="mt-3 space-y-1 rounded-xl border border-surface-200 p-3 dark:border-surface-700">
+                            {staff.map((u) => {
+                                const isEditor = reg.editorUids.includes(u.uid);
+                                return (
+                                    <li key={u.uid}>
+                                        <label className={`flex items-center gap-2 text-sm ${isEditor ? 'text-surface-400' : ''}`}>
+                                            <input
+                                                type="checkbox"
+                                                disabled={isEditor}
+                                                checked={isEditor || viewers.includes(u.uid)}
+                                                onChange={(e) => setViewers(e.target.checked ? [...viewers, u.uid] : viewers.filter((x) => x !== u.uid))}
+                                            />
+                                            {u.name || '(이름 없음)'} <span className="text-surface-400 dark:text-surface-500">{u.email}</span>
+                                            {isEditor && <span className="badge-neutral">편집자</span>}
+                                        </label>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    ))}
+                <button
+                    type="button"
+                    className="btn-primary mt-3"
+                    disabled={busy || !viewersChanged}
+                    onClick={() =>
+                        void run(
+                            () =>
+                                callFn('setRegulationViewers', {
+                                    orgId,
+                                    regId: reg.id,
+                                    visibility,
+                                    viewerUids: visibility === 'restricted' ? viewers.filter((v) => !reg.editorUids.includes(v)) : [],
+                                    viewersRevision: reg.viewersRevision ?? 0,
+                                }),
+                            visibility === 'restricted' ? '공개 범위를 지정한 직원만으로 저장했습니다.' : '전체 직원에게 공개합니다.',
+                        )
+                    }
+                >
+                    공개 범위 저장
+                </button>
+            </Card>
             <Card>
                 <h2 className="font-semibold">{reg.status === 'archived' ? '보관 해제' : '보관'}</h2>
                 <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">

@@ -13,7 +13,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import { db } from "../core/firebase";
 import { wrapCallableHandler } from "../utils/helpers";
-import { actorOf, requireEditor, requireOrgAdmin, type Actor } from "./access";
+import { actorOf, canViewSync, requireEditor, requireOrgAdmin, type Actor } from "./access";
 import {
     getRegulation,
     loadState,
@@ -206,6 +206,60 @@ export const setRegulationEditors = onCall(
                     regId,
                     actorUid: actor.uid,
                     editorUids: uids,
+                    createdAt: FieldValue.serverTimestamp(),
+                });
+            });
+            return { ok: true };
+        },
+    ),
+);
+
+const MAX_VIEWERS = 300;
+
+/**
+ * 공개 범위 — 전체 직원(기본) 또는 지정한 직원만. 기관관리자만 바꾼다.
+ * 기관관리자와 이 규정의 편집자는 지정하지 않아도 본다(편집하려면 읽어야 하므로).
+ */
+export const setRegulationViewers = onCall(
+    OPTS,
+    wrapCallableHandler(
+        "setRegulationViewers",
+        WRITE,
+        async (request: CallableRequest<RegTarget & { visibility: string; viewerUids: string[]; viewersRevision: number }>) => {
+            const actor = actorOf(request);
+            const { orgId, regId } = target(request.data);
+            await requireOrgAdmin(actor, orgId);
+            const visibility = request.data?.visibility;
+            if (visibility !== "all" && visibility !== "restricted") throw new HttpsError("invalid-argument", "공개 범위는 전체 직원 또는 지정한 직원만이어야 합니다.");
+            const uids =
+                visibility === "all"
+                    ? []
+                    : [...new Set(Array.isArray(request.data?.viewerUids) ? request.data.viewerUids : [])].filter((u): u is string => typeof u === "string" && u.length > 0);
+            if (uids.length > MAX_VIEWERS) throw new HttpsError("invalid-argument", `열람자는 ${MAX_VIEWERS}명까지 지정할 수 있습니다.`);
+            const users = await Promise.all(uids.map((u) => db.doc(`users/${u}`).get()));
+            const bad = users.filter((u) => !u.exists || u.get("organizationId") !== orgId || u.get("status") === "disabled");
+            if (bad.length) throw new HttpsError("invalid-argument", "같은 기관의 활성 사용자만 열람자로 지정할 수 있습니다.");
+
+            await db.runTransaction(async (tx) => {
+                const snap = await tx.get(regRef(orgId, regId));
+                if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+                if ((snap.get("viewersRevision") ?? 0) !== (request.data.viewersRevision ?? 0)) {
+                    throw new HttpsError("aborted", "다른 화면에서 공개 범위가 바뀌었습니다. 새로고침 후 다시 시도하세요.");
+                }
+                tx.update(snap.ref, {
+                    visibility,
+                    viewerUids: uids,
+                    viewersRevision: FieldValue.increment(1),
+                    updatedAt: FieldValue.serverTimestamp(),
+                    updatedBy: stamp(actor),
+                });
+                tx.set(db.collection("auditLogs").doc(), {
+                    action: "regulation.setViewers",
+                    organizationId: orgId,
+                    regId,
+                    actorUid: actor.uid,
+                    visibility,
+                    viewerUids: uids,
                     createdAt: FieldValue.serverTimestamp(),
                 });
             });
@@ -467,6 +521,7 @@ export const getVersionView = onCall(
         const { orgId, regId } = target(request.data);
         if (actor.orgId !== orgId) throw new HttpsError("permission-denied", "이 기관의 규정에 접근할 권한이 없습니다.");
         const { ref, reg } = await getRegulation(orgId, regId);
+        if (!canViewSync(actor, orgId, reg)) throw new HttpsError("permission-denied", "공개 범위에 포함되지 않은 규정입니다.");
         const state = await loadState(orgId, regId, ref, reg);
         return buildVersionView(state, str(request.data.commitId, "commitId"));
     }),

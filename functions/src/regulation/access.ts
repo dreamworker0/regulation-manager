@@ -74,6 +74,16 @@ export async function requireEditor(actor: Actor, orgId: string, reg: Regulation
     await requireActiveMember(actor, orgId);
 }
 
+/**
+ * 본문 열람 권한 — 공개 범위가 전체 직원(기본)이면 같은 기관 누구나,
+ * "지정한 직원만"이면 기관관리자·이 규정 편집자·지정 열람자만. firestore.rules의 canView와 같은 기준.
+ */
+export function canViewSync(actor: Actor, orgId: string, reg: Pick<RegulationDoc, "visibility" | "viewerUids" | "editorUids">): boolean {
+    if (actor.orgId !== orgId) return false;
+    if (actor.role === "admin" || reg.visibility !== "restricted") return true;
+    return (reg.viewerUids ?? []).includes(actor.uid) || (reg.editorUids ?? []).includes(actor.uid);
+}
+
 /** 편집 권한 여부만 (예외 없이) — 초안 반환 여부 판단용 */
 export function canEditSync(actor: Actor, orgId: string, reg: RegulationDoc): boolean {
     if (actor.orgId !== orgId) return false;

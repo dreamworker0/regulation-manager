@@ -26,6 +26,10 @@ export interface RegulationMeta {
     status: 'active' | 'archived';
     editorUids: string[];
     editorsRevision: number;
+    /** 공개 범위 — 없으면 전체 직원. 'restricted'면 기관관리자·편집자·viewerUids만 본문을 본다 */
+    visibility?: 'all' | 'restricted';
+    viewerUids?: string[];
+    viewersRevision?: number;
     sortOrder: number;
     draftRevId: string;
     draftHash: string;
@@ -61,6 +65,8 @@ export interface CommitMeta {
 }
 
 export class DataCorruptedError extends Error {}
+
+export { canViewRegulation } from './regulationAccess';
 
 const regPath = (orgId: string, regId: string) => `organizations/${orgId}/regulations/${regId}`;
 

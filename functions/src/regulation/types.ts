@@ -17,6 +17,10 @@ export interface RegulationDoc {
     status: "active" | "archived";
     editorUids: string[];
     editorsRevision: number;
+    /** 공개 범위 — 없으면 'all'(전체 직원). 'restricted'면 기관관리자·편집자·viewerUids만 본문을 본다 */
+    visibility?: "all" | "restricted";
+    viewerUids?: string[];
+    viewersRevision?: number;
     sortOrder: number;
     draftRevId: string;
     draftHash: string;

@@ -6,7 +6,7 @@
 import { lazy, Suspense } from 'react';
 import { NavLink, Outlet, Route, Routes, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { useCommits, useRegulation, type CommitMeta, type RegulationMeta } from '../../lib/regulationData';
+import { canViewRegulation, useCommits, useRegulation, type CommitMeta, type RegulationMeta } from '../../lib/regulationData';
 import { Notice, Spinner } from '../../components/common/ui';
 
 const ViewTab = lazy(() => import('./tabs/ViewTab'));
@@ -39,8 +39,16 @@ export default function RegulationPage() {
     const reg = useRegulation(orgId, regId);
     const commits = useCommits(orgId, regId);
 
-    if (reg === undefined || commits === null) return <Spinner />;
+    if (reg === undefined) return <Spinner />;
     if (reg === null) return <Notice tone="error" title="규정을 찾을 수 없습니다">삭제되었거나 접근 권한이 없습니다.</Notice>;
+    if (!canViewRegulation(reg, user?.uid, isAdmin)) {
+        return (
+            <Notice tone="warning" title="공개 범위에 포함되지 않은 규정입니다">
+                이 규정은 지정한 직원만 볼 수 있습니다. 필요하면 기관관리자에게 열람을 요청하세요.
+            </Notice>
+        );
+    }
+    if (commits === null) return <Spinner />;
 
     const archived = reg.status === 'archived';
     const canEdit = !archived && (isAdmin || (!!user && reg.editorUids.includes(user.uid)));
