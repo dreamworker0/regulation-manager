@@ -2,20 +2,24 @@
  * 규정 보기 (VIEW-01) — 오늘 또는 지정한 날짜에 시행 중인 버전을 연혁 표기와 함께 보여준다.
  * 초안은 여기 절대 나오지 않는다(CORE-01). 시행 대기 중인 미래 버전은 따로 안내한다.
  */
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { todayKST, isValidDate } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { effectiveMetaAt, useHistorySources, useVersionView } from './useVersionView';
 import { ArticleBlock } from '../../../components/regulation/articleView';
 import { EmptyState, Notice, Spinner } from '../../../components/common/ui';
 import { downloadRegulationDocx } from '../../../lib/exportDocx';
+import { matchesTerms, searchTerms } from '../../../lib/regulationSearch';
 
 export default function ViewTab() {
     const { orgId, reg, commits, canEdit } = useReg();
     const today = todayKST();
     const [date, setDate] = useState(today);
-    const [q, setQ] = useState('');
+    // 규정 목록의 전체 검색에서 오면 ?q=검색어#a-조문ID 로 들어온다
+    const [params] = useSearchParams();
+    const location = useLocation();
+    const [q, setQ] = useState(() => params.get('q') ?? '');
     const validDate = isValidDate(date) ? date : today;
     const effective = effectiveMetaAt(commits, validDate);
     const pending = commits.filter((c) => c.effective > validDate);
@@ -24,10 +28,23 @@ export default function ViewTab() {
 
     const rows = useMemo(() => {
         if (!view) return [];
-        if (!q.trim()) return view.rows;
-        const s = q.trim().toLowerCase();
-        return view.rows.filter((r) => `${r.number} ${r.title} ${r.body}`.toLowerCase().includes(s));
+        const terms = searchTerms(q).map((t) => t.replace(/\s+/g, ''));
+        if (!terms.length) return view.rows;
+        // 띄어쓰기 무시·여러 단어 모두 포함 (규정 전체 검색과 같은 기준)
+        return view.rows.filter((r) => matchesTerms(`${r.number} ${r.title} ${r.body}`, terms));
     }, [view, q]);
+
+    // 검색 결과에서 고른 조문으로 한 번 스크롤한다
+    const [scrolled, setScrolled] = useState(false);
+    useEffect(() => {
+        if (scrolled || !location.hash || rows.length === 0) return;
+        const el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+        if (!el) return;
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('ring-2', 'ring-amber-300', 'rounded-lg');
+        setTimeout(() => el.classList.remove('ring-2', 'ring-amber-300', 'rounded-lg'), 2500);
+        setScrolled(true);
+    }, [rows, location.hash, scrolled]);
 
     if (commits.length === 0) {
         return (
@@ -86,7 +103,8 @@ export default function ViewTab() {
             {!effective ? (
                 <EmptyState title={`${validDate}에 시행 중인 규정이 없습니다`}>첫 확정본의 시행일은 {commits[0]!.effective}입니다.</EmptyState>
             ) : !view ? (
-                <Spinner />
+                // 불러오기에 실패했으면 위 오류 안내만 남긴다 (계속 도는 로딩 표시는 기다리면 된다는 오해를 준다)
+                error ? null : <Spinner />
             ) : (
                 <article className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-5 sm:p-8">
                     <header className="mb-4 border-b border-surface-100 dark:border-surface-800 pb-4">

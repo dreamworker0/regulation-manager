@@ -4,6 +4,7 @@
  */
 import type { Article } from '../../../shared/regulation';
 import { noteToLines } from '../../../shared/regulation';
+import { termsPattern } from '../../lib/regulationSearch';
 
 export const INDENT: Record<string, string> = { 항: 'pl-4', 호: 'pl-8', 목: 'pl-12' };
 
@@ -44,15 +45,21 @@ export function ArticleBlock({ a, highlight }: { a: DisplayArticle; highlight?: 
     );
 }
 
+/** 검색어 강조 — 여러 단어면 단어마다, 나오는 곳마다 표시한다 (규정 전체 검색과 같은 기준) */
 function mark(text: string, q?: string) {
-    if (!q || !text) return text;
-    const i = text.toLowerCase().indexOf(q.toLowerCase());
-    if (i < 0) return text;
+    const re = q ? termsPattern(q) : null;
+    if (!re || !text) return text;
     return (
         <>
-            {text.slice(0, i)}
-            <mark className="rounded bg-amber-200 dark:bg-amber-700/60 px-0.5">{text.slice(i, i + q.length)}</mark>
-            {text.slice(i + q.length)}
+            {text.split(re).map((part, i) =>
+                i % 2 === 1 ? (
+                    <mark key={i} className="rounded bg-amber-200 dark:bg-amber-700/60 px-0.5">
+                        {part}
+                    </mark>
+                ) : (
+                    part
+                ),
+            )}
         </>
     );
 }
