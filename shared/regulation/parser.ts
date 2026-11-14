@@ -207,7 +207,7 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             chapter = section = supplement = '';
             resetBelowTop();
             annex = id;
-            warn('ANNEX_TABLE_NOT_PRESERVED', '텍스트로는 별표의 표 모양이 남지 않고 칸 내용이 줄글로 들어갑니다. 표가 있으면 한글에서 HWPX로 저장해 [TXT·HWPX 파일 열기]로 여세요.', ln, id);
+            warn('ANNEX_TABLE_NOT_PRESERVED', '텍스트로는 별표의 표 모양이 남지 않고 칸 내용이 줄글로 들어갑니다. 표가 있으면 HWPX·DOCX 파일로 여세요.', ln, id);
         } else if ((m = l.match(RE.article)) && !(supplement && m[2] === undefined && m[3] && !/^삭제/.test(m[3]))) {
             // 부칙 안에서 제목 괄호 없이 "제5조 및 제6조는…"으로 시작하는 줄은 본문 인용으로 본다
             const parent = section || chapter || supplement;
@@ -242,7 +242,7 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
         } else if (rows.length) {
             const last = rows[rows.length - 1]!;
             appendBody(last.id, l);
-            if (/[\t|]/.test(raw)) warn('TABLE_LIKE_TEXT', '표 형태의 텍스트입니다. 표 모양은 남지 않고 줄글로 들어갑니다. 표를 살리려면 HWPX 파일로 여세요.', ln, last.id);
+            if (/[\t|]/.test(raw)) warn('TABLE_LIKE_TEXT', '표 형태의 텍스트입니다. 표 모양은 남지 않고 줄글로 들어갑니다. 표를 살리려면 HWPX·DOCX 파일로 여세요.', ln, last.id);
         } else {
             preamble.push({ line: ln, text: l });
         }

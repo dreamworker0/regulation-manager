@@ -1,7 +1,7 @@
 /**
  * 조문 일괄 가져오기 (IMPORT-01~03).
  *
- * 1. 붙여넣기·TXT·HWPX → 브라우저에서 분석(외부 AI 없음, 저장 안 함)
+ * 1. 붙여넣기·TXT·HWPX·DOCX → 브라우저에서 분석(외부 AI 없음, 저장 안 함)
  *    HWPX는 본문 글과 표를 따로 읽어, 표 자리에 "[표 n]" 줄을 두고 분석 뒤 그 자리의 조문 비고에 표를 붙인다(2026-11-14)
  * 2. 방식(병합·범위 대체)과 붙일 위치를 골라 서버에 계획 요청 — 서버가 같은 엔진으로 다시 계산한다
  * 3. 계획을 확인하고 반영 — 서버는 계획을 한 번 더 계산해 미리보기와 같을 때만 저장한다(TX-05)
@@ -12,6 +12,7 @@ import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
 import { attachTables, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
 import { HwpxReadError, readHwpx } from '../../../lib/importHwpx';
+import { DocxReadError, readDocx } from '../../../lib/importDocx';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
@@ -84,14 +85,21 @@ export default function ImportTab() {
             setMsg({ tone: 'warning', text: '옛 한글 형식(.hwp)은 읽을 수 없습니다. 한글에서 [파일 › 다른 이름으로 저장]을 눌러 파일 형식을 HWPX로 바꿔 저장한 뒤 그 파일을 여세요.' });
             return;
         }
-        if (name.endsWith('.hwpx')) {
+        if (name.endsWith('.hwpx') || name.endsWith('.docx')) {
+            const isDocx = name.endsWith('.docx');
             try {
-                const r = readHwpx(new Uint8Array(await f.arrayBuffer()));
+                const bytes = new Uint8Array(await f.arrayBuffer());
+                const r = isDocx ? readDocx(bytes) : readHwpx(bytes);
                 setText(r.text);
                 setTables(r.tables);
             } catch (e) {
-                setMsg({ tone: 'error', text: e instanceof HwpxReadError ? e.message : `HWPX를 읽지 못했습니다. (${errorMessage(e)})` });
+                const known = e instanceof HwpxReadError || e instanceof DocxReadError;
+                setMsg({ tone: 'error', text: known ? (e as Error).message : `${isDocx ? 'DOCX' : 'HWPX'}를 읽지 못했습니다. (${errorMessage(e)})` });
             }
+            return;
+        }
+        if (name.endsWith('.doc')) {
+            setMsg({ tone: 'warning', text: '옛 워드 형식(.doc)은 읽을 수 없습니다. 워드에서 [다른 이름으로 저장]을 눌러 Word 문서(.docx)로 저장한 뒤 그 파일을 여세요.' });
             return;
         }
         setTables([]);
@@ -166,8 +174,8 @@ export default function ImportTab() {
             <Card>
                 <h2 className="font-semibold">1. 원문 입력</h2>
                 <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                    규정 전문을 붙여 넣거나 TXT·HWPX 파일을 고르세요. HWPX(한글)는 별표의 표를 표 그대로 가져옵니다(옛 .hwp는 한글에서 HWPX로 저장해 여세요). 분석은 이
-                    브라우저에서만 하며 저장하지 않습니다.
+                    규정 전문을 붙여 넣거나 TXT·HWPX·DOCX 파일을 고르세요. HWPX(한글)·DOCX(워드)는 별표의 표를 표 그대로, 워드의 자동 번호(①, 1., 가.)도
+                    살려 가져옵니다(옛 .hwp·.doc는 HWPX·DOCX로 저장해 여세요). 분석은 이 브라우저에서만 하며 저장하지 않습니다.
                 </p>
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
@@ -179,10 +187,10 @@ export default function ImportTab() {
                             </button>
                         )}
                         <label className="btn-secondary btn-sm cursor-pointer">
-                            TXT·HWPX 파일 열기
+                            TXT·HWPX·DOCX 파일 열기
                             <input
                                 type="file"
-                                accept=".txt,.hwpx,.hwp,text/plain"
+                                accept=".txt,.hwpx,.hwp,.docx,.doc,text/plain"
                                 className="sr-only"
                                 onChange={(e) => {
                                     const f = e.target.files?.[0];

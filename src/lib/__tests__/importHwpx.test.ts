@@ -8,7 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildHwpx, type Block } from '../hwpx/build';
 import { readHwpx, HwpxReadError } from '../importHwpx';
-import { attachTables, parseRegulationText, parseRichNote, type RichTable } from '../../../shared/regulation';
+import { attachTables, parseRegulationText, parseRichNote, serializeRichNote, type RichTable } from '../../../shared/regulation';
+import { regulationBlocks } from '../exportHwpx';
 
 const TABLE: RichTable = {
     caption: '',
@@ -54,6 +55,21 @@ describe('readHwpx', () => {
         ]);
         expect(r.text).not.toContain('행복복지관');
         expect(r.tables).toEqual([TABLE]);
+    });
+
+    it('우리 규정 HWPX 내보내기를 다시 읽으면 표 이름표([표 1 제목])는 빠지고 표 제목이 된다', () => {
+        const note = serializeRichNote({ version: 1, plainNote: '', originalHistory: [], tables: [{ ...TABLE, caption: '출장비' }] });
+        const commit = { version: 'v1.0', effective: '2026-11-01', approved: '2026-10-28', mode: 'BASELINE' as const, reason: '' };
+        const rows = [
+            { id: 'a1', order: 10, type: '조' as const, number: '제1조', title: '목적', body: '이 규정은 여비를 정한다.', note: '', parent: '' },
+            { id: 'b1', order: 20, type: '별표' as const, number: '별표1', title: '출장비 지급 기준', body: '', note, parent: '' },
+        ];
+        const r = readHwpx(buildHwpx({ blocks: regulationBlocks('여비규정', commit, rows) }));
+        expect(r.text).not.toMatch(/^\[표 1 출장비\]$/m);
+        expect(r.text).toMatch(/^\[표 1\] \(3행×3열 · 출장비\)$/m);
+        expect(r.tables).toEqual([{ ...TABLE, caption: '출장비' }]);
+        const { issues } = attachTables(parseRegulationText(r.text, { preamble: 'exclude' }).rows, r.tables);
+        expect(issues).toEqual([]);
     });
 
     it('HWPX가 아니면 알아들을 수 있는 오류', () => {

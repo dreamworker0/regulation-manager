@@ -24,6 +24,12 @@ import { defineSecret } from "firebase-functions/params";
  */
 export const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 
+/**
+ * 법제처 국가법령정보센터 OPEN API 인증키(OC) — 상위 법령 연동(checkRegulationLaws).
+ * open.law.go.kr에서 무료로 신청한다. 운영자가 `firebase functions:secrets:set LAW_OC`로 직접 넣는다(채팅·저장소에 두지 않음).
+ */
+export const LAW_OC = defineSecret("LAW_OC");
+
 /** Gmail SMTP 앱 비밀번호 — core/mailer 사용 함수 전부 */
 export const GMAIL_APP_PASSWORD = defineSecret("GMAIL_APP_PASSWORD");
 

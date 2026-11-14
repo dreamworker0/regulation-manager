@@ -204,9 +204,17 @@ export function pickCommitFor<T extends { id: string; sequence: number; effectiv
     return upcoming ? { commit: upcoming, pending: true } : null;
 }
 
-async function loadCurrentRows(orgId: string, regId: string, reg: RegulationDoc, today: string): Promise<{ rows: Article[]; version: string; effective: string; pending: boolean } | null> {
+/** 그날 시행 중인 버전(없으면 시행 예정)의 조문 — 규정 질문 답변·인용 법령 확인이 함께 쓴다 */
+export async function loadCurrentRows(
+    orgId: string,
+    regId: string,
+    reg: Pick<RegulationDoc, "correctionSeq">,
+    today: string,
+): Promise<{ rows: Article[]; version: string; effective: string; approved: string; pending: boolean } | null> {
     const ref = db.doc(`organizations/${orgId}/regulations/${regId}`);
-    const metas = (await ref.collection("commits").where("status", "==", "COMMITTED").get()).docs.map((d) => d.data() as { id: string; sequence: number; effective: string; version: string; snapshotChunkCount: number });
+    const metas = (await ref.collection("commits").where("status", "==", "COMMITTED").get()).docs.map(
+        (d) => d.data() as { id: string; sequence: number; effective: string; approved: string; version: string; snapshotChunkCount: number },
+    );
     const picked = pickCommitFor(metas, today);
     if (!picked) return null;
     const commit = picked.commit;
@@ -224,7 +232,7 @@ async function loadCurrentRows(orgId: string, regId: string, reg: RegulationDoc,
         if (rowsCache.size > 300) rowsCache.clear();
         rowsCache.set(key, rows);
     }
-    return { rows, version: String(meta.version), effective: String(meta.effective), pending: picked.pending };
+    return { rows, version: String(meta.version), effective: String(meta.effective), approved: String(meta.approved ?? ""), pending: picked.pending };
 }
 
 export const askRegulation = onCall(

@@ -9,7 +9,7 @@
  * - 옛 형식 .hwp(바이너리)는 읽지 못한다. 한글에서 '다른 이름으로 저장 › HWPX'로 저장해 쓴다.
  */
 import { strFromU8, unzipSync } from 'fflate';
-import { tableMarker, type RichCell, type RichTable } from '../../shared/regulation';
+import { tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
 
 export class HwpxReadError extends Error {}
 
@@ -133,6 +133,9 @@ export function readHwpx(bytes: Uint8Array): { text: string; tables: RichTable[]
                 if (piece.kind === 'text') lines.push(...piece.text.split('\n'));
                 else {
                     const t = tableToRich(piece.table);
+                    // 우리 내보내기가 표 앞에 쓴 이름표([표 n 제목])는 빼고 제목으로
+                    const label = takeExportLabel(lines);
+                    if (label.caption && !t.caption) t.caption = label.caption;
                     lines.push(tableMarker(tables.length, t));
                     tables.push(t);
                 }

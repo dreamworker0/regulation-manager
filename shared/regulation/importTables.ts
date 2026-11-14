@@ -16,6 +16,19 @@ export function tableMarker(index: number, t: RichTable): string {
     return `[표 ${index + 1}] (${t.rows.length}행×${cols}열${t.caption ? ` · ${t.caption}` : ''})`;
 }
 
+/**
+ * 표 바로 앞 줄이 우리 내보내기(HWPX·DOCX)가 쓰는 표 이름표 "[표 n 제목]"이면 빼고 그 제목을 돌려준다.
+ * 내보낸 파일을 고쳐 다시 가져올 때 이름표가 표시 줄로 오인되지 않게 한다(빈 줄은 건너뛰고 본다).
+ */
+export function takeExportLabel(lines: string[]): { taken: boolean; caption: string } {
+    let i = lines.length - 1;
+    while (i >= 0 && !lines[i]!.trim()) i--;
+    const m = i >= 0 ? lines[i]!.trim().match(/^\[표\s*\d+(?:\s+([^\]]*))?\]$/) : null;
+    if (!m) return { taken: false, caption: '' };
+    lines.splice(i, 1);
+    return { taken: true, caption: (m[1] ?? '').trim() };
+}
+
 export interface AttachIssue {
     level: 'error' | 'warning';
     code: 'TABLE_UNKNOWN' | 'TABLE_DUPLICATE' | 'TABLE_UNUSED' | 'TABLE_ORPHAN';
