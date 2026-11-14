@@ -72,7 +72,8 @@ export default function RegulationPage() {
             {/* 메뉴를 '보기'와 '개정 작업'으로 나눈다 — 한 줄에 8개를 늘어놓으면 작업 순서(초안 → 확정)가 읽히지 않는다 */}
             <nav className="mb-5 space-y-2 print:hidden" aria-label="규정 메뉴">
                 <div className="flex flex-wrap items-center gap-1">
-                    <span className="mr-1 text-xs font-semibold text-surface-500 dark:text-surface-400">보기</span>
+                    {/* 이름표는 '개정 작업' 줄과 나란히 있을 때만 — 직원 화면처럼 한 줄뿐이면 나눌 대상이 없다 */}
+                    {canEdit && <span className="mr-1 text-xs font-semibold text-surface-500 dark:text-surface-400">보기</span>}
                     <NavLink to={base} end className={tab}>
                         규정 보기
                     </NavLink>
