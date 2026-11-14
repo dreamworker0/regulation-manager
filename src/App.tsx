@@ -31,6 +31,7 @@ const AdminAccessLogPage = lazy(() => import('./pages/admin/AdminAccessLogPage')
 // 규정
 const RegulationListPage = lazy(() => import('./pages/regulations/RegulationListPage'));
 const RegulationPage = lazy(() => import('./pages/regulations/RegulationPage'));
+const HelpPage = lazy(() => import('./pages/HelpPage'));
 
 export default function App() {
     return (
@@ -83,6 +84,7 @@ export default function App() {
                         >
                             <Route index element={<RegulationListPage />} />
                             <Route path="r/:regId/*" element={<RegulationPage />} />
+                            <Route path="help" element={<HelpPage />} />
                             <Route
                                 path="admin/employees"
                                 element={

@@ -1,10 +1,10 @@
 /**
- * 규정 한 건 — 메뉴 두 줄: 보기(규정 보기 / 개정이력 / 신구대비 / [관리·설정]) + [개정 작업: ① 규정 편집·가져오기 → ② 검토·확정 / 단순 정정]
+ * 규정 한 건 — 메뉴 두 줄: 규정 보기 / 개정이력 / 신구대비 / [관리·설정] + [개정 작업: ① 규정 편집·가져오기 → ② 검토·확정 / 단순 정정]
  * 대괄호 안은 편집 권한자(기관관리자 + 이 규정의 편집자), 관리·설정은 기관관리자만.
  * 화면 숨김과 별개로 서버가 매 요청 권한을 다시 확인한다(AUTH-02).
  */
 import { lazy, Suspense } from 'react';
-import { NavLink, Outlet, Route, Routes, useOutletContext, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, Route, Routes, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { canViewRegulation, useCommits, useRegulation, type CommitMeta, type RegulationMeta } from '../../lib/regulationData';
 import { Notice, Spinner } from '../../components/common/ui';
@@ -69,11 +69,10 @@ export default function RegulationPage() {
                 {archived && <span className="badge-neutral">보관됨 (읽기 전용)</span>}
                 {canEdit && <span className="badge-success">편집 권한</span>}
             </div>
-            {/* 메뉴를 '보기'와 '개정 작업'으로 나눈다 — 한 줄에 8개를 늘어놓으면 작업 순서(초안 → 확정)가 읽히지 않는다 */}
+            {/* 메뉴를 보는 줄과 '개정 작업' 상자로 나눈다 — 한 줄에 8개를 늘어놓으면 작업 순서(초안 → 확정)가 읽히지 않는다.
+                윗줄에는 이름표를 달지 않는다('보기 규정 보기'로 겹쳐 읽혔다). 아랫줄은 상자와 '개정 작업' 이름표로 구분된다. */}
             <nav className="mb-5 space-y-2 print:hidden" aria-label="규정 메뉴">
                 <div className="flex flex-wrap items-center gap-1">
-                    {/* 이름표는 '개정 작업' 줄과 나란히 있을 때만 — 직원 화면처럼 한 줄뿐이면 나눌 대상이 없다 */}
-                    {canEdit && <span className="mr-1 text-xs font-semibold text-surface-500 dark:text-surface-400">보기</span>}
                     <NavLink to={base} end className={tab}>
                         규정 보기
                     </NavLink>
@@ -120,6 +119,9 @@ export default function RegulationPage() {
                                 </NavLink>
                             </span>
                         )}
+                        <Link to="/app/help#editor" className={`text-xs font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300 ${head ? '' : 'sm:ml-auto'}`}>
+                            사용법
+                        </Link>
                     </div>
                 )}
             </nav>

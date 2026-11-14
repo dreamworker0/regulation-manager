@@ -1,0 +1,273 @@
+/**
+ * 사용 안내 (/app/help) — 처음 쓰는 사람을 위한 설명서. 기관 사용자 누구나 연다.
+ *
+ * 화면을 덮는 튜토리얼 대신, 필요한 순간 화면 안의 '사용법' 링크(#editor 등)로 이 페이지의 해당 부분을 연다.
+ * 순서: 처음 알아 둘 개념 → 직원 → 편집 담당자 → 기관관리자 → 자주 묻는 질문.
+ * 화면의 버튼·탭 이름이 바뀌면 이 글도 함께 고친다.
+ */
+import { useEffect, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { PageHeader } from '../components/common/ui';
+
+const SECTIONS = [
+    { id: 'concepts', title: '처음 알아 둘 개념' },
+    { id: 'staff', title: '직원: 규정 찾아보기' },
+    { id: 'editor', title: '편집 담당자: 규정 고치고 확정하기' },
+    { id: 'admin', title: '기관관리자: 처음 설정과 관리' },
+    { id: 'faq', title: '자주 묻는 질문' },
+] as const;
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+    return (
+        <section id={id} className="scroll-mt-20 rounded-2xl border border-surface-200 bg-white p-5 dark:border-surface-700 dark:bg-surface-900 sm:p-6" aria-labelledby={`${id}-title`}>
+            <h2 id={`${id}-title`} className="mb-4 text-lg font-bold text-surface-900 dark:text-surface-100">
+                {title}
+            </h2>
+            <div className="space-y-4 text-[15px] leading-relaxed text-surface-700 dark:text-surface-300">{children}</div>
+        </section>
+    );
+}
+
+const H3 = ({ children }: { children: ReactNode }) => <h3 className="font-semibold text-surface-900 dark:text-surface-100">{children}</h3>;
+const Ol = ({ children }: { children: ReactNode }) => <ol className="ml-5 list-decimal space-y-1.5">{children}</ol>;
+const Ul = ({ children }: { children: ReactNode }) => <ul className="ml-5 list-disc space-y-1.5">{children}</ul>;
+/** 화면에 보이는 버튼·탭 이름 */
+const B = ({ children }: { children: ReactNode }) => <span className="font-semibold text-surface-900 dark:text-surface-100">{children}</span>;
+
+function Faq({ q, children }: { q: string; children: ReactNode }) {
+    return (
+        <details className="group rounded-xl border border-surface-200 px-4 py-3 dark:border-surface-700">
+            <summary className="cursor-pointer font-semibold text-surface-900 marker:text-surface-400 dark:text-surface-100">{q}</summary>
+            <div className="mt-2 space-y-2">{children}</div>
+        </details>
+    );
+}
+
+export default function HelpPage() {
+    const { isAdmin } = useAuth();
+    const { hash } = useLocation();
+
+    // 다른 화면의 '사용법' 링크(#editor 등)로 들어오면 그 부분으로 이동한다
+    useEffect(() => {
+        if (!hash) return;
+        document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' });
+    }, [hash]);
+
+    return (
+        <div className="max-w-3xl">
+            <PageHeader title="사용 안내" subtitle="운영규정 관리를 처음 쓰는 분을 위한 설명서입니다. 필요한 부분만 골라 읽으세요." />
+
+            <nav aria-label="사용 안내 목차" className="mb-5 flex flex-wrap gap-2">
+                {SECTIONS.map((s) => (
+                    <a key={s.id} href={`#${s.id}`} className="btn-secondary btn-sm">
+                        {s.title}
+                    </a>
+                ))}
+            </nav>
+
+            <div className="space-y-5">
+                <Section id="concepts" title="처음 알아 둘 개념">
+                    <p>이 시스템은 규정을 <b>버전으로 쌓아</b> 관리합니다. 아래 다섯 가지만 알면 대부분의 화면이 이해됩니다.</p>
+                    <dl className="grid gap-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                        <dt className="font-semibold text-surface-900 dark:text-surface-100">작업 초안</dt>
+                        <dd>편집 중인 내용입니다. 몇 번을 저장해도 공식 규정은 바뀌지 않습니다.</dd>
+                        <dt className="font-semibold text-surface-900 dark:text-surface-100">확정본</dt>
+                        <dd>
+                            결재·의결을 마친 공식 규정입니다. 확정할 때마다 <b>v1.0 → v1.1 → v1.2</b>처럼 버전이 쌓이고, 확정본은 고치거나 지울 수 없습니다(바꾸려면
+                            새로 개정합니다).
+                        </dd>
+                        <dt className="font-semibold text-surface-900 dark:text-surface-100">시행일·조회 기준일</dt>
+                        <dd>
+                            규정 보기는 <b>조회 기준일에 시행 중인 버전</b>을 보여 줍니다. 시행일이 앞으로라면 그날부터 보이고, 기준일을 과거로 바꾸면 그때의 규정을 볼
+                            수 있습니다.
+                        </dd>
+                        <dt className="font-semibold text-surface-900 dark:text-surface-100">기준본 이관·제정</dt>
+                        <dd>
+                            첫 확정은 둘 중 하나입니다. 이미 시행 중인 규정을 옮겨 오면 <b>기준본 이관</b>, 새로 만든 규정이면 <b>제정</b>입니다.
+                        </dd>
+                        <dt className="font-semibold text-surface-900 dark:text-surface-100">단순 정정</dt>
+                        <dd>확정본의 오탈자·띄어쓰기만, 새 버전 없이 고칩니다. 뜻이 바뀌는 수정은 개정으로 합니다.</dd>
+                    </dl>
+                    <div className="rounded-xl bg-surface-50 p-4 text-sm dark:bg-surface-800/60">
+                        <p className="mb-1 font-semibold text-surface-900 dark:text-surface-100">일의 흐름</p>
+                        <p>
+                            ① 초안 작성(<B>규정 편집</B>·<B>가져오기</B>) → <B>신구대비</B>로 대비표를 만들어 결재·의결 → ② <B>검토·확정</B> → <B>규정 보기</B>에서 확인
+                        </p>
+                    </div>
+                </Section>
+
+                <Section id="staff" title="직원: 규정 찾아보기">
+                    <H3>규정 찾기</H3>
+                    <Ul>
+                        <li>
+                            왼쪽 메뉴 <B>규정</B> 아래에 볼 수 있는 규정이 나옵니다. 규정 목록 화면의 <B>규정 전체에서 찾기</B>에 낱말(예: 출장비, 육아휴직)이나
+                            조 번호를 넣으면 모든 규정에서 찾습니다.
+                        </li>
+                    </Ul>
+                    <H3>규정 보기</H3>
+                    <Ul>
+                        <li>
+                            <B>조회 기준일</B>: 기본은 오늘입니다. "시행 중인 규정이 없습니다"가 나오면 시행일이 아직 오지 않은 것이니 안내된 시행일로 바꿔 보세요.
+                        </li>
+                        <li>
+                            <B>목차</B>: 장·조를 누르면 그 위치로 이동합니다. <B>검색 (번호·제목·본문)</B>으로 이 규정 안에서 찾을 수 있습니다.
+                        </li>
+                        <li>
+                            <B>인쇄·PDF</B>, <B>HWPX 저장</B>: 한글 파일로 내려받습니다. 옆의 <B>▾</B>에서 DOCX(워드)·TXT·HTML·MD를 고를 수 있고, 기관이 켜 두었다면
+                            Google 문서로도 엽니다.
+                        </li>
+                    </Ul>
+                    <H3>바뀐 내용 보기</H3>
+                    <Ul>
+                        <li>
+                            <B>개정이력</B>: 버전마다 승인일·시행일·사유와 바뀐 조문을 봅니다.
+                        </li>
+                        <li>
+                            <B>신구대비</B>: 두 버전을 골라 현행·개정안을 나란히 비교합니다.
+                        </li>
+                    </Ul>
+                    <p className="text-sm text-surface-500 dark:text-surface-400">
+                        불편한 점이나 오류는 왼쪽 아래 <B>의견 보내기</B>(기관관리자는 <B>설정</B>)로 운영자에게 알려 주세요. 화면 캡처를 3장까지 붙일 수 있습니다.
+                    </p>
+                </Section>
+
+                <Section id="editor" title="편집 담당자: 규정 고치고 확정하기">
+                    <p>
+                        기관관리자와, 규정별로 지정된 편집 담당자에게는 규정 화면에 <B>개정 작업</B> 상자가 보입니다.
+                    </p>
+                    <H3>처음 등록: 이미 쓰고 있는 규정 옮겨 오기</H3>
+                    <Ol>
+                        <li>
+                            규정 목록에서 <B>+ 새 규정</B>을 눌러 이름을 정합니다.
+                        </li>
+                        <li>
+                            <B>가져오기</B>에 한글 파일의 규정 본문을 복사해 붙여넣습니다. 장·조·항·호와 부칙이 자동으로 나뉩니다(붙여넣은 글은 외부로 보내지 않습니다).
+                            맨 위 제목 줄은 '제외'를 고르면 됩니다.
+                        </li>
+                        <li>
+                            분석 결과의 오류·경고를 확인하고 <B>기존 초안과 비교하기</B> → <B>초안에 반영</B>.
+                        </li>
+                        <li>
+                            <B>규정 편집</B>에서 잘못 나뉜 조문을 고칩니다.
+                        </li>
+                        <li>
+                            <B>검토·확정</B>에서 <B>기준본 이관</B>을 고르고, 승인일·시행일·원본 출처를 넣은 뒤 원본과 대조했다고 체크하고 <B>기준본 등록</B>.
+                        </li>
+                    </Ol>
+                    <H3>개정하기</H3>
+                    <Ol>
+                        <li>
+                            <B>규정 편집</B>에서 조문을 고르거나 <B>새 조항</B>으로 추가하고 <B>초안 저장</B>. 확정 전에는 공식 규정이 바뀌지 않으며, 메뉴에 '확정 대기'가
+                            표시됩니다.
+                        </li>
+                        <li>
+                            <B>신구대비</B>에서 개정안을 <b>작업 초안</b>으로 고르면 결재·이사회에 올릴 신구조문대비표를 만들 수 있습니다(HWPX 가로 표).
+                        </li>
+                        <li>
+                            승인을 받은 뒤 <B>검토·확정</B> → <B>변경사항 비교하기</B>로 바뀐 것만 확인하고, 승인일·시행일·개정 사유·승인 근거를 넣어{' '}
+                            <B>개정 확정</B>.
+                        </li>
+                    </Ol>
+                    <H3>오탈자만 고칠 때</H3>
+                    <p>
+                        <B>단순 정정</B>에서 제목·본문·비고의 오탈자를 고칩니다. 버전·시행일은 그대로입니다.
+                    </p>
+                    <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-900/20 dark:text-amber-200">
+                        확정은 실제 결재·의결을 마친 뒤에만 하세요. 시스템은 승인 문서가 진짜인지 확인하지 않고, 확정본은 나중에 고치거나 지울 수 없습니다.
+                    </p>
+                </Section>
+
+                <Section id="admin" title="기관관리자: 처음 설정과 관리">
+                    <H3>처음 설정 순서</H3>
+                    <Ol>
+                        <li>
+                            <B>설정</B>에서 관리자 이메일·전화번호를 확인하고, 출력 로고를 올립니다(파일 머리에 기관명과 함께 들어갑니다).
+                        </li>
+                        <li>
+                            <B>직원 관리</B>에서 초대 코드(또는 초대 링크)를 직원에게 보냅니다. 이메일로 미리 등록해 두면 합류할 때 이름이 자동으로 채워집니다.
+                        </li>
+                        <li>지금 쓰는 규정을 하나씩 옮겨 옵니다(위 '처음 등록' 순서).</li>
+                        <li>
+                            규정마다 <B>관리·설정</B>에서 편집 담당자와 공개 범위를 정합니다.
+                        </li>
+                    </Ol>
+                    <H3>규정별 관리·설정</H3>
+                    <Ul>
+                        <li>
+                            <B>편집자</B>: 지정한 직원은 그 규정만 편집·확정·정정합니다. 기관관리자는 지정하지 않아도 모두 편집합니다.
+                        </li>
+                        <li>
+                            <B>공개 범위</B>: 전체 직원 또는 지정한 직원만. 지정하지 않은 직원에게는 목록·검색에서도 보이지 않습니다.
+                        </li>
+                        <li>
+                            <B>보관</B>: 더 쓰지 않는 규정은 보관합니다(읽기 전용, 되돌릴 수 있음). <B>삭제</B>는 확정본이 없는 규정만 이름을 입력해 할 수 있습니다.
+                        </li>
+                    </Ul>
+                    <H3>정기 점검</H3>
+                    <Ul>
+                        <li>
+                            <B>접속기록</B>을 한 달에 한 번 이상 확인하세요(개인정보 보호 기준). 로그인·직원 관리·규정 확정·파일 저장이 1년 동안 남고, CSV로 받아 점검
+                            근거로 보관할 수 있습니다.
+                        </li>
+                        <li>
+                            <B>통계</B>에서 기간별 개정 현황을 엑셀(CSV)·PDF로 받을 수 있습니다.
+                        </li>
+                    </Ul>
+                    <H3>설정 › 기능 사용</H3>
+                    <p>
+                        일부 기관만 쓰는 기능은 여기서 켭니다. 예: <B>Google 문서로 열기</B>를 켜면 규정·신구대비를 직원 각자의 Google 드라이브에 Google 문서로
+                        만들 수 있습니다.
+                    </p>
+                    <H3>서비스 해지</H3>
+                    <p>
+                        <B>설정</B> 맨 아래에서 해지합니다. 30일 안에는 운영자에게 요청해 되돌릴 수 있고, 30일이 지나면 규정·이력·직원 정보가 모두 파기됩니다.
+                        필요한 규정은 해지 전에 파일로 저장해 두세요.
+                    </p>
+                    {isAdmin && (
+                        <p>
+                            <Link to="/app/admin/dashboard" className="font-semibold text-primary-700 underline dark:text-primary-300">
+                                대시보드의 '시작하기'
+                            </Link>
+                            에서 남은 단계를 확인할 수 있습니다.
+                        </p>
+                    )}
+                </Section>
+
+                <Section id="faq" title="자주 묻는 질문">
+                    <div className="space-y-2">
+                        <Faq q="규정 보기에 '시행 중인 규정이 없습니다'라고 나와요">
+                            <p>시행일이 아직 오지 않은 경우입니다. 위쪽 안내에 나온 시행일 이후로 조회 기준일을 바꾸면 보입니다.</p>
+                        </Faq>
+                        <Faq q="확정을 잘못했어요. 지울 수 있나요?">
+                            <p>
+                                확정본은 공식 기록이라 고치거나 지울 수 없습니다. 내용을 고쳐 <b>새로 개정 확정</b>하세요. 오탈자라면 <B>단순 정정</B>으로 고칩니다.
+                                예전 버전 내용으로 되돌리려면 <B>개정이력</B>의 <B>이 버전으로 초안 복원</B> 후 다시 확정합니다.
+                            </p>
+                        </Faq>
+                        <Faq q="확정본이 있는 규정은 왜 삭제할 수 없나요?">
+                            <p>개정 이력은 기관의 공식 기록이라 보존합니다. 더 쓰지 않는 규정은 보관하세요. 확정본이 없는(초안만 있는) 규정은 삭제할 수 있습니다.</p>
+                        </Faq>
+                        <Faq q="가져오기에서 조문이 잘못 나뉘어요">
+                            <p>
+                                줄 첫머리가 '제3조(제목)', '①', '1.', '가.' 형식인지 확인하세요. 한 줄에 여러 조가 붙어 있거나 번호 앞에 다른 글자가 있으면 잘못 나뉠 수
+                                있습니다. 반영한 뒤 <B>규정 편집</B>에서 하나씩 고쳐도 됩니다.
+                            </p>
+                        </Faq>
+                        <Faq q="'다른 화면에서 바뀌었습니다'라고 나와요">
+                            <p>다른 사람이 같은 초안을 먼저 저장한 경우입니다. 안내의 '최신 내용 다시 불러오기'를 누르고 다시 고치세요.</p>
+                        </Faq>
+                        <Faq q="직원이 규정을 볼 수 없다고 해요">
+                            <p>
+                                ① 아직 확정본이 없거나 시행일 전인지 ② 그 규정의 공개 범위가 '지정한 직원만'인지 ③ 직원 관리에서 사용 중지된 계정인지 확인하세요.
+                            </p>
+                        </Faq>
+                        <Faq q="시스템이 결재·의결이 진짜인지 확인하나요?">
+                            <p>아니요. 승인 근거는 기록으로만 남습니다. 실제 결재·의결을 마친 뒤 확정하세요.</p>
+                        </Faq>
+                    </div>
+                </Section>
+            </div>
+        </div>
+    );
+}

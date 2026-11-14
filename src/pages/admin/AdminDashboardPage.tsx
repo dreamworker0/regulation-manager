@@ -13,6 +13,7 @@ import { kstDay, kstStartOf, summarizeOrgActivity, useOrgActivity, type CommitRo
 import { buildInviteLink } from '../../lib/legal';
 import { copyText } from '../../lib/orgTypes';
 import { Card, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { useOrgLogo } from '../../lib/orgLogo';
 
 function StatCard({ icon, label, value, unit, sub, to }: { icon: string; label: string; value: number; unit: string; sub?: string; to?: string }) {
     const body = (
@@ -60,6 +61,7 @@ function CommitLine({ c, showEffective }: { c: CommitRow; showEffective?: boolea
 export default function AdminDashboardPage() {
     const { orgId } = useAuth();
     const { data, error, loading, reload } = useOrgActivity(orgId);
+    const logo = useOrgLogo(orgId);
     const [inviteCode, setInviteCode] = useState('');
     const [copied, setCopied] = useState(false);
 
@@ -85,14 +87,25 @@ export default function AdminDashboardPage() {
               {
                   done: summary.regulations.active > 0 && summary.regulations.noCommit < summary.regulations.active,
                   title: '현행 규정 확정',
-                  text: '지금 쓰는 규정 원문을 가져와 현행본으로 확정합니다. 이후 개정은 이 현행본에서 시작합니다.',
+                  text: "규정의 '가져오기'에 지금 쓰는 규정 원문을 붙여넣고, '검토·확정'에서 기준본 이관으로 등록합니다. 이후 개정은 이 현행본에서 시작합니다.",
                   to: '/app',
                   action: '규정으로 가기',
               },
               { done: summary.members.total > 1, title: '직원 초대', text: '초대 코드를 직원에게 보내면 확정된 규정을 함께 볼 수 있습니다.', to: '/app/admin/employees', action: '직원 관리' },
+              // 선택 단계 — 끝내지 않아도 시작하기 카드는 닫힌다
+              { done: !!logo, optional: true, title: '출력 로고 올리기', text: '파일·인쇄물 머리에 기관명과 함께 로고가 들어갑니다.', to: '/app/admin/settings', action: '설정' },
+              {
+                  done: summary.members.editors > 0,
+                  optional: true,
+                  title: '규정별 편집 담당자 지정',
+                  text: "규정의 '관리·설정'에서 담당 직원을 지정하면 그 규정을 고치고 확정할 수 있습니다.",
+                  to: '/app',
+                  action: '규정으로 가기',
+              },
           ]
         : [];
-    const allDone = steps.every((s) => s.done);
+    const required = steps.filter((s) => !s.optional);
+    const allDone = required.every((s) => s.done);
 
     return (
         <div>
@@ -121,7 +134,15 @@ export default function AdminDashboardPage() {
 
                     {!allDone && (
                         <Card>
-                            <h2 className="mb-3 text-base font-semibold text-surface-800 dark:text-surface-200">🚀 시작하기</h2>
+                            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <h2 className="text-base font-semibold text-surface-800 dark:text-surface-200">🚀 시작하기</h2>
+                                <span className="text-sm text-surface-500 dark:text-surface-400">
+                                    {required.filter((s) => s.done).length} / {required.length} 완료
+                                </span>
+                                <Link to="/app/help#admin" className="ml-auto text-sm font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300">
+                                    사용 안내 보기
+                                </Link>
+                            </div>
                             <ol className="space-y-3">
                                 {steps.map((s, i) => (
                                     <li key={s.title} className="flex flex-wrap items-center gap-3">
@@ -132,7 +153,10 @@ export default function AdminDashboardPage() {
                                             {s.done ? '✓' : i + 1}
                                         </span>
                                         <div className="min-w-0 flex-1">
-                                            <p className={`font-medium ${s.done ? 'text-surface-400 line-through' : 'text-surface-900 dark:text-surface-100'}`}>{s.title}</p>
+                                            <p className={`font-medium ${s.done ? 'text-surface-400 line-through' : 'text-surface-900 dark:text-surface-100'}`}>
+                                                {s.title}
+                                                {s.optional && <span className="badge-neutral ml-2 align-middle">선택</span>}
+                                            </p>
                                             {!s.done && <p className="text-sm text-surface-500 dark:text-surface-400">{s.text}</p>}
                                         </div>
                                         {!s.done && (

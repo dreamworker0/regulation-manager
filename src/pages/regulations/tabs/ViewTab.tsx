@@ -63,12 +63,33 @@ export default function ViewTab() {
         return (
             <EmptyState title="아직 확정된 규정이 없습니다">
                 {canEdit ? (
-                    <>
-                        <Link className="text-primary-700 dark:text-primary-300 underline" to={`/app/r/${reg.id}/import`}>
-                            기존 규정 원문을 가져온 뒤
-                        </Link>{' '}
-                        기준본으로 이관하거나 개정 확정하면 여기에 표시됩니다.
-                    </>
+                    <div className="mx-auto max-w-md space-y-2 text-left">
+                        <p>확정하면 여기에 공식 규정이 표시됩니다. 처음 등록하는 순서:</p>
+                        <ol className="ml-5 list-decimal space-y-1">
+                            <li>
+                                <Link className="text-primary-700 underline dark:text-primary-300" to={`/app/r/${reg.id}/import`}>
+                                    가져오기
+                                </Link>
+                                에 지금 쓰는 규정 원문을 붙여넣기 (새로 만드는 규정이면{' '}
+                                <Link className="text-primary-700 underline dark:text-primary-300" to={`/app/r/${reg.id}/edit`}>
+                                    규정 편집
+                                </Link>
+                                에서 조문 추가)
+                            </li>
+                            <li>규정 편집에서 잘못 나뉜 조문 고치기</li>
+                            <li>
+                                <Link className="text-primary-700 underline dark:text-primary-300" to={`/app/r/${reg.id}/commit`}>
+                                    검토·확정
+                                </Link>
+                                에서 &lsquo;기준본 이관&rsquo;(이미 시행 중인 규정) 또는 &lsquo;제정&rsquo;(새 규정)
+                            </li>
+                        </ol>
+                        <p>
+                            <Link className="text-primary-700 underline dark:text-primary-300" to="/app/help#editor">
+                                사용 안내에서 자세히 보기
+                            </Link>
+                        </p>
+                    </div>
                 ) : (
                     '편집 담당자가 규정을 확정하면 여기에 표시됩니다.'
                 )}
