@@ -42,6 +42,8 @@ runs = {
     'history': S.ensure_run(size=9.5, color='#1D4ED8'),
     'org': S.ensure_run(size=10, bold=True),
     'warn': S.ensure_run(size=10, bold=True, color='#B91C1C'),
+    'cell': S.ensure_run(size=9.5),
+    'cellBold': S.ensure_run(size=9.5, bold=True),
 }
 paras = [
     ('title', dict(alignment='CENTER', spacing_after_pt=4), 'title'),
@@ -53,6 +55,8 @@ paras = [
     ('ho', dict(alignment='JUSTIFY', line_spacing_percent=160, indent_left_mm=8), 'normal'),
     ('mok', dict(alignment='JUSTIFY', line_spacing_percent=160, indent_left_mm=12), 'normal'),
     ('header', dict(alignment='LEFT', bottom_border=True), 'org'),
+    ('cell', dict(alignment='LEFT', line_spacing_percent=130), 'cell'),
+    ('cellHead', dict(alignment='CENTER', line_spacing_percent=130), 'cellBold'),
 ]
 for name, _, run in paras:
     doc.add_paragraph(f'@@{name}@@', char_pr_id_ref=runs[run], inherit_style=False)
@@ -61,6 +65,11 @@ for i, (_, fmt, _) in enumerate(paras):
 
 tmp = tempfile.mkdtemp()
 path = os.path.join(tmp, 'template.hwpx')
+# 표 테두리 — 칸(검은 실선)과 머리 칸(실선 + 옅은 회청색 음영)
+borders = {
+    'tableLine': doc.ensure_border_fill(border_color='#000000', border_width='0.12 mm'),
+    'tableHead': doc.ensure_border_fill(border_color='#000000', border_width='0.12 mm', fill_color='#EEF2F7'),
+}
 doc.save_to_path(path)
 with zipfile.ZipFile(path) as z:
     read = lambda n: fix_namespaces(z.read(n).decode('utf-8'))
@@ -87,5 +96,7 @@ for name, text in files.items():
         f.write(text)
 
 print('build.ts에 맞춰 확인할 모양 번호:')
+for k, v in borders.items():
+    print(f'  {k:8s} borderFill {v}')
 for m in re.finditer(r'paraPrIDRef="(\d+)"[^>]*>\s*<hp:run charPrIDRef="(\d+)">\s*<hp:t>@@(\w+)@@', section):
     print(f'  {m.group(3):8s} paraPr {m.group(1):>3s}  charPr {m.group(2):>3s}')

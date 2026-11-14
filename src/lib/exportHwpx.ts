@@ -1,18 +1,29 @@
 /**
- * HWPX 출력 — 확정본 규정 문서 (DOCX 출력과 같은 내용·순서).
+ * HWPX 출력 — 확정본 규정 문서와 신구조문대비표 (DOCX 출력과 같은 내용·순서).
  *
- * 머리말에 설정의 출력 로고와 기관명을 넣는다. 별지 표는 한글 표 대신 "칸 | 칸" 글로 넣는다(후속 과제).
- * 조문 → 문단 변환(regulationBlocks)은 순수 함수라 테스트하고, 실제 HWPX 묶기는 hwpx/build.ts가 한다.
+ * 머리말에 설정의 출력 로고와 기관명을 넣는다. 별지 표와 신구조문대비표는 한글 표로 만든다
+ * (칸 합치기·머리 칸 음영 포함). 신구조문대비표는 가로 쪽이다.
+ * 조문 → 블록 변환(regulationBlocks·comparisonBlocks)은 순수 함수라 테스트하고, 실제 묶기는 hwpx/build.ts가 한다.
  */
-import { parseRichNote, regulationFileName } from '../../shared/regulation';
+import { comparisonFileName, parseRichNote, regulationFileName, type CompareGroup, type RichTable } from '../../shared/regulation';
 import type { CommitMeta } from './regulationData';
 import type { DisplayArticle } from '../components/regulation/articleView';
 import { articleHead } from '../components/regulation/articleView';
 import type { Branding } from './exportDocx';
 import { dataUrlBytes, printSize } from './orgLogo';
-import type { Block, ParaKind } from './hwpx/build';
+import type { Block, HwpxInput, TableBlock, TextBlock } from './hwpx/build';
 
-const KIND_BY_TYPE: Record<string, ParaKind> = { 장: 'heading', 절: 'heading', 부칙: 'heading', 별표: 'heading', 조: 'jo', 항: 'hang', 호: 'ho', 목: 'mok' };
+type TextKind = TextBlock['kind'];
+const KIND_BY_TYPE: Record<string, TextKind> = { 장: 'heading', 절: 'heading', 부칙: 'heading', 별표: 'heading', 조: 'jo', 항: 'hang', 호: 'ho', 목: 'mok' };
+
+/** 별지 표 → 한글 표 (칸 합치기·머리 칸 그대로) */
+export function richTableBlock(t: RichTable): TableBlock {
+    return {
+        kind: 'table',
+        rows: t.rows.map((row) => row.map((c) => ({ text: c.text, header: c.header, rowspan: c.rowspan, colspan: c.colspan }))),
+        repeatHeader: t.rows[0]?.every((c) => c.header) ?? false,
+    };
+}
 
 export function regulationBlocks(
     regulationName: string,
@@ -43,31 +54,72 @@ export function regulationBlocks(
             if (note.value.plainNote) blocks.push({ kind: 'body', runs: [{ text: note.value.plainNote, style: 'meta' }] });
             for (const [i, t] of note.value.tables.entries()) {
                 blocks.push({ kind: 'body', runs: [{ text: `[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, style: 'bold' }] });
-                for (const row of t.rows) {
-                    blocks.push({ kind: 'body', runs: [{ text: row.map((c) => c.text.replace(/\n/g, ' ')).join(' | '), style: row.some((c) => c.header) ? 'bold' : 'normal' }] });
-                }
+                blocks.push(richTableBlock(t));
             }
         }
     }
     return blocks;
 }
 
-export async function downloadRegulationHwpx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[], branding?: Branding) {
+/** 신구조문대비표 — 제목·버전·경고·사유 뒤에 현행 | 개정안 | 개정 내용 및 사유 표 */
+export function comparisonBlocks(opts: { regulationName: string; baseLabel: string; targetLabel: string; reason: string; warning: string | null; groups: CompareGroup[] }): Block[] {
+    const cellText = (lines: CompareGroup['before']) => lines.map((l) => `${'  '.repeat(l.indent)}${l.text}`).join('\n');
+    return [
+        { kind: 'title', runs: [{ text: `${opts.regulationName} 신구조문대비표`, style: 'title' }] },
+        { kind: 'meta', runs: [{ text: `${opts.baseLabel} → ${opts.targetLabel}`, style: 'meta' }] },
+        ...(opts.warning ? [{ kind: 'body' as const, runs: [{ text: `※ ${opts.warning}`, style: 'warn' as const }] }] : []),
+        ...(opts.reason ? [{ kind: 'body' as const, runs: [{ text: `개정 사유: ${opts.reason}`, style: 'normal' as const }] }] : []),
+        { kind: 'body', runs: [] },
+        {
+            kind: 'table',
+            colWeights: [38, 38, 24],
+            repeatHeader: true,
+            rows: [
+                [
+                    { text: '현행', header: true },
+                    { text: '개정안', header: true },
+                    { text: '개정 내용 및 사유', header: true },
+                ],
+                ...opts.groups.map((g) => [{ text: cellText(g.before) }, { text: cellText(g.after) }, { text: g.summary }]),
+            ],
+        },
+    ];
+}
+
+function logoFor(branding?: Branding): NonNullable<HwpxInput['header']>['logo'] {
+    if (!branding?.logo) return null;
+    const { bytes, type } = dataUrlBytes(branding.logo.dataUrl);
+    return { bytes, type, ...printSize(branding.logo, 32, 140) };
+}
+
+async function save(input: HwpxInput, name: string) {
     const { buildHwpx } = await import('./hwpx/build');
-    const logo = branding?.logo
-        ? (() => {
-              const { bytes, type } = dataUrlBytes(branding.logo.dataUrl);
-              return { bytes, type, ...printSize(branding.logo, 32, 140) };
-          })()
-        : null;
-    const data = buildHwpx({
-        blocks: regulationBlocks(regulationName, commit, rows),
-        header: branding?.orgName ? { orgName: branding.orgName, logo } : undefined,
-    });
+    const data = buildHwpx(input);
     const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: 'application/hwp+zip' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${regulationFileName(regulationName, commit.version, commit.effective)}.hwpx`;
+    a.download = `${name}.hwpx`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadRegulationHwpx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[], branding?: Branding) {
+    await save(
+        {
+            blocks: regulationBlocks(regulationName, commit, rows),
+            header: branding?.orgName ? { orgName: branding.orgName, logo: logoFor(branding) } : undefined,
+        },
+        regulationFileName(regulationName, commit.version, commit.effective),
+    );
+}
+
+export async function downloadComparisonHwpx(opts: Parameters<typeof comparisonBlocks>[0] & { branding?: Branding }) {
+    await save(
+        {
+            blocks: comparisonBlocks(opts),
+            header: opts.branding?.orgName ? { orgName: opts.branding.orgName, logo: logoFor(opts.branding) } : undefined,
+            landscape: true,
+        },
+        comparisonFileName(opts.regulationName, opts.baseLabel, opts.targetLabel),
+    );
 }

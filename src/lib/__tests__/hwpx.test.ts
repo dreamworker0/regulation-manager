@@ -5,9 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import { unzipSync, strFromU8 } from 'fflate';
 import { writeFileSync } from 'node:fs';
-import { blockXml, buildHwpx, CHAR, PARA, xmlText, type Block } from '../hwpx/build';
-import { regulationBlocks } from '../exportHwpx';
+import { blockXml, buildHwpx, CHAR, PARA, BORDER, TEXT_WIDTH, TEXT_WIDTH_LANDSCAPE, columnWidths, layoutTable, xmlText, type Block, type TextBlock } from '../hwpx/build';
+import { comparisonBlocks, regulationBlocks } from '../exportHwpx';
 import type { DisplayArticle } from '../../components/regulation/articleView';
+import { serializeRichNote } from '../../../shared/regulation';
 
 const art = (id: string, type: string, number: string, title: string, body: string, extra: Partial<DisplayArticle> = {}): DisplayArticle =>
     ({ id, order: 0, type, number, title, body, note: '', parent: '', ...extra }) as DisplayArticle;
@@ -24,7 +25,21 @@ const commit = { version: 'v1.0', effective: '2026-11-01', approved: '2026-10-28
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 
 describe('regulationBlocks', () => {
-    const blocks = regulationBlocks('복무규정', commit, rows);
+    // 이 조문들에는 별지 표가 없어 모두 글 블록이다
+    const blocks = regulationBlocks('복무규정', commit, rows) as TextBlock[];
+
+    it('별지 표는 칸 합치기·머리 칸을 살린 한글 표 블록이 된다', () => {
+        const note = serializeRichNote({
+            version: 1,
+            plainNote: '',
+            originalHistory: [],
+            tables: [{ caption: '수당', rows: [[{ text: '구분', rowspan: 1, colspan: 2, header: true }], [{ text: '가', rowspan: 1, colspan: 1, header: false }, { text: '나', rowspan: 1, colspan: 1, header: false }]] }],
+        });
+        const withTable = regulationBlocks('복무규정', commit, [art('a9', '조', '제9조', '수당', '수당은 별표와 같다.', { note })]);
+        const table = withTable.find((b) => b.kind === 'table');
+        expect(table).toMatchObject({ kind: 'table', repeatHeader: true });
+        expect(table && table.kind === 'table' && table.rows[0]?.[0]).toMatchObject({ text: '구분', colspan: 2, header: true });
+    });
 
     it('제목·버전·사유 다음에 조문이 온다', () => {
         expect(blocks.slice(0, 3).map((b) => b.kind)).toEqual(['title', 'meta', 'body']);
@@ -90,5 +105,95 @@ describe('HWPX 묶음', () => {
         const blocks: Block[] = regulationBlocks('복무규정', commit, rows);
         writeFileSync(`${out}/plain.hwpx`, buildHwpx({ blocks }));
         writeFileSync(`${out}/logo.hwpx`, buildHwpx({ blocks, header: { orgName: '테스트복지관', logo: { bytes: PNG, type: 'png', width: 96, height: 32 } } }));
+        // 별지 표: 머리줄(가로 합치기) + 세로 합치기
+        writeFileSync(
+            `${out}/table.hwpx`,
+            buildHwpx({
+                blocks: [
+                    { kind: 'title', runs: [{ text: '별표 1 수당 지급 기준', style: 'title' }] },
+                    {
+                        kind: 'table',
+                        repeatHeader: true,
+                        rows: [
+                            [{ text: '구분', header: true, rowspan: 2 }, { text: '지급액', header: true, colspan: 2 }],
+                            [{ text: '정규직', header: true }, { text: '계약직', header: true }],
+                            [{ text: '가족수당' }, { text: '배우자 4만원\n자녀 2만원' }, { text: '같음' }],
+                            [{ text: '식대' }, { text: '20만원', colspan: 2 }],
+                        ],
+                    },
+                ],
+            }),
+        );
+        // 신구조문대비표 (가로 쪽)
+        writeFileSync(
+            `${out}/compare.hwpx`,
+            buildHwpx({
+                landscape: true,
+                header: { orgName: '테스트복지관', logo: null },
+                blocks: comparisonBlocks({
+                    regulationName: '복무규정',
+                    baseLabel: 'v1.0 (시행 2026-11-01)',
+                    targetLabel: '작업 초안',
+                    reason: '휴가 일수 조정',
+                    warning: null,
+                    groups: [
+                        {
+                            rootId: 'a2',
+                            label: '제2조(휴가)',
+                            before: [{ text: '제2조(휴가)', indent: 0, articleId: 'a2', changed: false }, { text: '① 연차휴가는 15일로 한다.', indent: 1, articleId: 'h1', changed: true }],
+                            after: [{ text: '제2조(휴가)', indent: 0, articleId: 'a2', changed: false }, { text: '① 연차휴가는 20일로 한다.', indent: 1, articleId: 'h1', changed: true }],
+                            changes: [],
+                            summary: '수정: ①(본문)',
+                        },
+                    ],
+                }),
+            }),
+        );
+    });
+});
+
+describe('한글 표', () => {
+    const rows = [
+        [{ text: '구분', header: true, rowspan: 2 }, { text: '지급액', header: true, colspan: 2 }],
+        [{ text: '정규직', header: true }, { text: '계약직', header: true }],
+        [{ text: '식대' }, { text: '20만원', colspan: 2 }],
+    ];
+
+    it('칸 합치기로 가려지는 자리를 건너뛰며 열 번호를 매긴다', () => {
+        const { cells, colCount, rowCount } = layoutTable(rows);
+        expect([colCount, rowCount]).toEqual([3, 3]);
+        expect(cells.map((c) => `${c.row}:${c.col}:${c.rowspan}x${c.colspan}`)).toEqual(['0:0:2x1', '0:1:1x2', '1:1:1x1', '1:2:1x1', '2:0:1x1', '2:1:1x2']);
+    });
+
+    it('표 끝을 넘는 세로 합치기는 남은 줄 수로 줄인다', () => {
+        expect(layoutTable([[{ text: 'a', rowspan: 5 }]]).cells[0]?.rowspan).toBe(1);
+    });
+
+    it('열 너비는 비율대로 나누고 합이 본문 너비와 정확히 같다', () => {
+        const w = columnWidths(3, [38, 38, 24], TEXT_WIDTH_LANDSCAPE);
+        expect(w.reduce((a, b) => a + b, 0)).toBe(TEXT_WIDTH_LANDSCAPE);
+        expect(w[0]).toBe(w[1]);
+        expect(columnWidths(3).reduce((a, b) => a + b, 0)).toBe(TEXT_WIDTH);
+    });
+
+    it('합친 칸에 cellSpan과 합친 너비를 적고, 머리 칸은 음영 테두리·머리줄 반복', () => {
+        let id = 1;
+        const xml = blockXml({ kind: 'table', rows, repeatHeader: true }, () => id++);
+        expect(xml).toContain('rowCnt="3" colCnt="3"');
+        expect(xml).toContain('repeatHeader="1"');
+        expect(xml).toContain('<hp:cellAddr colAddr="1" rowAddr="0"/><hp:cellSpan colSpan="2" rowSpan="1"/>');
+        expect(xml).toContain(`header="1" hasMargin="0" protect="0" editable="0" dirty="1" borderFillIDRef="${BORDER.tableHead}"`);
+        expect(xml.match(/<hp:tc /g)).toHaveLength(6);
+        expect(xml).toContain(`paraPrIDRef="${PARA.cellHead}"`);
+    });
+
+    it('신구조문대비표는 가로 쪽이고, 표가 가로 본문 너비를 쓴다', () => {
+        const blocks = comparisonBlocks({ regulationName: '복무규정', baseLabel: 'v1', targetLabel: '초안', reason: '', warning: '시행일이 지난 개정입니다', groups: [] });
+        const files = unzipSync(buildHwpx({ blocks, landscape: true }));
+        const sec = strFromU8(files['Contents/section0.xml']!);
+        expect(sec).toContain('landscape="NARROWLY"');
+        expect(sec).toContain(`<hp:sz width="${TEXT_WIDTH_LANDSCAPE}"`);
+        expect(sec).toContain('※ 시행일이 지난 개정입니다');
+        expect(sec).toContain('개정 내용 및 사유');
     });
 });

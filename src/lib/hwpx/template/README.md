@@ -4,7 +4,7 @@
 
 | 파일 | 내용 |
 |---|---|
-| `header.xml` | 글꼴·글자 모양·문단 모양 정의. `build.ts`의 `PARA`·`CHAR` 번호가 여기를 가리킵니다. |
+| `header.xml` | 글꼴·글자 모양·문단 모양·테두리 정의. `build.ts`의 `PARA`·`CHAR`·`BORDER`(표 칸 실선, 머리 칸 음영) 번호가 여기를 가리킵니다. |
 | `section-head.xml` | 본문의 첫 문단(쪽 크기 A4·여백 등 구역 설정). `<!--HEADER-->` 자리에 머리말(로고·기관명)이 들어갑니다. |
 | `content.hpf` | 파일 목록. 로고가 있으면 `BinData/BIN0001.*`를 추가합니다. |
 | 나머지 | `version.xml`, `settings.xml`, `META-INF/*` — 그대로 씁니다. |

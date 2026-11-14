@@ -17,9 +17,11 @@ import contentHpf from './template/content.hpf?raw';
 import sectionHead from './template/section-head.xml?raw';
 
 /** template/header.xml의 문단 모양 번호 */
-export const PARA = { body: 0, title: 20, meta: 21, heading: 22, jo: 23, hang: 24, ho: 25, mok: 26, header: 27 } as const;
+export const PARA = { body: 0, title: 20, meta: 21, heading: 22, jo: 23, hang: 24, ho: 25, mok: 26, header: 27, cell: 11, cellHead: 28 } as const;
 /** template/header.xml의 글자 모양 번호 */
-export const CHAR = { normal: 7, bold: 8, title: 9, meta: 10, heading: 11, history: 12, org: 13, warn: 14 } as const;
+export const CHAR = { normal: 7, bold: 8, title: 9, meta: 10, heading: 11, history: 12, org: 13, warn: 14, cell: 15, cellBold: 16 } as const;
+/** template/header.xml의 테두리 번호 — 표 칸(검은 실선), 머리 칸(실선 + 옅은 음영) */
+export const BORDER = { tableLine: 4, tableHead: 5 } as const;
 
 export type ParaKind = keyof typeof PARA;
 export type CharKind = keyof typeof CHAR;
@@ -28,10 +30,25 @@ export interface Run {
     text: string;
     style: CharKind;
 }
-export interface Block {
-    kind: ParaKind;
+export interface TextBlock {
+    kind: Exclude<ParaKind, 'cell' | 'cellHead'>;
     runs: Run[];
 }
+export interface TableCell {
+    text: string;
+    header?: boolean;
+    rowspan?: number;
+    colspan?: number;
+}
+export interface TableBlock {
+    kind: 'table';
+    rows: TableCell[][];
+    /** 열 너비 비율 (없으면 똑같이) */
+    colWeights?: number[];
+    /** 첫 줄이 머리줄이면 쪽이 넘어가도 반복한다 */
+    repeatHeader?: boolean;
+}
+export type Block = TextBlock | TableBlock;
 export interface HwpxLogo {
     bytes: Uint8Array;
     type: 'png' | 'jpg';
@@ -43,12 +60,16 @@ export interface HwpxInput {
     blocks: Block[];
     /** 머리말 — 기관명(+로고). 없으면 머리말을 넣지 않는다 */
     header?: { orgName: string; logo: HwpxLogo | null };
+    /** 가로 쪽 (신구조문대비표) */
+    landscape?: boolean;
 }
 
 /** 1px(96dpi) = 75 HWPUNIT (7200 HWPUNIT = 1인치) */
 export const PX_TO_HWPUNIT = 75;
-/** A4에서 좌우 여백 30mm를 뺀 본문 너비 — 틀(section-head)의 pagePr와 같아야 한다 */
-const TEXT_WIDTH = 42520;
+/** A4(59528×84186)에서 좌우 여백 30mm(8504×2)를 뺀 본문 너비 — 틀(section-head)의 pagePr와 같아야 한다 */
+export const TEXT_WIDTH = 42520;
+/** 가로 쪽 본문 너비 — 긴 변 84186에서 같은 좌우 여백을 뺀다 */
+export const TEXT_WIDTH_LANDSCAPE = 84186 - 8504 * 2;
 
 /** XML 1.0에서 쓸 수 없는 제어 문자를 지우고 특수문자를 바꾼다 */
 export function xmlText(s: string): string {
@@ -65,11 +86,93 @@ function runXml(r: Run): string {
     return `<hp:run charPrIDRef="${CHAR[r.style]}">${t ? `<hp:t>${t}</hp:t>` : '<hp:t/>'}</hp:run>`;
 }
 
+export interface PlacedCell extends Required<Omit<TableCell, 'text' | 'header'>> {
+    text: string;
+    header: boolean;
+    row: number;
+    col: number;
+}
+
+/**
+ * 표 칸의 위치 잡기 — 칸 합치기(rowspan·colspan)로 가려지는 자리를 건너뛰며 열 번호를 매긴다.
+ * HWPX는 가려지는 칸을 아예 쓰지 않고, 합친 칸에 cellSpan과 합친 크기를 적는다.
+ */
+export function layoutTable(rows: TableCell[][]): { cells: PlacedCell[]; colCount: number; rowCount: number } {
+    const taken = new Set<string>();
+    const cells: PlacedCell[] = [];
+    let colCount = 0;
+    rows.forEach((row, r) => {
+        let c = 0;
+        for (const cell of row) {
+            while (taken.has(`${r}:${c}`)) c++;
+            const rowspan = Math.max(1, Math.min(cell.rowspan ?? 1, rows.length - r));
+            const colspan = Math.max(1, cell.colspan ?? 1);
+            for (let i = 0; i < rowspan; i++) for (let j = 0; j < colspan; j++) taken.add(`${r + i}:${c + j}`);
+            cells.push({ text: cell.text, header: !!cell.header, rowspan, colspan, row: r, col: c });
+            c += colspan;
+            colCount = Math.max(colCount, c);
+        }
+    });
+    for (const k of taken) colCount = Math.max(colCount, Number(k.split(':')[1]) + 1);
+    return { cells, colCount, rowCount: rows.length };
+}
+
+const CELL_HEIGHT = 282;
+/** 칸 안 여백 — 좌우 1.8mm, 위아래 1mm (0.5mm는 글자가 테두리에 붙어 보였다) */
+const CELL_MARGIN = '<hp:cellMargin left="510" right="510" top="283" bottom="283"/>';
+
+/** 열 너비 — 본문 너비를 비율대로 나누고 반올림 오차는 마지막 열에 몰아 합이 정확히 맞게 */
+export function columnWidths(colCount: number, weights?: number[], total = TEXT_WIDTH): number[] {
+    const w = Array.from({ length: colCount }, (_, i) => Math.max(0.0001, weights?.[i] ?? 1));
+    const sum = w.reduce((a, b) => a + b, 0);
+    const out = w.map((x) => Math.floor((total * x) / sum));
+    out[colCount - 1]! += total - out.reduce((a, b) => a + b, 0);
+    return out;
+}
+
+function tableXml(t: TableBlock, nextId: () => number, textWidth: number): string {
+    if (!t.rows.length) return '';
+    const { cells, colCount, rowCount } = layoutTable(t.rows);
+    const widths = columnWidths(colCount, t.colWeights, textWidth);
+    const rowsXml = Array.from({ length: rowCount }, (_, r) =>
+        cells
+            .filter((c) => c.row === r)
+            .map((c) => {
+                const width = widths.slice(c.col, c.col + c.colspan).reduce((a, b) => a + b, 0);
+                const para = c.header ? 'cellHead' : 'cell';
+                const ch = c.header ? 'cellBold' : 'cell';
+                const lines = (c.text || '').split('\n');
+                const ps = lines
+                    .map((l) => `<hp:p id="${nextId()}" paraPrIDRef="${PARA[para]}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${runXml({ text: l, style: ch })}</hp:p>`)
+                    .join('');
+                return (
+                    `<hp:tc name="" header="${c.header ? 1 : 0}" hasMargin="0" protect="0" editable="0" dirty="1" borderFillIDRef="${c.header ? BORDER.tableHead : BORDER.tableLine}">` +
+                    `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="CENTER" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${ps}</hp:subList>` +
+                    `<hp:cellAddr colAddr="${c.col}" rowAddr="${c.row}"/><hp:cellSpan colSpan="${c.colspan}" rowSpan="${c.rowspan}"/>` +
+                    `<hp:cellSz width="${width}" height="${CELL_HEIGHT * c.rowspan}"/>${CELL_MARGIN}</hp:tc>`
+                );
+            })
+            .join(''),
+    )
+        .map((tcs) => `<hp:tr>${tcs}</hp:tr>`)
+        .join('');
+    const id = nextId();
+    return (
+        `<hp:p id="${nextId()}" paraPrIDRef="${PARA.body}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${CHAR.normal}">` +
+        `<hp:tbl id="${id}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="${t.repeatHeader ? 1 : 0}" rowCnt="${rowCount}" colCnt="${colCount}" cellSpacing="0" borderFillIDRef="${BORDER.tableLine}" noAdjust="0">` +
+        `<hp:sz width="${textWidth}" widthRelTo="ABSOLUTE" height="${CELL_HEIGHT * rowCount}" heightRelTo="ABSOLUTE" protect="0"/>` +
+        `<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>` +
+        `<hp:outMargin left="0" right="0" top="0" bottom="0"/><hp:inMargin left="510" right="510" top="283" bottom="283"/>` +
+        `${rowsXml}</hp:tbl></hp:run></hp:p>`
+    );
+}
+
 /**
  * 문단 하나 — 글 안의 줄바꿈은 같은 모양의 문단으로 나눈다(한글에서 가장 안전한 방식).
- * 그래서 문단 하나가 여러 <hp:p>가 될 수 있다.
+ * 그래서 문단 하나가 여러 <hp:p>가 될 수 있다. 표 블록은 표 하나를 담은 문단이 된다.
  */
-export function blockXml(b: Block, nextId: () => number): string {
+export function blockXml(b: Block, nextId: () => number, textWidth = TEXT_WIDTH): string {
+    if (b.kind === 'table') return tableXml(b, nextId, textWidth);
     const lines: Run[][] = [[]];
     for (const r of b.runs) {
         const parts = r.text.split('\n');
@@ -103,12 +206,12 @@ function picXml(logo: HwpxLogo, id: number): string {
     );
 }
 
-function headerCtrlXml(header: NonNullable<HwpxInput['header']>, nextId: () => number): string {
+function headerCtrlXml(header: NonNullable<HwpxInput['header']>, nextId: () => number, textWidth: number): string {
     const pic = header.logo ? `<hp:run charPrIDRef="${CHAR.org}">${picXml(header.logo, nextId())}</hp:run>` : '';
     const name = runXml({ text: `${header.logo ? '  ' : ''}${header.orgName}`, style: 'org' });
     return (
         `<hp:ctrl><hp:header id="${nextId()}" applyPageType="BOTH">` +
-        `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" textWidth="${TEXT_WIDTH}" textHeight="4252" hasTextRef="0" hasNumRef="0">` +
+        `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" textWidth="${textWidth}" textHeight="4252" hasTextRef="0" hasNumRef="0">` +
         `<hp:p id="${nextId()}" paraPrIDRef="${PARA.header}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${pic}${name}</hp:p>` +
         `</hp:subList></hp:header></hp:ctrl>`
     );
@@ -117,7 +220,7 @@ function headerCtrlXml(header: NonNullable<HwpxInput['header']>, nextId: () => n
 /** 미리보기 글 (Preview/PrvText.txt) — 앞부분만 */
 export function previewText(blocks: Block[], max = 1000): string {
     return blocks
-        .map((b) => b.runs.map((r) => r.text).join(''))
+        .map((b) => (b.kind === 'table' ? b.rows.map((r) => r.map((c) => c.text).join('\t')).join('\r\n') : b.runs.map((r) => r.text).join('')))
         .join('\r\n')
         .slice(0, max);
 }
@@ -126,8 +229,11 @@ export function previewText(blocks: Block[], max = 1000): string {
 export function buildHwpxFiles(input: HwpxInput): Zippable {
     let id = 1;
     const nextId = () => id++;
-    const header = input.header?.orgName ? headerCtrlXml(input.header, nextId) : '';
-    const section = sectionHead.replace('<!--HEADER-->', header) + input.blocks.map((b) => blockXml(b, nextId)).join('') + '</hs:sec>';
+    const textWidth = input.landscape ? TEXT_WIDTH_LANDSCAPE : TEXT_WIDTH;
+    const header = input.header?.orgName ? headerCtrlXml(input.header, nextId, textWidth) : '';
+    // 가로 쪽: 한글은 용지 크기는 그대로 두고 landscape="NARROWLY"로 돌린다
+    const head = input.landscape ? sectionHead.replace('landscape="WIDELY"', 'landscape="NARROWLY"') : sectionHead;
+    const section = head.replace('<!--HEADER-->', header) + input.blocks.map((b) => blockXml(b, nextId, textWidth)).join('') + '</hs:sec>';
     const logo = input.header?.orgName ? input.header.logo : null;
     const hpf = logo
         ? contentHpf.replace(

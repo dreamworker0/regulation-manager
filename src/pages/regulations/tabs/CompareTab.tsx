@@ -9,7 +9,7 @@ import { applyCorrections, prepareComparison, type Article } from '../../../../s
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { errorMessage } from '../../../lib/callables';
-import { downloadComparisonDocx } from '../../../lib/exportDocx';
+import { FormatMenu } from '../../../components/regulation/FormatMenu';
 import { useBranding } from '../../../lib/orgLogo';
 import { useHistorySources } from './useVersionView';
 import { Card, Notice, Spinner } from '../../../components/common/ui';
@@ -92,17 +92,23 @@ export default function CompareTab() {
                 </div>
                 <div className="mt-3 flex gap-2">
                     <button type="button" className="btn-secondary" disabled={!result?.ok} onClick={() => window.print()}>인쇄·PDF</button>
-                    <button
-                        type="button"
-                        className="btn-secondary"
+                    {/* 규정 보기와 같은 [HWPX 저장 ▾] — 신구조문대비표는 한글 표·가로 쪽 */}
+                    <FormatMenu
+                        primaryLabel="HWPX 저장"
                         disabled={!result?.ok}
-                        onClick={() =>
-                            result?.ok &&
-                            void downloadComparisonDocx({ regulationName: reg.name, baseLabel: labelOf(base), targetLabel: labelOf(target), reason: result.reason, warning: result.warning, groups: result.result.groups, branding })
+                        onError={setError}
+                        items={
+                            result?.ok
+                                ? (() => {
+                                      const opts = { regulationName: reg.name, baseLabel: labelOf(base), targetLabel: labelOf(target), reason: result.reason, warning: result.warning, groups: result.result.groups, branding };
+                                      return [
+                                          { key: 'hwpx', label: 'HWPX', hint: '한글 문서 (가로)', run: async () => (await import('../../../lib/exportHwpx')).downloadComparisonHwpx(opts) },
+                                          { key: 'docx', label: 'DOCX', hint: '워드 문서 (가로)', run: async () => (await import('../../../lib/exportDocx')).downloadComparisonDocx(opts) },
+                                      ];
+                                  })()
+                                : []
                         }
-                    >
-                        DOCX 저장
-                    </button>
+                    />
                 </div>
             </Card>
 
