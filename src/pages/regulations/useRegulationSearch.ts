@@ -1,13 +1,13 @@
 /**
  * 규정 목록의 전체 조문 검색 — 검색을 처음 할 때 규정마다 "오늘 시행 중인 버전"을 한 번 불러 둔다.
- * 본문 계산은 규정 보기 화면(ViewTab)과 같은 엔진(buildVersionView)이라 보이는 글과 검색 대상이 같다.
+ * 본문은 규정 보기 화면(ViewTab)과 같은 기준(그 확정본 + 정정 반영)이라 보이는 글과 검색 대상이 같다.
  * 초안은 넣지 않는다(일반 직원은 확정본만 볼 수 있다 — 누구에게나 같은 결과).
  */
 import { useCallback, useRef, useState } from 'react';
 import { collection, getDocs, orderBy, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { buildVersionView, todayKST } from '../../../shared/regulation';
-import { loadHistorySources, type CommitMeta, type RegulationMeta } from '../../lib/regulationData';
+import { todayKST } from '../../../shared/regulation';
+import { loadCurrentArticles, type CommitMeta, type RegulationMeta } from '../../lib/regulationData';
 import { errorMessage } from '../../lib/callables';
 import type { SearchSource } from '../../lib/regulationSearch';
 import { effectiveMetaAt } from './tabs/useVersionView';
@@ -17,9 +17,8 @@ async function loadCurrent(orgId: string, reg: RegulationMeta): Promise<SearchSo
     const commits = snap.docs.map((d) => d.data() as CommitMeta);
     const effective = effectiveMetaAt(commits, todayKST());
     if (!effective) return { regId: reg.id, regName: reg.name, rows: [] };
-    const sources = await loadHistorySources(orgId, reg.id, commits);
-    const view = buildVersionView(sources, effective.id);
-    return { regId: reg.id, regName: reg.name, rows: view.rows };
+    // 오늘 시행 중인 확정본 하나와 그 정정만 읽는다 — 검색은 연혁 표기·삭제 행을 쓰지 않는다
+    return { regId: reg.id, regName: reg.name, rows: await loadCurrentArticles(orgId, reg.id, effective) };
 }
 
 export function useRegulationSearchSources(orgId: string | null, regs: RegulationMeta[]) {

@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, where, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import {
+    applyCorrections,
+    compareOrderId,
     hashArticles,
     type Article,
     type CommitChange,
@@ -186,6 +188,19 @@ export async function loadHistorySources(orgId: string, regId: string, commits: 
         specialHistory: special.docs.map((d) => d.data() as SpecialHistoryRecord),
         preservedHistory: preserved.docs.map((d) => d.data() as PreservedHistoryRecord),
     };
+}
+
+/**
+ * 확정본 하나의 지금 조문(정정 반영) — 연혁 표기가 필요 없는 검색·단순 정정용 경량 로더.
+ * 그 확정본의 묶음과 그 확정본에 대한 정정만 읽는다. 결과는 buildVersionView의 (삭제 행이 아닌) 행과 같은 글이다.
+ * 예전에는 검색 한 번에 모든 규정의 모든 확정본 묶음과 전체 이력을 내려받았다(2026-11-14 검토).
+ */
+export async function loadCurrentArticles(orgId: string, regId: string, meta: CommitMeta): Promise<Article[]> {
+    const [rec, corr] = await Promise.all([
+        loadCommitRecord(orgId, regId, meta),
+        getDocs(query(collection(db, `${regPath(orgId, regId)}/corrections`), where('commitId', '==', meta.id))),
+    ]);
+    return applyCorrections(rec, corr.docs.map((d) => d.data() as CorrectionRecord)).sort(compareOrderId);
 }
 
 /** 조직 사용자 목록 (편집자 지정용) */

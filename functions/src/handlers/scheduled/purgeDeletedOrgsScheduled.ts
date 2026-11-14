@@ -1,6 +1,7 @@
 /**
  * purgeDeletedOrgsScheduled — 매일 새벽 3시 30분(KST), 삭제 후 30일이 지난 기관을 파기한다.
- * 이어서 만든 지 30일이 지난 연습용 규정도 지운다(purgeOldPracticeRegulations).
+ * 이어서 만든 지 30일이 지난 연습용 규정(purgeOldPracticeRegulations)과, 아무도 가리키지 않는 초안 리비전·
+ * 실패한 확정 묶음(purgeStaleRegulationData)도 지운다.
  *
  * 대상: organizations.status == 'deleted' 이고 deletedAt이 30일 이상 지난 기관.
  * (시스템관리자의 기관 삭제와 기관관리자의 서비스 해지가 같은 모양이다.)
@@ -15,6 +16,7 @@ import { db } from "../../core/firebase";
 import { log, recordHeartbeat } from "../../utils/helpers";
 import { isPurgeDue, purgeOrganizationData, type PurgeBucket } from "../../services/organization/purgeOrganizationData";
 import { purgeOldPracticeRegulations } from "../../services/organization/purgePracticeRegulations";
+import { purgeStaleRegulationData } from "../../services/organization/purgeStaleRegulationData";
 
 export async function purgeDueOrganizations(bucket: PurgeBucket, now = Date.now()) {
     const snap = await db.collection("organizations").where("status", "==", "deleted").get();
@@ -42,18 +44,24 @@ export async function purgeDueOrganizations(bucket: PurgeBucket, now = Date.now(
 export const purgeDeletedOrgsScheduled = onSchedule(
     { schedule: "30 3 * * *", timeZone: "Asia/Seoul", region: "asia-northeast3", retryCount: 0, memory: "512MiB", timeoutSeconds: 540 },
     async () => {
+        const r = await purgeDueOrganizations(getStorage().bucket() as unknown as PurgeBucket);
+        log("INFO", "purgeDeletedOrgs", "삭제 기관 파기 배치 끝", { candidates: r.candidates, purged: r.purged.length, failed: r.failed.length });
+        // heartbeat는 본 작업(기관 파기)이 예외 없이 끝났을 때만 남긴다 — 예전에는 finally에서 남겨 실패해도
+        // 상태 점검에 '정상'으로 보였다(2026-11-14). 아래 부가 정리의 실패는 본 작업 결과와 따로 기록한다.
+        await recordHeartbeat("orgPurge");
+        // 이어서: 만든 지 30일이 지난 연습용 규정 삭제
         try {
-            const r = await purgeDueOrganizations(getStorage().bucket() as unknown as PurgeBucket);
-            log("INFO", "purgeDeletedOrgs", "삭제 기관 파기 배치 끝", { candidates: r.candidates, purged: r.purged.length, failed: r.failed.length });
-            // 이어서: 만든 지 30일이 지난 연습용 규정 삭제 (실패해도 위 결과·heartbeat에는 영향 없음)
-            try {
-                const p = await purgeOldPracticeRegulations(db);
-                log("INFO", "purgeDeletedOrgs", "연습용 규정 정리 끝", p);
-            } catch (err) {
-                log("ERROR", "purgeDeletedOrgs", "연습용 규정 정리 실패", { error: (err as Error).message });
-            }
-        } finally {
-            await recordHeartbeat("orgPurge");
+            const p = await purgeOldPracticeRegulations(db);
+            log("INFO", "purgeDeletedOrgs", "연습용 규정 정리 끝", p);
+        } catch (err) {
+            log("ERROR", "purgeDeletedOrgs", "연습용 규정 정리 실패", { error: (err as Error).message });
+        }
+        // 이어서: 아무도 가리키지 않는 초안 리비전·실패한 확정 묶음 정리
+        try {
+            const s = await purgeStaleRegulationData(db);
+            log("INFO", "purgeDeletedOrgs", "규정 저장소 찌꺼기 정리 끝", s);
+        } catch (err) {
+            log("ERROR", "purgeDeletedOrgs", "규정 저장소 찌꺼기 정리 실패", { error: (err as Error).message });
         }
     },
 );

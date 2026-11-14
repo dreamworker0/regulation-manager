@@ -15,11 +15,13 @@ async function runDiscordBriefing(db: FirebaseFirestore.Firestore) {
     const kstNow = toKSTDate();
     const dayOfWeek = kstNow.getDay();
 
-    // --- 1. 매일: 가입 후 3일 경과 & 미작성 기관 체크 ---
+    // --- 1. 평일: 가입 후 3일 경과 & 미작성 기관 체크 ---
+    // 평일(월~금)에만 돌므로 토·일요일에 3일째가 되는 기관(화·수요일 가입)은 매일 3~4일 창으로는 빠진다.
+    // 월요일에는 3~6일 전으로 넓혀 주말 몫까지 본다(2026-11-14 검토).
     const threeDaysAgo = new Date();
     threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
     const fourDaysAgo = new Date();
-    fourDaysAgo.setDate(fourDaysAgo.getDate() - 4);
+    fourDaysAgo.setDate(fourDaysAgo.getDate() - (dayOfWeek === 1 ? 6 : 4));
 
     const inactiveSnap = await db.collection("organizations")
         .where("status", "==", "approved")

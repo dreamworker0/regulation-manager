@@ -94,11 +94,13 @@ export function captureError(error: unknown, context: Record<string, unknown> = 
     // 두 경로를 분리한다 — URL 미설정 방어는 sendDiscordAlert가 이미 한다.
     if (!IS_TEST) {
         const message = error instanceof Error ? error.message : String(error);
-        sendDiscordAlert({
-            title: "🚨 Cloud Functions Exception",
-            description: `**Error:** ${message}\n\n**Context:**\n\`\`\`json\n${JSON.stringify(context, null, 2)}\n\`\`\``.substring(0, 3999),
-            color: 16711680,
-        }).catch(() => {});
+        trackAlert(
+            sendDiscordAlert({
+                title: "🚨 Cloud Functions Exception",
+                description: `**Error:** ${message}\n\n**Context:**\n\`\`\`json\n${JSON.stringify(context, null, 2)}\n\`\`\``.substring(0, 3999),
+                color: 16711680,
+            }),
+        );
     }
 
     const sentry = getSentry();
@@ -127,11 +129,13 @@ export function captureError(error: unknown, context: Record<string, unknown> = 
  */
 export function captureWarning(message: string, context: Record<string, unknown> = {}): void {
     if (!IS_TEST) {
-        sendDiscordAlert({
-            title: "⚠️ Cloud Functions Warning",
-            description: `**Warning:** ${message}\n\n**Context:**\n\`\`\`json\n${JSON.stringify(context, null, 2)}\n\`\`\``.substring(0, 3999),
-            color: 16753920, // 주황(0xFFA500) — 빨강(Exception)과 한눈에 구분된다
-        }).catch(() => {});
+        trackAlert(
+            sendDiscordAlert({
+                title: "⚠️ Cloud Functions Warning",
+                description: `**Warning:** ${message}\n\n**Context:**\n\`\`\`json\n${JSON.stringify(context, null, 2)}\n\`\`\``.substring(0, 3999),
+                color: 16753920, // 주황(0xFFA500) — 빨강(Exception)과 한눈에 구분된다
+            }),
+        );
     }
 
     const sentry = getSentry();
@@ -147,6 +151,17 @@ export function captureWarning(message: string, context: Record<string, unknown>
  * Cloud Functions의 짧은 수명주기에서 이벤트가 유실되지 않도록 보장.
  */
 export async function flushSentry(timeoutMs = 2000): Promise<void> {
-    if (!_sentry) return;
-    await _sentry.flush(timeoutMs);
+    // Discord 알림도 함께 기다린다 — 응답을 보낸 뒤에는 Cloud Run이 CPU를 거의 주지 않아
+    // 보내다 만 웹훅이 사라질 수 있었다(2026-11-14). 오래 걸리면 timeoutMs에서 그만 기다린다.
+    const alerts = pendingAlerts.size
+        ? Promise.race([Promise.allSettled([...pendingAlerts]), new Promise((r) => setTimeout(r, timeoutMs))])
+        : Promise.resolve();
+    await Promise.all([alerts, _sentry ? _sentry.flush(timeoutMs) : Promise.resolve()]);
+}
+
+/** 아직 끝나지 않은 Discord 알림 — flushSentry가 기다린다 */
+const pendingAlerts = new Set<Promise<void>>();
+function trackAlert(p: Promise<void>): void {
+    const done = p.catch(() => {}).finally(() => pendingAlerts.delete(done));
+    pendingAlerts.add(done);
 }

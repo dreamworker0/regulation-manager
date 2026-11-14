@@ -30,6 +30,8 @@ export async function sendDiscordAlert({
 
     try {
         const response = await fetch(url, {
+            // 웹훅이 응답하지 않아도 함수가 매달리지 않게(호출부는 flushSentry 등으로 기다린다)
+            signal: AbortSignal.timeout(5000),
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

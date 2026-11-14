@@ -3,11 +3,11 @@
  * 새 버전을 만들지 않고, 버전·승인일·시행일·개정 연혁은 그대로다. 원본 스냅샷도 바뀌지 않는다.
  * 제목·본문·비고만 고칠 수 있다. 의미가 바뀌는지는 시스템이 판단하지 않는다 — 담당자가 확인한다.
  */
-import { useMemo, useState } from 'react';
-import { applyCorrections, isRichNote, type Article } from '../../../../shared/regulation';
+import { useEffect, useState } from 'react';
+import { isRichNote, type Article } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
-import { useHistorySources } from './useVersionView';
+import { loadCurrentArticles } from '../../../lib/regulationData';
 import { articleHead } from '../../../components/regulation/articleView';
 import { Card, Notice, Spinner } from '../../../components/common/ui';
 
@@ -23,11 +23,20 @@ const LABEL = { title: '제목', body: '본문', note: '비고' } as const;
 export default function CorrectionTab() {
     const { orgId, reg, commits } = useReg();
     const head = commits[commits.length - 1]!;
-    const { sources, error } = useHistorySources(orgId, reg.id, commits, reg.correctionSeq);
-    const rows = useMemo<Article[]>(() => {
-        const rec = sources?.commits.find((c) => c.id === head.id);
-        return rec ? applyCorrections(rec, sources?.corrections) : [];
-    }, [sources, head.id]);
+    // 최신 확정본 하나만 고치므로 그 묶음과 정정만 읽는다(전체 연혁은 필요 없다). 정정이 반영되면 다시 읽는다.
+    const [rows, setRows] = useState<Article[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    useEffect(() => {
+        let alive = true;
+        setError(null);
+        loadCurrentArticles(orgId, reg.id, head)
+            .then((r) => alive && setRows(r))
+            .catch((e) => alive && setError(errorMessage(e)));
+        return () => {
+            alive = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [orgId, reg.id, head.id, reg.correctionSeq]);
 
     const [articleId, setArticleId] = useState('');
     const [edit, setEdit] = useState({ title: '', body: '', note: '' });
@@ -37,9 +46,9 @@ export default function CorrectionTab() {
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(null);
 
-    const current = rows.find((a) => a.id === articleId);
+    const current = rows?.find((a) => a.id === articleId);
     function pick(id: string) {
-        const a = rows.find((x) => x.id === id);
+        const a = rows?.find((x) => x.id === id);
         setArticleId(id);
         setPlan(null);
         setMsg(null);
@@ -86,7 +95,7 @@ export default function CorrectionTab() {
     }
 
     if (error) return <Notice tone="error">{error}</Notice>;
-    if (!sources) return <Spinner />;
+    if (!rows) return <Spinner />;
 
     return (
         <div className="space-y-4">
