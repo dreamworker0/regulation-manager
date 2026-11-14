@@ -127,19 +127,27 @@ export function dataUrlBytes(dataUrl: string): { bytes: Uint8Array; type: 'png' 
     return { bytes, type: head?.includes('image/png') ? 'png' : 'jpg' };
 }
 
-/** 출력 머리에 쓸 기관명·로고 (DOCX·HWPX 버튼에서 쓴다) — 불러오는 중이면 기관명이 빈 문자열 */
-export function useBranding(orgId: string | null): { orgName: string; logo: OrgLogo | null } {
+/**
+ * 출력 머리에 쓸 기관명·로고 (DOCX·HWPX 버튼에서 쓴다) — 불러오는 중이면 기관명이 빈 문자열.
+ * 같은 기관 문서에서 '기능 사용' 설정(features)도 함께 읽는다 — 저장 메뉴의 Google 문서 항목이 쓴다.
+ */
+export function useBranding(orgId: string | null): { orgName: string; logo: OrgLogo | null; googleDocs: boolean } {
     const logo = useOrgLogo(orgId);
     const [orgName, setOrgName] = useState('');
+    const [googleDocs, setGoogleDocs] = useState(false);
     useEffect(() => {
         if (!orgId) return;
         let alive = true;
         getDoc(doc(db, 'organizations', orgId))
-            .then((s) => alive && setOrgName((s.data()?.name as string) ?? ''))
+            .then((s) => {
+                if (!alive) return;
+                setOrgName((s.data()?.name as string) ?? '');
+                setGoogleDocs(s.data()?.features?.googleDocsExport === true);
+            })
             .catch(() => undefined);
         return () => {
             alive = false;
         };
     }, [orgId]);
-    return { orgName, logo: logo ?? null };
+    return { orgName, logo: logo ?? null, googleDocs };
 }

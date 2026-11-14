@@ -95,7 +95,7 @@ export default function ViewTab() {
                     <button type="button" className="btn-secondary" onClick={() => window.print()} disabled={!view?.commit}>
                         인쇄·PDF
                     </button>
-                    <SaveMenu regulationName={reg.name} commit={view?.commit ? effective : null} rows={view?.rows ?? []} branding={branding} onError={setSaveError} onSaved={(f) => recordExport(orgId, reg.id, f, 'view')} />
+                    <SaveMenu regulationName={reg.name} commit={view?.commit ? effective : null} rows={view?.rows ?? []} branding={branding} onError={setSaveError} onSaved={(f) => recordExport(orgId, reg.id, f, 'view')} googleDocs={branding.googleDocs} />
                 </div>
             </div>
 

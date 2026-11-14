@@ -17,6 +17,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/orgTypes';
 import { FeedbackDialog } from '../../components/common/FeedbackDialog';
 import { prepareLogo, printSize, removeOrgLogo, saveOrgLogo, useOrgLogo } from '../../lib/orgLogo';
+import { isGoogleDocsExportEnabled } from '../../lib/exportGoogleDocs';
 import { Card, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
 
 interface OrgDoc {
@@ -27,6 +28,8 @@ interface OrgDoc {
     status?: string;
     createdAt?: Timestamp | null;
     approvedAt?: Timestamp | null;
+    /** 기능 사용 — 일부 기관만 쓰는 기능은 기관관리자가 켠다(기본 꺼짐) */
+    features?: { googleDocsExport?: boolean };
 }
 
 const REASONS = [
@@ -51,6 +54,41 @@ function Section({ title, children }: { title: string; children: React.ReactNode
             <h2 className="text-sm font-semibold text-surface-500 dark:text-surface-400">{title}</h2>
             {children}
         </section>
+    );
+}
+
+/**
+ * 기능 사용 — Google 문서로 열기 (features.googleDocsExport, 기본 꺼짐)
+ * 운영 준비(VITE_GOOGLE_DOCS_EXPORT)가 끝난 경우에만 보인다. 켜면 규정 보기 › [HWPX 저장 ▾]에 항목이 생긴다.
+ */
+function FeaturesCard({ orgId, initial, setFlash }: { orgId: string; initial: boolean; setFlash: (f: { tone: 'success' | 'error'; text: string }) => void }) {
+    const [on, setOn] = useState(initial);
+    const [busy, setBusy] = useState(false);
+    async function toggle(next: boolean) {
+        setBusy(true);
+        try {
+            await updateDoc(doc(db, 'organizations', orgId), { 'features.googleDocsExport': next });
+            setOn(next);
+            setFlash({ tone: 'success', text: next ? 'Google 문서로 열기를 켰습니다. 규정 보기의 [HWPX 저장 ▾]에서 쓸 수 있습니다.' : 'Google 문서로 열기를 껐습니다.' });
+        } catch (e) {
+            setFlash({ tone: 'error', text: `바꾸지 못했습니다. (${errorMessage(e)})` });
+        } finally {
+            setBusy(false);
+        }
+    }
+    return (
+        <Card>
+            <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" role="switch" className="mt-1 h-5 w-5 shrink-0 accent-primary-600" checked={on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} />
+                <span className="min-w-0">
+                    <span className="block font-semibold text-surface-900 dark:text-surface-100">Google 문서로 열기</span>
+                    <span className="mt-1 block text-sm text-surface-500 dark:text-surface-400">
+                        규정 보기 › [HWPX 저장 ▾]에 &lsquo;Google 문서로 열기&rsquo;가 생깁니다. 누른 직원의 Google 드라이브에 확정본이 Google 문서로
+                        만들어집니다. 처음 한 번 Google 권한 창에서 허용하면 되고, 이 앱이 만든 파일에만 접근합니다.
+                    </span>
+                </span>
+            </label>
+        </Card>
     );
 }
 
@@ -283,6 +321,12 @@ export default function AdminSettingsPage() {
                     </Card>
                     {user && <LogoCard orgId={orgId} orgName={org.name ?? ''} uid={user.uid} setFlash={setFlash} />}
                 </Section>
+
+                {isGoogleDocsExportEnabled() && (
+                    <Section title="기능 사용">
+                        <FeaturesCard orgId={orgId} initial={org.features?.googleDocsExport === true} setFlash={setFlash} />
+                    </Section>
+                )}
 
                 <Section title="앱 정보">
                     <Card>

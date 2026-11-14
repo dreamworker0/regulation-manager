@@ -7,7 +7,10 @@
 | Firebase 프로젝트 | 완료 | `regulation-socialprism`, 계정 ehsheh@gmail.com |
 | Blaze 요금제 | 완료 | 결제 계정 연결됨 |
 | Firestore | 완료 | asia-northeast3, 관리형 주간 백업 98일 |
-| Storage | 완료 | asia-northeast3 |
+| Storage | 완료 | asia-northeast3, 소프트 삭제 7일 |
+| Firestore 삭제 방지 | 완료 | 2026-11-14 delete protection 켬 |
+| Google 문서로 열기 | 완료 | 2026-11-14 Drive API·`drive.file` 범위·운영 스위치 켬, 기관별 토글(설정 › 기능 사용, 기본 꺼짐) |
+| 원격 저장소 | 완료 | GitHub `dreamworker0/regulation-manager`(비공개) — Actions 없음, 배포는 이 PC에서 |
 | Google 로그인 | 완료 | 승인 도메인에 `regulation.socialprism.co.kr` 추가함 |
 | 웹 앱 등록 | 완료 | 설정값은 `.env.local`(git 제외) |
 | App Check | 완료 | reCAPTCHA Enterprise 키 `6Lf0KxYu…`(공개값) 생성·등록, 프런트 연결 |
@@ -89,6 +92,8 @@ npm run dev:emulator
 ## 5. Google 문서로 열기 켜기 (선택)
 
 규정 보기 › [HWPX 저장 ▾] 메뉴의 "Google 문서로 열기"는 확정본 DOCX를 사용자의 Google 드라이브에 올려 Google 문서로 바꿉니다. 권한은 `drive.file`(이 앱이 만든 파일에만 접근)입니다. 아래 준비가 끝나기 전에는 메뉴에 보이지 않습니다.
+
+**2026-11-14 운영 준비 완료(1~3).** 운영 스위치를 켠 뒤에도 기관마다 기관관리자가 **설정 › 기능 사용 › Google 문서로 열기**를 켜야 메뉴가 생깁니다(`organizations/{id}.features.googleDocsExport`, 기본 꺼짐).
 
 1. Google Cloud 콘솔(`regulation-socialprism`) → API 및 서비스 → 라이브러리 → **Google Drive API** 사용 설정
 2. API 및 서비스 → OAuth 동의 화면 → 범위(데이터 액세스) → `https://www.googleapis.com/auth/drive.file` 추가

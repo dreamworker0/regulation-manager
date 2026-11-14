@@ -1,7 +1,7 @@
 /**
  * 확정본 파일 저장 — 기본은 [HWPX 저장], ▾ 메뉴에서 DOCX·Google 문서·TXT·HTML·MD를 고른다.
  * 모든 형식이 같은 내용(제목·버전·사유·조문·연혁·별지)이고, 설정의 출력 로고와 기관명이 머리에 들어간다.
- * Google 문서는 운영 준비가 끝나 VITE_GOOGLE_DOCS_EXPORT=true 일 때만 보인다(lib/exportGoogleDocs).
+ * Google 문서는 운영 준비가 끝나 VITE_GOOGLE_DOCS_EXPORT=true 이고(lib/exportGoogleDocs), 기관이 설정 › 기능 사용에서 켰을 때만 보인다.
  */
 import type { CommitMeta } from '../../lib/regulationData';
 import type { DisplayArticle } from './articleView';
@@ -30,6 +30,7 @@ export function SaveMenu({
     disabled,
     onError,
     onSaved,
+    googleDocs,
 }: {
     regulationName: string;
     commit: CommitMeta | null;
@@ -38,6 +39,8 @@ export function SaveMenu({
     disabled?: boolean;
     onError: (message: string) => void;
     onSaved?: (key: string) => void;
+    /** 기관 설정 › 기능 사용 › Google 문서로 열기 (features.googleDocsExport, 기본 꺼짐) */
+    googleDocs?: boolean;
 }) {
     const items: FormatItem[] = commit
         ? [
@@ -53,7 +56,7 @@ export function SaveMenu({
                   hint: '워드 문서',
                   run: async () => (await import('../../lib/exportDocx')).downloadRegulationDocx(regulationName, commit, rows, branding),
               },
-              ...(isGoogleDocsExportEnabled()
+              ...(isGoogleDocsExportEnabled() && googleDocs
                   ? [
                         {
                             key: 'gdoc',
