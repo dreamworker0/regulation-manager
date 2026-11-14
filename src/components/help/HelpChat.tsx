@@ -2,7 +2,7 @@
  * 사용법 도우미 창 — 설명서(shared/help/guide.ts)에 근거해 Gemini가 답한다(서버 askHelp).
  *
  * 대화는 이 탭에만 남는다(AppShell이 들고 있어 창을 닫았다 열어도 이어진다). 서버는 질문·답을 저장하지 않는다.
- * 어디서든 openHelpChat()으로 연다(왼쪽 메뉴 '사용법 묻기', 사용 안내 페이지).
+ * 어디서든 openHelpChat()으로 연다(오른쪽 아래 '사용법 묻기' 버튼은 AppShell, 사용 안내 페이지 상자).
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';

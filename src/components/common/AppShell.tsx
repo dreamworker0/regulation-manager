@@ -237,15 +237,9 @@ export function AppShell() {
                         </>
                     )}
                     {orgId && (
-                        <>
-                            <MenuLink to="/app/help" icon={ICON.help}>
-                                사용 안내
-                            </MenuLink>
-                            <button type="button" onClick={() => setChatOpen(true)} className="sidebar-link min-h-[44px] w-full">
-                                <Icon d={ICON.chat} />
-                                사용법 묻기
-                            </button>
-                        </>
+                        <MenuLink to="/app/help" icon={ICON.help}>
+                            사용 안내
+                        </MenuLink>
                     )}
                     {isSuperAdmin && (
                         <>
@@ -304,12 +298,27 @@ export function AppShell() {
                     <span className="truncate font-semibold">운영규정 관리</span>
                     {orgName && <span className="badge-neutral truncate">{orgName}</span>}
                 </header>
-                <main className="mx-auto w-full max-w-6xl px-4 py-6">
+                {/* 아래쪽 여백 — 오른쪽 아래 도우미 버튼이 페이지 끝 내용을 가리지 않게 */}
+                <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 print:pb-6">
                     {orgId && <PrintHeader orgId={orgId} orgName={orgName} />}
                     {orgId && <BroadcastBanner />}
                     <Outlet />
                 </main>
             </div>
+            {orgId && !chatOpen && (
+                // 사용법 도우미 — 어느 화면에서나 오른쪽 아래. 좁은 화면은 아이콘만
+                <button
+                    type="button"
+                    onClick={() => setChatOpen(true)}
+                    aria-label="사용법 묻기"
+                    title="사용법 묻기"
+                    className="fixed bottom-4 right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-primary-600 px-4 text-white shadow-lg ring-1 ring-black/5 hover:bg-primary-700 sm:bottom-6 sm:right-6 sm:px-5 print:hidden"
+                >
+                    <Icon d={ICON.chat} className="h-6 w-6" />
+                    <span className="hidden font-semibold sm:inline">사용법 묻기</span>
+                    {chatTurns.length > 0 && <span className="h-2 w-2 rounded-full bg-amber-300" aria-hidden title="이어서 물어볼 대화가 있습니다" />}
+                </button>
+            )}
             {chatOpen && orgId && <HelpChat turns={chatTurns} setTurns={setChatTurns} onClose={() => setChatOpen(false)} />}
             {feedbackOpen && user && orgId && (
                 <FeedbackDialog

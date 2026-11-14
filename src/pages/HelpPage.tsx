@@ -77,7 +77,7 @@ export default function HelpPage() {
                 <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-800 dark:bg-primary-900/20">
                     <div className="min-w-0 flex-1">
                         <p className="font-semibold text-primary-900 dark:text-primary-100">찾는 내용이 없으면 물어보세요</p>
-                        <p className="text-sm text-primary-900/80 dark:text-primary-100/80">사용법 도우미가 이 설명서 내용으로 답합니다. 왼쪽 메뉴 &lsquo;사용법 묻기&rsquo;로도 열 수 있습니다.</p>
+                        <p className="text-sm text-primary-900/80 dark:text-primary-100/80">사용법 도우미가 이 설명서 내용으로 답합니다. 어느 화면에서나 오른쪽 아래 &lsquo;사용법 묻기&rsquo; 버튼으로도 열 수 있습니다.</p>
                     </div>
                     <button type="button" className="btn-secondary" onClick={openHelpChat}>
                         사용법 묻기
