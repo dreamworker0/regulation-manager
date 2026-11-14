@@ -217,7 +217,7 @@ export default function LandingPage() {
                             </li>
                         ))}
                     </ol>
-                    <div className="mt-6 rounded-2xl border border-surface-200 dark:border-surface-700 bg-surface-100/60 p-5 text-sm text-surface-600 dark:text-surface-300">
+                    <div className="mt-6 rounded-2xl border border-surface-200 dark:border-surface-700 bg-surface-100/60 dark:bg-surface-800/50 p-5 text-sm text-surface-600 dark:text-surface-300">
                         <p className="font-semibold text-surface-800 dark:text-surface-200">이용 대상</p>
                         <p className="mt-1">
                             사회복지기관과 비영리단체가 대상이며, 기관 인증을 거쳐 무료로 제공합니다. 영리 기업과 종교단체·학교·병원은
