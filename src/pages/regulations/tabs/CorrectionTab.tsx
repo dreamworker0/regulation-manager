@@ -149,8 +149,8 @@ export default function CorrectionTab() {
                     <h2 className="font-semibold">정정 전후</h2>
                     {plan.fields.map((f) => (
                         <div key={f} className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                            <div className="rounded bg-red-50 dark:bg-red-900/20 p-2"><b>{LABEL[f]} (전)</b><p className="whitespace-pre-wrap">{plan.before[f]}</p></div>
-                            <div className="rounded bg-accent-50 dark:bg-accent-900/20 p-2"><b>{LABEL[f]} (후)</b><p className="whitespace-pre-wrap">{plan.after[f]}</p></div>
+                            <div className="diff-del rounded p-2 pl-3"><b>{LABEL[f]} (전)</b><p className="whitespace-pre-wrap">{plan.before[f]}</p></div>
+                            <div className="diff-add rounded p-2 pl-3"><b>{LABEL[f]} (후)</b><p className="whitespace-pre-wrap">{plan.after[f]}</p></div>
                         </div>
                     ))}
                     <p className="mt-3 text-sm text-surface-500 dark:text-surface-400">

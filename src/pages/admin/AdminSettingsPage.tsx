@@ -31,7 +31,7 @@ interface OrgDoc {
     createdAt?: Timestamp | null;
     approvedAt?: Timestamp | null;
     /** 기능 사용 — 일부 기관만 쓰는 기능은 기관관리자가 켠다(기본 꺼짐) */
-    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean; aiImportCleanup?: boolean; lawCheck?: boolean; lawReview?: boolean };
+    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean; aiImportCleanup?: boolean; lawReview?: boolean };
 }
 
 const REASONS = [
@@ -64,7 +64,7 @@ function FeatureToggle({
     setFlash,
 }: {
     orgId: string;
-    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup' | 'lawCheck' | 'lawReview';
+    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup' | 'lawReview';
     initial: boolean;
     title: string;
     children: React.ReactNode;
@@ -347,18 +347,6 @@ export default function AdminSettingsPage() {
                     <div className="space-y-3">
                         <FeatureToggle
                             orgId={orgId}
-                            field="lawCheck"
-                            initial={org.features?.lawCheck === true}
-                            title="인용 법령 확인"
-                            onText="인용 법령 확인을 켰습니다. 규정 보기의 '인용 법령'에서 쓸 수 있습니다."
-                            offText="인용 법령 확인을 껐습니다."
-                            setFlash={setFlash}
-                        >
-                            규정 보기에 &lsquo;인용 법령&rsquo; 상자가 생겨, 규정이 인용한 「법령」 제N조를 법제처 국가법령정보센터의 현행 법령과 맞춰 봅니다. 조문
-                            원문, 현행 법령에 없는 조문, 규정 승인 뒤 개정된 법령을 알려 줍니다. 법제처에는 법령 이름과 조문 번호만 보냅니다.
-                        </FeatureToggle>
-                        <FeatureToggle
-                            orgId={orgId}
                             field="lawReview"
                             initial={org.features?.lawReview === true}
                             title="법령 대조 점검 (AI)"
@@ -367,8 +355,9 @@ export default function AdminSettingsPage() {
                             setFlash={setFlash}
                         >
                             규정 보기에 &lsquo;법령 대조 점검&rsquo; 상자가 생깁니다. 법령 이름을 적지 않은 조항도 AI가 관련 법령 조문을 찾고, 법제처의 현행
-                            조문과 비교해 법 기준에 어긋날 수 있는 곳을 짚어 줍니다. 규정의 편집자와 기관관리자만 쓸 수 있으며, 누르면 규정 조문이 Google
-                            Gemini로 전송되고 저장하지 않습니다. 결과는 검토 참고용이며 법률 자문이 아닙니다.
+                            조문과 비교해 법 기준에 어긋날 수 있는 곳을 짚어 줍니다. 규정에 적힌 「법령」 제N조가 현행 법령에 없거나 규정 승인 뒤 개정된
+                            경우도 알려 줍니다. 규정의 편집자와 기관관리자만 쓸 수 있으며, 누르면 규정 조문이 Google Gemini로 전송되고 저장하지 않습니다(법제처에는
+                            법령 이름과 조문 번호만 보냅니다). 결과는 검토 참고용이며 법률 자문이 아닙니다.
                         </FeatureToggle>
                         <FeatureToggle
                             orgId={orgId}

@@ -204,7 +204,7 @@ export function pickCommitFor<T extends { id: string; sequence: number; effectiv
     return upcoming ? { commit: upcoming, pending: true } : null;
 }
 
-/** 그날 시행 중인 버전(없으면 시행 예정)의 조문 — 규정 질문 답변·인용 법령 확인이 함께 쓴다 */
+/** 그날 시행 중인 버전(없으면 시행 예정)의 조문 — 규정 질문 답변·법령 대조 점검이 함께 쓴다 */
 export async function loadCurrentRows(
     orgId: string,
     regId: string,

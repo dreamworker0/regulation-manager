@@ -101,7 +101,7 @@ service cloud.firestore {
       allow create: if isSuperAdmin() && !('consent' in request.resource.data);
       // 기관관리자는 설정 화면에서 쓰는 필드만 바꾼다(허용 목록, 2026-11-14 검토):
       //   adminEmail·phone, address는 비어 있을 때 한 번만(심사 때 확인한 주소를 바꾸지 못하게),
-      //   features는 '기능 사용' 토글(googleDocsExport·aiRevisionSummary·aiRegulationQa·aiImportCleanup·lawCheck·lawReview)만. 기관 이름은 시스템관리자만 바꾼다.
+      //   features는 '기능 사용' 토글(googleDocsExport·aiRevisionSummary·aiRegulationQa·aiImportCleanup·lawReview)만. 기관 이름은 시스템관리자만 바꾼다.
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
                     && (
                       isSuperAdmin()
@@ -110,7 +110,7 @@ service cloud.firestore {
                           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['address'])
                               || resource.data.get('address', '') == '')
                           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['features'])
-                              || request.resource.data.features.diff(resource.data.get('features', {})).affectedKeys().hasOnly(['googleDocsExport', 'aiRevisionSummary', 'aiRegulationQa', 'aiImportCleanup', 'lawCheck', 'lawReview'])))
+                              || request.resource.data.features.diff(resource.data.get('features', {})).affectedKeys().hasOnly(['googleDocsExport', 'aiRevisionSummary', 'aiRegulationQa', 'aiImportCleanup', 'lawReview'])))
                     );
       allow delete: if isSuperAdmin();
 

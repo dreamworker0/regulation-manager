@@ -7,6 +7,8 @@
  * 3) AI가 규정 조문과 받은 법령 원문만 놓고 비교해 '어긋남'(법보다 불리·반대)과 '확인 필요'(예외·조건에 따라 다름)를 짚는다.
  *    근거는 실제로 받은 법령 조문만 인정한다(없는 열쇠는 버린다).
  *
+ * - 본문 인용이 법제처에 없으면 알리고, 비교한 법령이 규정 승인일 뒤에 개정 시행되었으면 '검토 필요'로 표시한다
+ *   (2026-11-15 따로 있던 '인용 법령 확인'(checkRegulationLaws)을 이 점검에 합쳤다).
  * - 법률 자문이 아니다 — 화면에 '검토 참고용'으로 밝히고, 판단은 담당자가 법령 원문으로 한다.
  * - 기관 기능 토글(features.lawReview, 기본 꺼짐), 그 규정의 편집자·기관관리자만(검토 업무라서).
  * - 규정 조문이 Google Gemini로 전송된다(저장하지 않음). 법제처에는 법령 이름·조문 번호만 보낸다.
@@ -23,7 +25,7 @@ import { getRegulation } from "../regulation/store";
 import { buildCorpus, loadCurrentRows, type CorpusItem } from "../regulation/aiQa";
 import { allLawCitations, isValidDate, todayKST, type Article } from "../../../shared/regulation";
 import { getLawArticle, LawApiError, lawKey, lawUrl, searchLaw, type LawArticle, type LawHit } from "./lawApi";
-import { cached } from "./lawCheck";
+import { cached } from "./lawCache";
 
 export const LAW_REVIEW_FEATURE = "lawReview";
 export const REVIEW_CORPUS_MAX = 40_000;
@@ -137,6 +139,8 @@ export interface FetchedLaw {
     url: string;
     items: string[];
     cited: boolean;
+    /** 법령의 지금 시행일이 규정 승인일보다 뒤 — 규정을 만든 뒤 법이 바뀌었다 */
+    changedAfterReg: boolean;
 }
 
 export function buildReviewPrompt(items: readonly CorpusItem[], laws: readonly FetchedLaw[]): string {
@@ -218,7 +222,8 @@ export interface ReviewDeps {
 const ymd = (s: string) => (/^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : s);
 
 /** 점검 전체(AI·법제처는 넘겨받은 함수로 — 테스트에서 바꿔 끼운다) */
-export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps) {
+/** approved: 규정 확정본의 승인일(YYYY-MM-DD) — 그 뒤에 개정 시행된 법령을 표시한다 */
+export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, approved = "") {
     const { items, partial } = reviewItems(rows);
     const cited = citedRefs(rows, items);
     const suggested = items.length ? parseSuggestions(await deps.ai(buildSuggestPrompt(items, cited)), items) : [];
@@ -246,6 +251,7 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps) {
                 url: lawUrl(hit.name, r.jo, r.branch),
                 items: r.items,
                 cited: r.cited,
+                changedAfterReg: !!approved && ymd(hit.effective) > approved,
             });
         } catch (err) {
             if (err instanceof LawApiError && err.message.includes("인증키")) throw err;
@@ -266,6 +272,7 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps) {
             effective: l.effective,
             url: l.url,
             cited: l.cited,
+            changedAfterReg: l.changedAfterReg,
             items: l.items.map((k) => byKey.get(k)).filter((x): x is CorpusItem => !!x).map((it) => ({ articleId: it.articleId, label: it.label })),
         })),
     };
@@ -301,7 +308,7 @@ export const reviewRegulationLaws = onCall(
                 ai: (prompt) => generateAiContent(prompt, undefined, undefined, { responseMimeType: "application/json", temperature: 0.1 }),
                 search: (name) => cached(`search:${lawKey(name)}`, () => searchLaw(name, oc)),
                 article: (mst, jo, branch) => cached(`article:${mst}:${jo}:${branch}`, () => getLawArticle(mst, jo, branch, oc)),
-            });
+            }, cur.approved);
             log("INFO", "reviewRegulationLaws", "법령 대조 점검", { orgId, regId, checked: r.checked.length, findings: r.findings.length, notFound: r.notFound.length, partial: r.partial });
             return { version: cur.version, approved: cur.approved, pending: cur.pending, effective: cur.effective, ...r };
         } catch (err) {

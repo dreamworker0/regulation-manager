@@ -2,6 +2,7 @@
  * 법령 대조 점검 — 규정 조문을 관련 상위 법령의 현행 조문과 비교해 어긋날 수 있는 곳을 짚는다(서버 reviewRegulationLaws, 2026-11-14).
  * 기관이 설정 › 기능 사용 › '법령 대조 점검'을 켰고, 이 규정의 편집자·기관관리자일 때만 보인다. 누를 때만 부른다.
  * AI 결과라 검토 참고용으로만 보여 주고, 근거 법령 원문을 함께 연다.
+ * 규정에 적힌 인용이 법제처에 없는 것, 규정 승인 뒤 개정 시행된 법령도 함께 알린다(2026-11-15 '인용 법령'을 합침).
  */
 import { useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
@@ -28,10 +29,12 @@ interface Checked {
     effective: string;
     url: string;
     cited: boolean;
+    changedAfterReg?: boolean;
     items: Place[];
 }
 interface Result {
     version: string | null;
+    approved?: string;
     pending?: boolean;
     effective?: string;
     findings: Finding[];
@@ -79,6 +82,7 @@ export function LawReviewPanel({ orgId, regId, date, canEdit }: { orgId: string;
     }
 
     const conflicts = result?.findings.filter((f) => f.level === 'conflict').length ?? 0;
+    const changed = result?.checked.filter((c) => c.changedAfterReg) ?? [];
     const checks = (result?.findings.length ?? 0) - conflicts;
 
     return (
@@ -164,6 +168,22 @@ export function LawReviewPanel({ orgId, regId, date, canEdit }: { orgId: string;
                         </p>
                     )}
 
+                    {changed.length > 0 && (
+                        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100">
+                            <p className="font-medium">규정 승인({result.approved}) 뒤에 개정 시행된 법령 — 검토 필요</p>
+                            <ul className="mt-1 list-inside list-disc">
+                                {changed.map((c) => (
+                                    <li key={c.key}>
+                                        <a className="underline underline-offset-2" href={c.url} target="_blank" rel="noopener noreferrer">
+                                            {c.name} {c.label}
+                                        </a>{' '}
+                                        (현행 시행 {c.effective}) · <Places items={c.items} prefix="관련 규정:" />
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+
                     {result.checked.length > 0 && (
                         <details className="rounded-lg bg-surface-50 px-3 py-2 dark:bg-surface-950">
                             <summary className="cursor-pointer text-sm font-medium">비교한 법령 조문 {result.checked.length}개</summary>
@@ -176,6 +196,7 @@ export function LawReviewPanel({ orgId, regId, date, canEdit }: { orgId: string;
                                                     {c.name} {c.label}
                                                 </span>{' '}
                                                 <span className="badge-neutral">{c.cited ? '규정에 적힌 인용' : 'AI가 찾은 관련 조문'}</span>
+                                                {c.changedAfterReg && <span className="badge-warning ml-1">승인 뒤 개정</span>}
                                             </summary>
                                             <p className="mt-2 whitespace-pre-wrap break-keep text-sm leading-relaxed">{c.text}</p>
                                             <p className={`mt-1 text-xs ${muted}`}>

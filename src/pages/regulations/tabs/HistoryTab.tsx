@@ -121,8 +121,8 @@ export default function HistoryTab() {
                                                 </div>
                                                 {(ch.kind === '수정' || ch.kind === '이동') && (
                                                     <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                                                        <div className="rounded bg-red-50 dark:bg-red-900/20 p-2"><Value a={ch.before} /></div>
-                                                        <div className="rounded bg-accent-50 dark:bg-accent-900/20 p-2"><Value a={ch.after} /></div>
+                                                        <div className="diff-del rounded p-2 pl-3"><Value a={ch.before} /></div>
+                                                        <div className="diff-add rounded p-2 pl-3"><Value a={ch.after} /></div>
                                                     </div>
                                                 )}
                                             </li>

@@ -188,7 +188,7 @@ export default function CompareTab() {
                                         {[g.before, g.after].map((lines, k) => (
                                             <td key={k} className="border border-surface-200 dark:border-surface-700 p-2">
                                                 {lines.map((l, i) => (
-                                                    <p key={i} className={`whitespace-pre-wrap ${l.changed ? (k === 0 ? 'bg-red-50 dark:bg-red-900/20' : 'bg-accent-50 dark:bg-accent-900/20') : ''}`} style={{ paddingLeft: `${l.indent}rem` }}>
+                                                    <p key={i} className={`whitespace-pre-wrap ${l.changed ? (k === 0 ? 'diff-del' : 'diff-add') : ''}`} style={{ paddingLeft: `${l.indent}rem` }}>
                                                         {l.text}
                                                     </p>
                                                 ))}

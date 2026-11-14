@@ -160,7 +160,6 @@ describe('기관 문서 — 기관관리자는 설정 화면 필드만 (2026-11-
         await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { features: { aiRevisionSummary: true } }, { merge: true }));
         await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { features: { aiRegulationQa: true } }, { merge: true }));
         await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { features: { aiImportCleanup: true } }, { merge: true }));
-        await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { features: { lawCheck: true } }, { merge: true }));
         await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { features: { lawReview: true } }, { merge: true }));
     });
     it('이름·초대코드·상태·다른 기능 값은 못 바꾼다', async () => {

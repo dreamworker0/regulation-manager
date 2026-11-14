@@ -247,6 +247,17 @@
     @apply bg-primary-50 text-primary-700 shadow-sm dark:bg-primary-900/30 dark:text-primary-300;
   }
 
+  /* 바뀐 부분 강조 — 신구대비·연혁·정정 전후(2026-11-15: 다크 모드에서 red-900/20은 배경과 거의 같아 티가 나지 않았다).
+     색만으로 구분하지 않도록 왼쪽 막대도 함께 그린다. 인쇄는 밝은 모드로 바뀌어 연한 배경이 쓰인다. */
+  .diff-del {
+    @apply bg-red-50 dark:bg-red-500/25;
+    box-shadow: inset 3px 0 0 var(--color-red-400);
+  }
+  .diff-add {
+    @apply bg-accent-50 dark:bg-accent-500/25;
+    box-shadow: inset 3px 0 0 var(--color-accent-500);
+  }
+
   /* 스피너 */
   .spinner {
     @apply animate-spin rounded-full border-2 border-surface-200 border-t-primary-600 dark:border-surface-700 dark:border-t-primary-400;

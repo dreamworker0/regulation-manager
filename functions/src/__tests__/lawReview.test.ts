@@ -12,7 +12,7 @@ jest.mock("../utils/rateLimit", () => ({}));
 jest.mock("../utils/helpers", () => ({ log: jest.fn(), wrapCallableHandler: (_n: string, _o: unknown, h: unknown) => h }));
 jest.mock("../regulation/access", () => ({}));
 jest.mock("../regulation/store", () => ({}));
-jest.mock("../law/lawCheck", () => ({ cached: jest.fn() }));
+jest.mock("../law/lawCache", () => ({ cached: jest.fn() }));
 
 import { buildReviewPrompt, buildSuggestPrompt, citedRefs, parseReview, parseSuggestions, reviewItems, reviewLaws, type FetchedLaw } from "../law/lawReview";
 import { LawApiError, type LawHit } from "../law/lawApi";
@@ -76,7 +76,7 @@ describe("AI 후보 읽기", () => {
 
 describe("AI 비교 결과 읽기", () => {
     const { items } = reviewItems(ROWS);
-    const laws: FetchedLaw[] = [{ key: "L1", name: "근로기준법", label: "제60조(연차 유급휴가)", text: "15일의 유급휴가", effective: "2026-10-08", url: "u", items: ["#3"], cited: true }];
+    const laws: FetchedLaw[] = [{ key: "L1", name: "근로기준법", label: "제60조(연차 유급휴가)", text: "15일의 유급휴가", effective: "2026-10-08", url: "u", items: ["#3"], cited: true, changedAfterReg: false }];
     it("받은 법령·보낸 조문만 인정하고 어긋남을 먼저 둔다", () => {
         const text = JSON.stringify({
             findings: [
@@ -104,11 +104,15 @@ describe("reviewLaws", () => {
             .fn()
             .mockResolvedValueOnce(JSON.stringify({ refs: [{ law: "근로기준법", article: "제50조", items: ["#2"] }, { law: "없는법", article: "제1조", items: ["#1"] }, { law: "근로기준법", article: "제60조", items: ["#3"] }] }))
             .mockResolvedValueOnce(JSON.stringify({ findings: [{ level: "conflict", items: ["#3"], law: "L1", regulation: "10일", lawRule: "15일", reason: "법보다 적다" }] }));
-        const r = await reviewLaws(ROWS, {
-            ai: (p) => (prompts.push(p), ai(p)),
-            search: async (name) => (name === "근로기준법" ? HIT : null),
-            article: async (_mst, jo) => (jo === 50 || jo === 60 ? ARTICLE(jo) : null),
-        });
+        const r = await reviewLaws(
+            ROWS,
+            {
+                ai: (p) => (prompts.push(p), ai(p)),
+                search: async (name) => (name === "근로기준법" ? HIT : null),
+                article: async (_mst, jo) => (jo === 50 || jo === 60 ? ARTICLE(jo) : null),
+            },
+            "2026-01-01",
+        );
         expect(r.checked.map((c) => [c.key, c.label, c.cited, c.items.map((i) => i.label)])).toEqual([
             ["L1", "제60조(조문)", true, ["제5조(연차)"]],
             ["L2", "제50조(조문)", false, ["제3조(근무시간)"]],
@@ -117,6 +121,8 @@ describe("reviewLaws", () => {
         expect(r.findings).toHaveLength(1);
         expect(prompts[1]).toContain("[L2] 근로기준법 제50조(조문)");
         expect(r.checked[0]!.effective).toBe("2026-10-08");
+        // 법령 시행일(2026-10-08)이 규정 승인일(2026-01-01)보다 뒤 — 규정을 만든 뒤 법이 바뀌었다
+        expect(r.checked.map((c) => c.changedAfterReg)).toEqual([true, true]);
     });
 
     it("본문 인용이 법제처에 없으면 알리고, 비교할 법령이 없으면 비교를 부르지 않는다", async () => {

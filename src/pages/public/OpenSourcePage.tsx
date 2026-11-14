@@ -27,7 +27,7 @@ const FEATURED: Item[] = [
         url: 'https://github.com/chrisryugj/korean-law-mcp',
         license: 'MIT',
         copyright: 'Copyright (c) 2025 Chris',
-        use: '법제처 OPEN API를 부르는 방식을 참고했고, 봇 차단 경로 복원과 조문 내용 펼치기 코드를 옮겨 와 인용 법령 확인·법령 대조 점검에 씁니다.',
+        use: '법제처 OPEN API를 부르는 방식을 참고했고, 봇 차단 경로 복원과 조문 내용 펼치기 코드를 옮겨 와 법령 대조 점검에 씁니다.',
     },
 ];
 
@@ -78,7 +78,7 @@ export default function OpenSourcePage() {
                     <a className={`font-semibold ${link}`} href="https://open.law.go.kr/" target="_blank" rel="noopener noreferrer">
                         법제처 국가법령정보센터 OPEN API
                     </a>{' '}
-                    — 인용 법령 확인과 법령 대조 점검의 법령 이름·시행일·조문 원문은 법제처 국가법령정보센터에서 받습니다(현행 법령, 하루 단위로 새로
+                    — 법령 대조 점검의 법령 이름·시행일·조문 원문은 법제처 국가법령정보센터에서 받습니다(현행 법령, 하루 단위로 새로
                     받음). 법령 원문은{' '}
                     <a className={link} href="https://www.law.go.kr/" target="_blank" rel="noopener noreferrer">
                         국가법령정보센터
