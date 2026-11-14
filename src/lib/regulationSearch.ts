@@ -56,14 +56,21 @@ export function matchesTerms(text: string, terms: string[]): boolean {
 
 const head = (r: Pick<Row, 'type' | 'number' | 'title'>) => (r.type === '조' ? `${r.number}${r.title ? `(${r.title})` : ''}` : [r.number, r.title].filter(Boolean).join(' '));
 
+/**
+ * 단어 하나의 정규식 원문 — 글자 사이 띄어쓰기를 허용한다. 검색은 띄어쓰기를 무시하므로("출장비"로 "출장 비"를 찾음)
+ * 발췌 위치와 강조도 같은 기준이어야 한다. 예전에는 원문 그대로 찾아 발췌가 엉뚱한 곳을 보이고 강조가 빠졌다(2026-11-14).
+ */
+const termSource = (t: string) =>
+    [...t.replace(/\s+/g, '')].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*');
+
 /** 본문에서 첫 단어가 나오는 곳 앞뒤를 잘라 보여 준다 */
 export function makeSnippet(body: string, terms: string[], radius = 40): string {
     const text = body.replace(/\s+/g, ' ').trim();
     if (text.length <= radius * 2) return text;
-    const lower = text.toLowerCase();
     let at = -1;
     for (const t of terms) {
-        at = lower.indexOf(t);
+        if (!t) continue;
+        at = text.search(new RegExp(termSource(t), 'i'));
         if (at >= 0) break;
     }
     if (at < 0) return `${text.slice(0, radius * 2)}…`;
@@ -101,9 +108,9 @@ export function searchRegulations(sources: SearchSource[], q: string, perRegulat
     return groups;
 }
 
-/** 강조 표시용 — 단어별 정규식 (띄어쓰기 없는 원문 조각에만 맞는다) */
+/** 강조 표시용 — 단어별 정규식 (글자 사이 띄어쓰기 허용 — 검색과 같은 기준) */
 export function termsPattern(q: string): RegExp | null {
     const terms = searchTerms(q);
     if (!terms.length) return null;
-    return new RegExp(`(${terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+    return new RegExp(`(${terms.map(termSource).join('|')})`, 'gi');
 }

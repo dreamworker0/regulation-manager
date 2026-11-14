@@ -9,6 +9,8 @@ import { errorMessage } from '../../../lib/callables';
 
 export function useHistorySources(orgId: string, regId: string, commits: CommitMeta[], refreshKey: unknown) {
     const [sources, setSources] = useState<HistorySources | null>(null);
+    // 개수만 보면 확정본 구성이 바뀌어도(개수가 같으면) 다시 읽지 않는다 — ID 목록으로 본다
+    const commitKey = commits.map((c) => c.id).join(',');
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         let alive = true;
@@ -20,7 +22,7 @@ export function useHistorySources(orgId: string, regId: string, commits: CommitM
             alive = false;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [orgId, regId, commits.length, refreshKey]);
+    }, [orgId, regId, commitKey, refreshKey]);
     return { sources, error };
 }
 

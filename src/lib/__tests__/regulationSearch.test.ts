@@ -34,6 +34,11 @@ describe('검색어 처리', () => {
         expect('제3조(목적)'.replace(termsPattern('(목적)')!, '[$1]')).toBe('제3조[(목적)]');
         expect(termsPattern('  ')).toBeNull();
     });
+
+    it('강조도 검색처럼 띄어쓰기를 무시한다 — "출장비"로 "출장 비"를 칠한다', () => {
+        expect('출장 비는 실비'.replace(termsPattern('출장비')!, '[$1]')).toBe('[출장 비]는 실비');
+        expect('출장비는 실비'.split(termsPattern('출장비')!)).toEqual(['', '출장비', '는 실비']);
+    });
 });
 
 describe('searchRegulations', () => {
@@ -71,5 +76,10 @@ describe('makeSnippet', () => {
         const long = `${'가'.repeat(100)}목표${'나'.repeat(100)}`;
         const s = makeSnippet(long, ['목표'], 10);
         expect(s).toBe(`…${'가'.repeat(10)}목표${'나'.repeat(8)}…`);
+    });
+
+    it('본문에 띄어 쓴 단어도 찾은 곳 앞뒤를 보여 준다 (검색과 같은 기준)', () => {
+        const long = `${'가'.repeat(150)}출장 비${'나'.repeat(100)}`;
+        expect(makeSnippet(long, ['출장비'], 10)).toBe(`…${'가'.repeat(10)}출장 비${'나'.repeat(6)}…`);
     });
 });

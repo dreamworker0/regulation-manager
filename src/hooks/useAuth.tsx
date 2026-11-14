@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, type User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../lib/firebase';
+import { clearDriveToken } from '../lib/exportGoogleDocs';
 
 export type Role = 'superAdmin' | 'admin' | 'employee';
 
@@ -59,18 +60,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         let unsubDoc: (() => void) | null = null;
+        // 로그인 상태가 바뀔 때마다 1씩 늘린다. await 뒤에 값이 달라졌으면 그사이 계정이 바뀐 것이라 이전 계정의
+        // 클레임·구독을 반영하지 않는다 — 늦게 끝난 이전 계정 처리가 새 계정 상태를 덮거나 구독이 새는 것을 막는다(2026-11-14)
+        let gen = 0;
         const unsubAuth = onAuthStateChanged(auth, async (u) => {
+            const my = ++gen;
             unsubDoc?.();
             unsubDoc = null;
             setUser(u);
             if (!u) {
+                clearDriveToken();
                 setUserDoc(null);
                 setClaims({ role: null, orgId: null });
                 setLoading(false);
                 return;
             }
             setLoading(true);
-            setClaims(await readClaims(u));
+            const first = await readClaims(u);
+            if (my !== gen) return;
+            setClaims(first);
             unsubDoc = onSnapshot(
                 doc(db, 'users', u.uid),
                 async (snap) => {
@@ -78,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     setUserDoc(data);
                     // 문서와 클레임이 다르면 서버 트리거가 클레임을 갱신했을 것이므로 토큰을 새로 받는다
                     const current = await readClaims(u);
+                    if (my !== gen) return;
                     const wantRole = data?.role ?? null;
                     const wantOrg = data?.organizationId || null;
                     if (data && (current.role !== wantRole || current.orgId !== wantOrg)) {
@@ -85,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                         for (const wait of [0, 1500, 4000]) {
                             await new Promise((r) => setTimeout(r, wait));
                             const fresh = await readClaims(u, true);
+                            if (my !== gen) return;
                             setClaims(fresh);
                             if (fresh.role === wantRole && fresh.orgId === wantOrg) break;
                         }
@@ -94,12 +104,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     setLoading(false);
                 },
                 () => {
+                    if (my !== gen) return;
                     setUserDoc(null);
                     setLoading(false);
                 },
             );
         });
         return () => {
+            gen++;
             unsubDoc?.();
             unsubAuth();
         };

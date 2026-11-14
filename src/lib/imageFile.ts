@@ -64,10 +64,18 @@ export function blobToBase64(blob: Blob): Promise<string> {
     });
 }
 
-/** 전화번호 표기 (010-0000-0000) */
+/**
+ * 전화번호 표기 — 입력하는 동안 하이픈을 넣는다. 기관 신청서·기관 설정이 함께 쓴다.
+ * 02(서울)는 2자리 지역번호(02-123-4567 / 02-1234-5678), 10자리는 3-3-4(031-123-4567), 11자리는 3-4-4.
+ * 예전 신청서 쪽 함수는 02·10자리를 3-4-나머지로 잘못 나눴다(2026-11-14).
+ */
 export function formatPhoneNumber(value: string) {
-    const nums = value.replace(/[^0-9]/g, '').slice(0, 11);
-    if (nums.length <= 3) return nums;
-    if (nums.length <= 7) return `${nums.slice(0, 3)}-${nums.slice(3)}`;
-    return `${nums.slice(0, 3)}-${nums.slice(3, 7)}-${nums.slice(7)}`;
+    const d = value.replace(/\D/g, '').slice(0, 11);
+    if (d.length < 4) return d;
+    if (d.startsWith('02')) {
+        if (d.length <= 5) return `${d.slice(0, 2)}-${d.slice(2)}`;
+        return d.length <= 9 ? `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}` : `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6, 10)}`;
+    }
+    if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
+    return d.length <= 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
 }

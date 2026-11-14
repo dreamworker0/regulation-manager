@@ -37,11 +37,20 @@ const step = 'whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-xs font-s
 const tab = ({ isActive }: { isActive: boolean }) =>
     `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary-600 text-white' : 'text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800'}`;
 
+/**
+ * 규정마다 새로 그린다(key=regId). 사이드바로 다른 규정으로 옮기면 같은 컴포넌트가 재사용되어 이전 규정의
+ * 규정 문서·확정본 목록이 잠깐 남는데, 둘이 따로 도착하는 사이 '새 규정 ID + 이전 규정 확정본'으로 연혁을 읽어
+ * 거짓 '데이터 손상' 오류에 갇힐 수 있었다(2026-11-14 검토). 탭 안의 선택·입력 상태도 함께 비워진다.
+ */
 export default function RegulationPage() {
     const { regId } = useParams();
+    return <RegulationScreen key={regId} regId={regId} />;
+}
+
+function RegulationScreen({ regId }: { regId: string | undefined }) {
     const { orgId, isAdmin, user } = useAuth();
     const reg = useRegulation(orgId, regId);
-    const commits = useCommits(orgId, regId);
+    const { commits, error: commitsError } = useCommits(orgId, regId);
 
     if (reg === undefined) return <Spinner />;
     if (reg === null) return <Notice tone="error" title="규정을 찾을 수 없습니다">삭제되었거나 접근 권한이 없습니다.</Notice>;
@@ -52,6 +61,8 @@ export default function RegulationPage() {
             </Notice>
         );
     }
+    // 목록을 못 읽었을 때 빈 목록으로 보면 '확정본 없음'·'기준본 이관'으로 잘못 안내한다
+    if (commitsError) return <Notice tone="error" title="확정본 목록을 불러오지 못했습니다">새로고침해 보세요. 계속되면 기관관리자에게 알려 주세요. ({commitsError})</Notice>;
     if (commits === null) return <Spinner />;
 
     const archived = reg.status === 'archived';

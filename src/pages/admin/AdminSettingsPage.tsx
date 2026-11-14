@@ -18,6 +18,7 @@ import { formatDateTime } from '../../lib/orgTypes';
 import { FeedbackDialog } from '../../components/common/FeedbackDialog';
 import { prepareLogo, printSize, removeOrgLogo, saveOrgLogo, useOrgLogo } from '../../lib/orgLogo';
 import { isGoogleDocsExportEnabled } from '../../lib/exportGoogleDocs';
+import { formatPhoneNumber } from '../../lib/imageFile';
 import { Card, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
 
 interface OrgDoc {
@@ -38,15 +39,6 @@ const REASONS = [
     { key: 'missing_features', label: '필요한 기능이 없음' },
     { key: 'other', label: '기타' },
 ] as const;
-
-/** 010-1234-5678 형태로 */
-function formatPhone(v: string) {
-    const d = v.replace(/\D/g, '').slice(0, 11);
-    if (d.length < 4) return d;
-    if (d.startsWith('02')) return d.length <= 5 ? `${d.slice(0, 2)}-${d.slice(2)}` : d.length <= 9 ? `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}` : `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6)}`;
-    if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
-    return d.length <= 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
-}
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return (
@@ -236,16 +228,20 @@ export default function AdminSettingsPage() {
     const [feedbackOpen, setFeedbackOpen] = useState(false);
     const [withdrawOpen, setWithdrawOpen] = useState(false);
 
+    // 기관 정보를 못 읽으면 스피너에 멈추지 않고 이유와 [다시 불러오기]를 보여 준다(2026-11-14)
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [loadTry, setLoadTry] = useState(0);
     useEffect(() => {
         if (!orgId) return;
+        setLoadError(null);
         getDoc(doc(db, 'organizations', orgId))
             .then((s) => {
                 const d = (s.data() ?? {}) as OrgDoc;
                 setOrg(d);
                 setForm({ address: d.address ?? '', adminEmail: d.adminEmail ?? '', phone: d.phone ?? '' });
             })
-            .catch((e) => setFlash({ tone: 'error', text: errorMessage(e) }));
-    }, [orgId]);
+            .catch((e) => setLoadError(errorMessage(e)));
+    }, [orgId, loadTry]);
 
     useEffect(() => {
         if (flash?.tone !== 'success') return;
@@ -253,6 +249,16 @@ export default function AdminSettingsPage() {
         return () => clearTimeout(t);
     }, [flash]);
 
+    if (loadError && !org) {
+        return (
+            <Notice tone="error" title="기관 정보를 불러오지 못했습니다">
+                <p>{loadError}</p>
+                <button type="button" className="btn-secondary mt-2" onClick={() => setLoadTry((n) => n + 1)}>
+                    다시 불러오기
+                </button>
+            </Notice>
+        );
+    }
     if (!org || !orgId) return <Spinner />;
 
     const addressLocked = !!org.address;
@@ -306,7 +312,7 @@ export default function AdminSettingsPage() {
                                 </label>
                                 <label className="block text-sm text-surface-700 dark:text-surface-300">
                                     전화번호
-                                    <input type="tel" className="input mt-1" value={form.phone} placeholder="010-0000-0000" onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} />
+                                    <input type="tel" className="input mt-1" value={form.phone} placeholder="010-0000-0000" onChange={(e) => setForm({ ...form, phone: formatPhoneNumber(e.target.value) })} />
                                 </label>
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-2">

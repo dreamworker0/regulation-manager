@@ -89,19 +89,6 @@ function downloadCsv(name: string, rows: unknown[][]) {
     URL.revokeObjectURL(url);
 }
 
-/** 인쇄하는 동안만 라이트 모드 — 다크 배경이 종이에 찍히지 않게 */
-function printLight() {
-    const html = document.documentElement;
-    const wasDark = html.classList.contains('dark');
-    if (wasDark) html.classList.remove('dark');
-    const restore = () => {
-        if (wasDark) html.classList.add('dark');
-        window.removeEventListener('afterprint', restore);
-    };
-    window.addEventListener('afterprint', restore);
-    window.print();
-}
-
 export default function AdminStatsPage() {
     const { orgId } = useAuth();
     const { data, error, loading } = useOrgActivity(orgId);
@@ -177,7 +164,7 @@ export default function AdminStatsPage() {
                 }
                 actions={
                     <div className="flex gap-2 print:hidden">
-                        <button type="button" className="btn-secondary" disabled={!s || empty} onClick={printLight}>
+                        <button type="button" className="btn-secondary" disabled={!s || empty} onClick={() => window.print() /* 인쇄 동안 라이트 모드는 theme.ts가 맡는다 */}>
                             🖨️ PDF 인쇄
                         </button>
                         <button type="button" className="btn-secondary" disabled={!s || empty} onClick={exportCsv}>

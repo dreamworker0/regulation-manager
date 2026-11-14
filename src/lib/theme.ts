@@ -51,13 +51,10 @@ export function useThemeMode(): [ThemeMode, (m: ThemeMode) => void] {
 
 /** 인쇄 동안만 라이트로 바꾼다 — main.tsx에서 한 번 설치 */
 export function installPrintLightMode() {
-    let wasDark = false;
     window.addEventListener('beforeprint', () => {
-        wasDark = document.documentElement.classList.contains('dark');
         document.documentElement.classList.remove('dark');
         document.documentElement.style.colorScheme = 'light';
     });
-    window.addEventListener('afterprint', () => {
-        if (wasDark) applyTheme(readThemeMode());
-    });
+    // 인쇄 전 상태를 기억하지 않고 저장된 설정으로 되돌린다 — 다른 코드가 먼저 dark를 떼어도 color-scheme이 남지 않게
+    window.addEventListener('afterprint', () => applyTheme(readThemeMode()));
 }

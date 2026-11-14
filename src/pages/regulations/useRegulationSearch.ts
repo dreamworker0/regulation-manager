@@ -47,7 +47,11 @@ export function useRegulationSearchSources(orgId: string | null, regs: Regulatio
         )
             .then((s) => {
                 setSources(s);
-                setFailed(s.filter((x) => 'failed' in x).map((x) => x.regName));
+                const bad = s.filter((x) => 'failed' in x).map((x) => x.regName);
+                setFailed(bad);
+                // 규정마다 오류를 따로 잡아 여기로 오므로, 실패가 있으면 표시를 풀어 다음 검색 때 다시 받는다
+                // (예전에는 네트워크가 잠깐 끊기면 새로고침 전까지 다시 시도하지 않았다, 2026-11-14)
+                if (bad.length) started.current = null;
             })
             .catch((e) => {
                 started.current = null;

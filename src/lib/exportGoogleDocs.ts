@@ -21,6 +21,11 @@ export function isGoogleDocsExportEnabled(): boolean {
 
 let cached: { uid: string; token: string; until: number } | null = null;
 
+/** 로그아웃하면 드라이브 토큰을 메모리에서 지운다 — uid 확인이 있어 다른 계정은 못 쓰지만 남겨 둘 이유가 없다 */
+export function clearDriveToken(): void {
+    cached = null;
+}
+
 async function driveToken(): Promise<string> {
     const user = auth.currentUser;
     if (!user) throw new Error('로그인이 필요합니다.');

@@ -35,9 +35,10 @@ export default function CompareTab() {
     const { sources, error: srcError } = useHistorySources(orgId, reg.id, commits, reg.correctionSeq);
 
     useEffect(() => {
-        if (target !== DRAFT && base !== DRAFT) return;
+        // 작업 초안은 편집 권한자만 읽을 수 있다(규칙) — 아니면 권한 오류만 난다
+        if (!canEdit || (target !== DRAFT && base !== DRAFT)) return;
         loadDraft(orgId, reg).then(setDraft).catch((e) => setError(errorMessage(e)));
-    }, [orgId, reg, target, base]);
+    }, [orgId, reg, target, base, canEdit]);
 
     const rowsOf = (key: string): Article[] | null => {
         if (key === EMPTY) return [];
@@ -65,6 +66,15 @@ export default function CompareTab() {
     useEffect(() => {
         if (reg.practice && result?.ok && target !== DRAFT && result.result.groups.length > 0) markPractice(reg.id, 'compare');
     }, [reg.practice, reg.id, result, target]);
+
+    // 확정본이 없고 초안도 볼 수 없으면 비교할 것이 없다 — 예전에는 초안을 읽으려다 권한 오류가 났다(2026-11-14)
+    if (commits.length === 0 && !canEdit) {
+        return (
+            <Notice tone="info" title="아직 비교할 확정본이 없습니다">
+                이 규정은 아직 확정된 적이 없어 신구조문대비표를 만들 수 없습니다. 확정본이 생기면 여기서 비교할 수 있습니다.
+            </Notice>
+        );
+    }
 
     const options = (
         <>
@@ -149,12 +159,14 @@ export default function CompareTab() {
                 <Notice tone={result.code === 'NO_CHANGES' ? 'info' : 'warning'}>{result.message}</Notice>
             ) : (
                 <article className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4 sm:p-6">
+                    {/* 웹 인쇄도 HWPX·DOCX·HTML 내려받기처럼 가로 쪽 — 세로 A4에서는 세 칸이 좁고 오른쪽 끝이 잘릴 수 있었다 */}
+                    <style>{'@media print { @page { size: A4 landscape; margin: 12mm; } }'}</style>
                     <h2 className="text-center text-lg font-bold">{reg.name} 신구조문대비표</h2>
                     <p className="text-center text-sm text-surface-500 dark:text-surface-400">{labelOf(base)} → {labelOf(target)} · 변경 조문 {result.result.total}개</p>
                     {result.warning && <p className="mt-2 text-center text-sm font-semibold text-red-700 dark:text-red-300">※ {result.warning}</p>}
                     {result.reason && <p className="mt-2 text-sm"><b>개정 사유:</b> {result.reason}</p>}
-                    <div className="mt-4 overflow-x-auto">
-                        <table className="w-full min-w-[640px] border-collapse text-sm">
+                    <div className="mt-4 overflow-x-auto print:overflow-visible">
+                        <table className="w-full min-w-[640px] border-collapse text-sm print:min-w-0">
                             <thead>
                                 <tr className="bg-surface-100 dark:bg-surface-800">
                                     <th className="w-[38%] border border-surface-200 dark:border-surface-700 p-2">현행</th>

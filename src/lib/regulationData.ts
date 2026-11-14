@@ -100,18 +100,25 @@ export function useRegulation(orgId: string | null, regId: string | undefined) {
     return reg;
 }
 
-/** 확정본 목록(메타) — COMMITTED만, 확정 순서대로 */
+/**
+ * 확정본 목록(메타) — COMMITTED만, 확정 순서대로.
+ * 구독 오류는 빈 목록과 구분해 error로 돌려준다 — 빈 목록이면 화면이 '확정본 없음'·'기준본 이관'을 보여 주기 때문이다.
+ */
 export function useCommits(orgId: string | null, regId: string | undefined) {
     const [commits, setCommits] = useState<CommitMeta[] | null>(null);
+    const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         if (!orgId || !regId) return;
         return onSnapshot(
             query(collection(db, `${regPath(orgId, regId)}/commits`), where('status', '==', 'COMMITTED'), orderBy('sequence')),
-            (s) => setCommits(s.docs.map((d) => d.data() as CommitMeta)),
-            () => setCommits([]),
+            (s) => {
+                setError(null);
+                setCommits(s.docs.map((d) => d.data() as CommitMeta));
+            },
+            (e) => setError(e.message),
         );
     }, [orgId, regId]);
-    return commits;
+    return { commits, error };
 }
 
 async function readChunks<T>(path: string, count: number): Promise<T[]> {
