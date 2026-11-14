@@ -10,6 +10,7 @@
  */
 import { onDocumentWritten } from "firebase-functions/firestore";
 import { getAuth } from "firebase-admin/auth";
+import { memberChangeEntries, writeChangeEntries } from "../../services/audit/changeAudit";
 import { removeEditorFromOrgRegulations, orgToCleanupOnUserChange } from "../../services/organization/removeRegulationEditor";
 
 const VALID_ROLES = ["superAdmin", "admin", "employee"];
@@ -40,6 +41,9 @@ export const setCustomClaims = onDocumentWritten(
         const uid = event.params.uid;
         const before = event.data?.before?.data();
         const after = event.data?.after?.data();
+
+        // 0. 직원 관리 접속기록 — 실패해도 아래 처리를 막지 않는다(writeChangeEntries가 삼킨다)
+        await writeChangeEntries(memberChangeEntries(uid, before, after));
 
         // 1. 규정 편집자 정리 — Claims 동기화와 독립적으로 수행한다.
         //    (Auth 계정이 없어 Claims가 실패해도 편집자 목록은 정리돼야 한다)

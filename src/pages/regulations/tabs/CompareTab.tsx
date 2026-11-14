@@ -13,6 +13,7 @@ import { FormatMenu } from '../../../components/regulation/FormatMenu';
 import { useBranding } from '../../../lib/orgLogo';
 import { useHistorySources } from './useVersionView';
 import { Card, Notice, Spinner } from '../../../components/common/ui';
+import { recordExport } from '../../../lib/accessLog';
 
 const EMPTY = 'EMPTY';
 const DRAFT = 'DRAFT';
@@ -97,6 +98,7 @@ export default function CompareTab() {
                         primaryLabel="HWPX 저장"
                         disabled={!result?.ok}
                         onError={setError}
+                        onSaved={(f) => recordExport(orgId, reg.id, f, 'compare')}
                         items={
                             result?.ok
                                 ? (() => {

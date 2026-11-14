@@ -33,8 +33,8 @@ type DayKey = (typeof DAYS)[number]['key'];
 const KINDS: { key: AccessLogKind; label: string }[] = [
     { key: 'all', label: '전체' },
     { key: 'login', label: '로그인' },
-    { key: 'change', label: '권한 변경' },
-    { key: 'read', label: '열람' },
+    { key: 'change', label: '변경' },
+    { key: 'read', label: '열람·저장' },
 ];
 
 const BADGE: Record<Exclude<AccessLogKind, 'all'>, string> = {
@@ -116,7 +116,7 @@ export function AccessLogList({ orgId }: { orgId: string | null }) {
             if (kind !== 'all' && kindOf(l) !== kind) return false;
             if (!q) return true;
             const p = person(l.actorUid);
-            return [p?.name, p?.email, l.ip, l.userAgent, l.regTitle, actionLabel(l), allOrgs ? orgOf(l.organizationId) : '']
+            return [p?.name, p?.email, l.ip, l.userAgent, l.regTitle, l.targetName, actionLabel(l), allOrgs ? orgOf(l.organizationId) : '']
                 .some((v) => v && String(v).toLowerCase().includes(q));
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps

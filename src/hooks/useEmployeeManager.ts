@@ -160,7 +160,8 @@ export default function useEmployeeManager() {
         }
     };
 
-    const stamp = () => ({ lastEditedByUid: selfUid });
+    // 수정자·서버 시각 — 규칙(memberStampValid)이 요구하고, 접속기록의 '누가'가 된다
+    const stamp = () => ({ lastEditedByUid: selfUid, lastEditedAt: serverTimestamp() });
 
     const changeRole = async (m: UnifiedMember, role: 'admin' | 'employee') => {
         if (m.id === selfUid) {

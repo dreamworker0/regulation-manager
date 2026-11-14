@@ -60,6 +60,7 @@ export const setSuperAdmin = onCall(
                 promotedAt: FieldValue.serverTimestamp(),
                 promotedBy: actorUid,
                 lastEditedByUid: actorUid,
+                lastEditedAt: FieldValue.serverTimestamp(),
             });
             await sendDiscordAlert({
                 title: "🔐 시스템관리자 지정",
@@ -85,7 +86,7 @@ export const setSuperAdmin = onCall(
                     throw new HttpsError("not-found", "시스템관리자가 아닌 계정입니다.");
                 }
                 if (admins.size <= 1) throw new HttpsError("failed-precondition", "마지막 시스템관리자는 해제할 수 없습니다.");
-                tx.update(ref, { role: "employee", organizationId: null, lastEditedByUid: actorUid });
+                tx.update(ref, { role: "employee", organizationId: null, lastEditedByUid: actorUid, lastEditedAt: FieldValue.serverTimestamp() });
             });
             return { uid };
         }

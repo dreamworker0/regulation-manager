@@ -270,3 +270,17 @@ describe('접속기록 (auditLogs) — 서버만 쓰고, 기관관리자는 자�
         await assertFails(deleteDoc(doc(admin(), 'auditLogs/session_emp-1_aaaaaaaa')));
     });
 });
+
+describe('직원 관리 쓰기 — 접속기록용 수정자·서버 시각을 함께 남겨야 한다', () => {
+    const emp = () => doc(admin(), 'users/emp-1');
+    it('수정자·서버 시각이 있으면 기관관리자가 역할을 바꾼다', async () => {
+        await assertSucceeds(setDoc(emp(), { role: 'admin', lastEditedByUid: 'admin-1', lastEditedAt: serverTimestamp() }, { merge: true }));
+    });
+    it('수정자나 서버 시각이 없거나, 남의 uid·임의 시각이면 거부', async () => {
+        await assertFails(setDoc(emp(), { role: 'admin' }, { merge: true }));
+        await assertFails(setDoc(emp(), { role: 'admin', lastEditedByUid: 'admin-1' }, { merge: true }));
+        await assertFails(setDoc(emp(), { role: 'admin', lastEditedByUid: 'someone', lastEditedAt: serverTimestamp() }, { merge: true }));
+        await assertFails(setDoc(emp(), { status: 'disabled', lastEditedByUid: 'admin-1', lastEditedAt: new Date(2020, 0, 1) }, { merge: true }));
+        await assertFails(setDoc(emp(), { name: '바꿈', lastEditedByUid: 'admin-1' }, { merge: true }));
+    });
+});

@@ -5,12 +5,17 @@
  * - 로그인: recordSession 콜러블 (IP·브라우저/OS)
  * - 규정 권한: setRegulationEditors·setRegulationViewers (편집자 지정·공개 범위 변경)
  * - 서류 열람: getOrgDocumentUrl (시스템관리자가 신청 서류를 연 기록)
+ * - 직원 관리: setCustomClaims 트리거 (합류·제거·역할·사용 중지·이름 — 행위자는 lastEditedByUid/lastEditedAt)
+ * - 규정 작업: 규정 콜러블 (만들기·보관·개정 확정·기준본·정정·초안 되돌리기)
+ * - 파일 저장: recordExport 콜러블 (형식·화면만, 내용은 남기지 않음)
+ * - 기관 파기: purgeDeletedOrgsScheduled
  * 보관은 1년(expiresAt + Firestore TTL).
  *
  * 기관관리자는 자기 기관 기록만(규칙이 organizationId로 거른다), 시스템관리자는 전체를 본다.
  */
 import { collection, doc, getDoc, getDocs, limit, orderBy, query, startAfter, Timestamp, where, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from './firebase';
+import { callFn } from './callables';
 
 export const SYSTEM_ORG_ID = '__system__';
 export const ACCESS_LOG_PAGE = 200;
@@ -33,6 +38,12 @@ export interface AccessLog {
     targetType?: string;
     targetName?: string;
     recordCount?: number;
+    subjectUids?: string[];
+    roleFrom?: string;
+    roleTo?: string;
+    version?: string;
+    exportFormat?: string;
+    exportDataset?: string;
 }
 
 function toLog(d: QueryDocumentSnapshot): AccessLog {
@@ -54,6 +65,12 @@ function toLog(d: QueryDocumentSnapshot): AccessLog {
         targetType: x.targetType,
         targetName: x.targetName,
         recordCount: typeof x.recordCount === 'number' ? x.recordCount : undefined,
+        subjectUids: Array.isArray(x.subjectUids) ? x.subjectUids : undefined,
+        roleFrom: x.roleFrom,
+        roleTo: x.roleTo,
+        version: x.version,
+        exportFormat: x.exportFormat,
+        exportDataset: x.exportDataset,
     };
 }
 
@@ -95,7 +112,33 @@ export function actionLabel(log: Pick<AccessLog, 'action' | 'targetType'>): stri
         case 'read':
             return log.targetType === 'orgDocument' ? '신청 서류 열람' : '열람';
         case 'export':
-            return '내보내기';
+            return '파일 저장';
+        case 'member.join':
+            return '직원 합류';
+        case 'member.remove':
+            return '기관에서 제거';
+        case 'member.role':
+            return '역할 변경';
+        case 'member.disable':
+            return '사용 중지';
+        case 'member.enable':
+            return '사용 재개';
+        case 'member.rename':
+            return '이름 수정';
+        case 'regulation.create':
+            return '규정 만들기';
+        case 'regulation.archive':
+            return '규정 보관';
+        case 'regulation.unarchive':
+            return '보관 해제';
+        case 'regulation.commit':
+            return '개정 확정';
+        case 'regulation.baseline':
+            return '기준본 확정';
+        case 'regulation.correction':
+            return '확정본 정정';
+        case 'regulation.restore':
+            return '초안 되돌리기';
         case 'purge':
             return '기관 데이터 파기';
         default:
@@ -118,9 +161,28 @@ export function detailOf(log: AccessLog, nameOf: (uid: string) => string): strin
         const n = log.viewerUids?.length ?? 0;
         return `${reg} 지정한 직원만 ${n}명`;
     }
+    if (log.action.startsWith('member.')) {
+        const who = log.targetName || (log.subjectUids?.[0] ? nameOf(log.subjectUids[0]) : '');
+        if (log.action === 'member.role') return `${who} ${ROLE[log.roleFrom ?? ''] ?? log.roleFrom} → ${ROLE[log.roleTo ?? ''] ?? log.roleTo}`;
+        if (log.action === 'member.join') return `${who} (${ROLE[log.roleTo ?? ''] ?? '직원'})`;
+        return who;
+    }
+    if (log.action === 'export') {
+        return `${log.targetName ? `「${log.targetName}」 ` : ''}${FORMAT[log.exportFormat ?? ''] ?? log.exportFormat ?? ''} · ${log.exportDataset === 'compare' ? '신구대비표' : '규정 보기'}`;
+    }
+    if (log.action === 'regulation.commit' || log.action === 'regulation.baseline') return `${reg}${log.version ? ` ${log.version}` : ''}`;
+    if (log.action.startsWith('regulation.')) return reg;
     if (log.action === 'purge') return `${log.targetName ? `「${log.targetName}」 ` : ''}삭제 후 30일이 지나 자동 파기 (${(log.recordCount ?? 0).toLocaleString()}건)`;
     if (typeof log.recordCount === 'number') return `${log.recordCount.toLocaleString()}건`;
     return '';
+}
+
+const ROLE: Record<string, string> = { admin: '기관관리자', employee: '직원', superAdmin: '시스템관리자' };
+const FORMAT: Record<string, string> = { hwpx: 'HWPX', docx: 'DOCX', gdoc: 'Google 문서', txt: 'TXT', html: 'HTML', md: 'MD' };
+
+/** 파일 저장을 접속기록에 남긴다 — 실패해도 저장은 이미 끝났으므로 조용히 넘긴다 */
+export function recordExport(orgId: string, regId: string, format: string, dataset: 'view' | 'compare') {
+    void callFn('recordExport', { orgId, regId, format, dataset }).catch((e) => console.warn('[접속기록] 파일 저장 기록 실패', e));
 }
 
 const KST = new Intl.DateTimeFormat('ko-KR', {

@@ -29,6 +29,7 @@ export function SaveMenu({
     branding,
     disabled,
     onError,
+    onSaved,
 }: {
     regulationName: string;
     commit: CommitMeta | null;
@@ -36,6 +37,7 @@ export function SaveMenu({
     branding: Branding;
     disabled?: boolean;
     onError: (message: string) => void;
+    onSaved?: (key: string) => void;
 }) {
     const items: FormatItem[] = commit
         ? [
@@ -75,5 +77,5 @@ export function SaveMenu({
               })),
           ]
         : [];
-    return <FormatMenu items={items} primaryLabel="HWPX 저장" disabled={disabled} onError={onError} />;
+    return <FormatMenu items={items} primaryLabel="HWPX 저장" disabled={disabled} onError={onError} onSaved={onSaved} />;
 }

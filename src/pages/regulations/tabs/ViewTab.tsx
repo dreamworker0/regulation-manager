@@ -14,6 +14,7 @@ import { TocDisclosure, TocSidebar } from '../../../components/regulation/Regula
 import { buildToc } from '../../../lib/regulationToc';
 import { matchesTerms, searchTerms } from '../../../lib/regulationSearch';
 import { useBranding } from '../../../lib/orgLogo';
+import { recordExport } from '../../../lib/accessLog';
 
 export default function ViewTab() {
     const { orgId, reg, commits, canEdit } = useReg();
@@ -94,7 +95,7 @@ export default function ViewTab() {
                     <button type="button" className="btn-secondary" onClick={() => window.print()} disabled={!view?.commit}>
                         인쇄·PDF
                     </button>
-                    <SaveMenu regulationName={reg.name} commit={view?.commit ? effective : null} rows={view?.rows ?? []} branding={branding} onError={setSaveError} />
+                    <SaveMenu regulationName={reg.name} commit={view?.commit ? effective : null} rows={view?.rows ?? []} branding={branding} onError={setSaveError} onSaved={(f) => recordExport(orgId, reg.id, f, 'view')} />
                 </div>
             </div>
 

@@ -14,6 +14,7 @@ import { randomUUID } from "crypto";
 import { db } from "../core/firebase";
 import { wrapCallableHandler } from "../utils/helpers";
 import { auditExpiresAt } from "../services/audit/writeAuditEntry";
+import { writeChangeEntries } from "../services/audit/changeAudit";
 import { actorOf, canViewSync, requireEditor, requireOrgAdmin, type Actor } from "./access";
 import {
     getRegulation,
@@ -135,6 +136,7 @@ export const createRegulation = onCall(
             updatedBy: stamp(actor),
         });
         await batch.commit();
+        await writeChangeEntries([{ organizationId: orgId, action: "regulation.create", actorUid: actor.uid, regId: ref.id, regTitle: name.name }]);
         return { regId: ref.id };
     }),
 );
@@ -285,11 +287,16 @@ export const archiveRegulation = onCall(
         const actor = actorOf(request);
         const { orgId, regId } = target(request.data);
         await requireOrgAdmin(actor, orgId);
+        const archived = request.data?.archived !== false;
+        const snap = await regRef(orgId, regId).get();
         await regRef(orgId, regId).update({
-            status: request.data?.archived === false ? "active" : "archived",
+            status: archived ? "archived" : "active",
             updatedAt: FieldValue.serverTimestamp(),
             updatedBy: stamp(actor),
         });
+        await writeChangeEntries([
+            { organizationId: orgId, action: archived ? "regulation.archive" : "regulation.unarchive", actorUid: actor.uid, regId, regTitle: snap.get("name") ?? null },
+        ]);
         return { ok: true };
     }),
 );
@@ -404,7 +411,11 @@ export const restoreCommitToDraft = onCall(
                 confirmText: String(request.data.confirmText ?? ""),
             });
             if (!r.ok) throwOpError(r.error);
-            return commitDraft(ref, reg, r.draft, "restore", actor);
+            const res = await commitDraft(ref, reg, r.draft, "restore", actor);
+            await writeChangeEntries([
+                { organizationId: orgId, action: "regulation.restore", actorUid: actor.uid, regId, regTitle: reg.name, commitId: request.data.commitId },
+            ]);
+            return res;
         },
     ),
 );
@@ -425,6 +436,7 @@ async function finalizeCommit(
     reg: RegulationDoc,
     commit: import("../../../shared/regulation").NewCommit,
     actor: Actor,
+    action: "regulation.commit" | "regulation.baseline",
 ) {
     const cRef = await writePreparedCommit(ref, commit, stamp(actor));
     try {
@@ -444,6 +456,9 @@ async function finalizeCommit(
         await markCommitFailed(cRef, e instanceof Error ? e.message : String(e));
         throw e;
     }
+    await writeChangeEntries([
+        { organizationId: reg.orgId, action, actorUid: actor.uid, regId: ref.id, regTitle: reg.name, version: commit.version, effective: commit.effective },
+    ]);
     return { commitId: commit.id, version: commit.version, sequence: commit.sequence };
 }
 
@@ -454,7 +469,7 @@ export const createCommit = onCall(
         const state = await loadState(orgId, regId, ref, reg);
         const r = await engineCreateCommit(state, request.data, { today: todayKST(), commitId: `C-${randomUUID()}` });
         if (!r.ok) throwOpError(r.error);
-        return finalizeCommit(ref, reg, r.commit, actor);
+        return finalizeCommit(ref, reg, r.commit, actor, "regulation.commit");
     }),
 );
 
@@ -465,7 +480,7 @@ export const createBaseline = onCall(
         const state = await loadState(orgId, regId, ref, reg);
         const r = await engineCreateBaseline(state, request.data, { today: todayKST(), commitId: `C-${randomUUID()}` });
         if (!r.ok) throwOpError(r.error);
-        return finalizeCommit(ref, reg, r.commit, actor);
+        return finalizeCommit(ref, reg, r.commit, actor, "regulation.baseline");
     }),
 );
 
@@ -515,6 +530,7 @@ export const applyCorrection = onCall(
                 updatedBy: stamp(actor),
             });
         });
+        await writeChangeEntries([{ organizationId: orgId, action: "regulation.correction", actorUid: actor.uid, regId, regTitle: reg.name, correctionId }]);
         return { correctionId, headSnapshotHash: r.headSnapshotHash, draftHash: rev?.hash ?? (await hashArticles(state.draft)) };
     }),
 );

@@ -18,7 +18,20 @@ export interface FormatItem {
     run: () => Promise<string | void>;
 }
 
-export function FormatMenu({ items, primaryLabel, disabled, onError }: { items: FormatItem[]; primaryLabel: string; disabled?: boolean; onError: (message: string) => void }) {
+export function FormatMenu({
+    items,
+    primaryLabel,
+    disabled,
+    onError,
+    onSaved,
+}: {
+    items: FormatItem[];
+    primaryLabel: string;
+    disabled?: boolean;
+    onError: (message: string) => void;
+    /** 파일을 만든 뒤 — 접속기록(recordExport)에 남길 때 쓴다 */
+    onSaved?: (key: string) => void;
+}) {
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [link, setLink] = useState<{ url: string; label: string } | null>(null);
@@ -44,7 +57,10 @@ export function FormatMenu({ items, primaryLabel, disabled, onError }: { items: 
         setBusy(true);
         item
             .run()
-            .then((url) => url && setLink({ url, label: item.label }))
+            .then((url) => {
+                onSaved?.(item.key);
+                if (url) setLink({ url, label: item.label });
+            })
             .catch((e) => onError(errorMessage(e)))
             .finally(() => setBusy(false));
     }

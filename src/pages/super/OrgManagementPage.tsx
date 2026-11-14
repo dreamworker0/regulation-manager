@@ -208,7 +208,7 @@ function OrgCard({
                                                 const role = e.target.value as 'admin' | 'employee';
                                                 if (!window.confirm(`${m.name || m.email}의 역할을 ${role === 'admin' ? '기관관리자' : '직원'}(으)로 바꿀까요?`)) return;
                                                 void act(`role-${m.id}`, async () => {
-                                                    await updateDoc(doc(db, 'users', m.id), { role, lastEditedByUid: user!.uid });
+                                                    await updateDoc(doc(db, 'users', m.id), { role, lastEditedByUid: user!.uid, lastEditedAt: serverTimestamp() });
                                                     setMembers((prev) => prev!.map((x) => (x.id === m.id ? { ...x, role } : x)));
                                                 }, '역할을 바꿨습니다.');
                                             }}
@@ -225,7 +225,7 @@ function OrgCard({
                                             onClick={() => {
                                                 if (!window.confirm(`${m.name || m.email}을(를) 이 기관에서 제거할까요?\n초대 코드로 다시 가입할 수 있습니다.`)) return;
                                                 void act(`rm-${m.id}`, async () => {
-                                                    await updateDoc(doc(db, 'users', m.id), { organizationId: null, role: 'employee', lastEditedByUid: user!.uid });
+                                                    await updateDoc(doc(db, 'users', m.id), { organizationId: null, role: 'employee', lastEditedByUid: user!.uid, lastEditedAt: serverTimestamp() });
                                                     setMembers((prev) => prev!.filter((x) => x.id !== m.id));
                                                 }, '기관에서 제거했습니다.', true);
                                             }}

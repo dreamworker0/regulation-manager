@@ -34,6 +34,13 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastEditedByUid'])
              || request.resource.data.lastEditedByUid == request.auth.uid;
     }
+    // 직원 관리 접속기록의 행위자 — 역할·소속·사용 상태·이름을 바꾸는 쓰기는 본인 uid와 서버 시각(lastEditedAt)을
+    // 함께 남긴다. setCustomClaims 트리거가 lastEditedAt이 바뀐 쓰기의 lastEditedByUid를 행위자로 기록한다.
+    function memberStampValid() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'organizationId', 'status', 'disabledAt', 'name'])
+             || (request.resource.data.lastEditedByUid == request.auth.uid
+                 && request.resource.data.lastEditedAt == request.time);
+    }
 
     // === 사용자 ===
     match /users/{userId} {
@@ -52,6 +59,7 @@ service cloud.firestore {
                     && !request.resource.data.keys().hasAny(['role', 'organizationId', 'consent']);
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
                     && actorStampValid()
+                    && memberStampValid()
                     && (
                        (isOwner(userId)
                         && (
