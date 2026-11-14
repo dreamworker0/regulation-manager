@@ -13,6 +13,7 @@ import { useReg } from '../RegulationPage';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
 import { Card, Notice } from '../../../components/common/ui';
+import { AiSummaryButton } from '../../../components/regulation/AiSummary';
 
 interface Preview {
     mode: 'AMENDMENT' | 'BASELINE';
@@ -149,6 +150,12 @@ export default function CommitTab() {
                         <div>
                             <label className="label" htmlFor="c-reason">{mode === 'BASELINE' ? '이관 사유' : '개정 사유'}</label>
                             <textarea id="c-reason" className="input min-h-20" maxLength={4000} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} required />
+                            {/* 개정일 때만 — 기준본 이관은 모든 조문이 '신설'이라 요약할 변경이 아니다 */}
+                            {mode === 'AMENDMENT' && (
+                                <div className="mt-2">
+                                    <AiSummaryButton orgId={orgId} regId={reg.id} current={f.reason} onApply={(text) => setF((cur) => ({ ...cur, reason: text }))} />
+                                </div>
+                            )}
                         </div>
                         <div>
                             <label className="label" htmlFor="c-basis">승인 근거 (결재·의결 내역)</label>

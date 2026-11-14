@@ -18,6 +18,7 @@ import { recordExport } from '../../../lib/accessLog';
 import { isGoogleDocsExportEnabled, uploadAsGoogleDoc } from '../../../lib/exportGoogleDocs';
 import { comparisonFileName } from '../../../../shared/regulation';
 import { markPractice } from '../../../lib/practice';
+import { AiSummaryButton } from '../../../components/regulation/AiSummary';
 
 const EMPTY = 'EMPTY';
 const DRAFT = 'DRAFT';
@@ -109,6 +110,12 @@ export default function CompareTab() {
                         <input id="cmp-reason" className="input" maxLength={4000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={target === DRAFT ? '' : '비우면 확정 사유 사용'} />
                     </div>
                 </div>
+                {/* 최신 확정본 → 작업 초안일 때만 — 서버가 요약하는 범위(최신 확정본 대비 초안)와 화면의 비교 범위가 같아야 한다 */}
+                {canEdit && target === DRAFT && last && base === last.id && (
+                    <div className="mt-3">
+                        <AiSummaryButton orgId={orgId} regId={reg.id} current={reason} onApply={setReason} singleLine />
+                    </div>
+                )}
                 <div className="mt-3 flex gap-2">
                     <button type="button" className="btn-secondary" disabled={!result?.ok} onClick={() => window.print()}>인쇄·PDF</button>
                     {/* 규정 보기와 같은 [HWPX 저장 ▾] — 신구조문대비표는 한글 표·가로 쪽 */}

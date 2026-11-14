@@ -18,3 +18,4 @@ export {
     applyCorrection,
     getVersionView,
 } from "./callables";
+export { draftRevisionSummary } from "./aiSummary";

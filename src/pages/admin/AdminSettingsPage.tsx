@@ -30,7 +30,7 @@ interface OrgDoc {
     createdAt?: Timestamp | null;
     approvedAt?: Timestamp | null;
     /** 기능 사용 — 일부 기관만 쓰는 기능은 기관관리자가 켠다(기본 꺼짐) */
-    features?: { googleDocsExport?: boolean };
+    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean };
 }
 
 const REASONS = [
@@ -50,18 +50,35 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /**
- * 기능 사용 — Google 문서로 열기 (features.googleDocsExport, 기본 꺼짐)
- * 운영 준비(VITE_GOOGLE_DOCS_EXPORT)가 끝난 경우에만 보인다. 켜면 규정 보기 › [HWPX 저장 ▾]에 항목이 생긴다.
+ * 기능 사용 — 일부 기관만 쓰는 기능의 켜고 끄기(features.*, 모두 기본 꺼짐). 서버도 같은 값을 보고 막는다.
  */
-function FeaturesCard({ orgId, initial, setFlash }: { orgId: string; initial: boolean; setFlash: (f: { tone: 'success' | 'error'; text: string }) => void }) {
+function FeatureToggle({
+    orgId,
+    field,
+    initial,
+    title,
+    children,
+    onText,
+    offText,
+    setFlash,
+}: {
+    orgId: string;
+    field: 'googleDocsExport' | 'aiRevisionSummary';
+    initial: boolean;
+    title: string;
+    children: React.ReactNode;
+    onText: string;
+    offText: string;
+    setFlash: (f: { tone: 'success' | 'error'; text: string }) => void;
+}) {
     const [on, setOn] = useState(initial);
     const [busy, setBusy] = useState(false);
     async function toggle(next: boolean) {
         setBusy(true);
         try {
-            await updateDoc(doc(db, 'organizations', orgId), { 'features.googleDocsExport': next });
+            await updateDoc(doc(db, 'organizations', orgId), { [`features.${field}`]: next });
             setOn(next);
-            setFlash({ tone: 'success', text: next ? 'Google 문서로 열기를 켰습니다. 규정 보기의 [HWPX 저장 ▾]에서 쓸 수 있습니다.' : 'Google 문서로 열기를 껐습니다.' });
+            setFlash({ tone: 'success', text: next ? onText : offText });
         } catch (e) {
             setFlash({ tone: 'error', text: `바꾸지 못했습니다. (${errorMessage(e)})` });
         } finally {
@@ -73,11 +90,8 @@ function FeaturesCard({ orgId, initial, setFlash }: { orgId: string; initial: bo
             <label className="flex cursor-pointer items-start gap-3">
                 <input type="checkbox" role="switch" className="mt-1 h-5 w-5 shrink-0 accent-primary-600" checked={on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} />
                 <span className="min-w-0">
-                    <span className="block font-semibold text-surface-900 dark:text-surface-100">Google 문서로 열기</span>
-                    <span className="mt-1 block text-sm text-surface-500 dark:text-surface-400">
-                        규정 보기 › [HWPX 저장 ▾]에 &lsquo;Google 문서로 열기&rsquo;가 생깁니다. 누른 직원의 Google 드라이브에 확정본이 Google 문서로
-                        만들어집니다. 처음 한 번 Google 권한 창에서 허용하면 되고, 이 앱이 만든 파일에만 접근합니다.
-                    </span>
+                    <span className="block font-semibold text-surface-900 dark:text-surface-100">{title}</span>
+                    <span className="mt-1 block text-sm text-surface-500 dark:text-surface-400">{children}</span>
                 </span>
             </label>
         </Card>
@@ -328,11 +342,36 @@ export default function AdminSettingsPage() {
                     {user && <LogoCard orgId={orgId} orgName={org.name ?? ''} uid={user.uid} setFlash={setFlash} />}
                 </Section>
 
-                {isGoogleDocsExportEnabled() && (
-                    <Section title="기능 사용">
-                        <FeaturesCard orgId={orgId} initial={org.features?.googleDocsExport === true} setFlash={setFlash} />
-                    </Section>
-                )}
+                <Section title="기능 사용">
+                    <div className="space-y-3">
+                        <FeatureToggle
+                            orgId={orgId}
+                            field="aiRevisionSummary"
+                            initial={org.features?.aiRevisionSummary === true}
+                            title="AI 개정 요약 초안"
+                            onText="AI 개정 요약 초안을 켰습니다. 검토·확정과 신구대비에서 [AI로 초안 쓰기]를 쓸 수 있습니다."
+                            offText="AI 개정 요약 초안을 껐습니다."
+                            setFlash={setFlash}
+                        >
+                            검토·확정과 신구대비 화면에 [AI로 초안 쓰기]가 생겨, 바뀐 조문을 보고 &lsquo;개정 사유&rsquo;와 &lsquo;주요 개정 내용&rsquo; 초안을
+                            써 줍니다. 누르면 바뀐 조문 부분이 Google Gemini로 전송되며 저장하지 않습니다. 초안은 담당자가 확인해 고쳐 쓰세요.
+                        </FeatureToggle>
+                        {isGoogleDocsExportEnabled() && (
+                            <FeatureToggle
+                                orgId={orgId}
+                                field="googleDocsExport"
+                                initial={org.features?.googleDocsExport === true}
+                                title="Google 문서로 열기"
+                                onText="Google 문서로 열기를 켰습니다. 규정 보기의 [HWPX 저장 ▾]에서 쓸 수 있습니다."
+                                offText="Google 문서로 열기를 껐습니다."
+                                setFlash={setFlash}
+                            >
+                                규정 보기 › [HWPX 저장 ▾]에 &lsquo;Google 문서로 열기&rsquo;가 생깁니다. 누른 직원의 Google 드라이브에 확정본이 Google 문서로
+                                만들어집니다. 처음 한 번 Google 권한 창에서 허용하면 되고, 이 앱이 만든 파일에만 접근합니다.
+                            </FeatureToggle>
+                        )}
+                    </div>
+                </Section>
 
                 <Section title="앱 정보">
                     <Card>
