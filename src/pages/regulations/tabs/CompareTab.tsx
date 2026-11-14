@@ -117,7 +117,8 @@ export default function CompareTab() {
                         <AiSummaryButton orgId={orgId} regId={reg.id} current={reason} onApply={setReason} singleLine />
                     </div>
                 )}
-                <div className="mt-3 flex gap-2">
+                {/* 규정 보기처럼 출력 버튼은 오른쪽 끝에(2026-11-15) */}
+                <div className="mt-3 flex flex-wrap justify-end gap-2">
                     <button type="button" className="btn-secondary" disabled={!result?.ok} onClick={() => window.print()}>인쇄·PDF</button>
                     {/* 규정 보기와 같은 [HWPX 저장 ▾] — 신구조문대비표는 한글 표·가로 쪽 */}
                     <FormatMenu
