@@ -13,6 +13,7 @@
 |---|---|
 | `src/` | 웹 앱 — React 19, Vite 7, Tailwind 4. 기관 신청·합류, 규정 보기·연혁·신구대비·편집·가져오기·확정·단순 정정, 기관관리자 대시보드·통계·접속기록·설정, 시스템관리자 메뉴, 사용법 도우미 |
 | `functions/` | Cloud Functions v2 (약 45개) — 규정 쓰기 callable(초안 저장·확정·정정 등은 모두 서버에서), 기관·직원 관리, 기관 신청 서류 자동 확인, 알림톡·Discord 알림, 예약 작업(통계 집계, 삭제 기관·연습 규정·저장소 찌꺼기 정리, 미사용 기관 알림) |
+| `functions-doc/` | 옛 한글(.hwp) 읽기 함수 `readHwpFile` — kordoc(MIT)을 쓰는 별도 함수 묶음(codebase `doc`). 선택 의존성(OCR 등)을 빼고 설치해 기본 묶음과 무게를 나눈다. 기본 묶음만 배포할 때는 `--only functions:default` |
 | `shared/regulation/` | 웹과 함수가 함께 쓰는 규정 엔진(아래). Firebase·DOM 의존 없음 |
 | `firestore.rules` · `storage.rules` · `tests/` | 보안 규칙과 규칙 테스트 |
 | `firestore.indexes.json` | 복합 색인과 TTL(`auditLogs`·`_rateLimits`의 `expiresAt`) |

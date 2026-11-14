@@ -29,6 +29,31 @@ export function takeExportLabel(lines: string[]): { taken: boolean; caption: str
     return { taken: true, caption: (m[1] ?? '').trim() };
 }
 
+/**
+ * 줄·표 목록 → 가져오기 입력(본문 글 + 표). 표 자리에는 "[표 n] …" 줄을 넣고, 표 바로 앞의 내보내기 이름표는 뺀다.
+ * 서버에서 읽어 온 HWP(kordoc) 결과를 화면이 이 함수로 맞춘다.
+ */
+export function assembleImport(items: readonly ({ text: string } | { table: RichTable })[]): { text: string; tables: RichTable[] } {
+    const lines: string[] = [];
+    const tables: RichTable[] = [];
+    for (const it of items) {
+        if ('text' in it) lines.push(...it.text.split('\n'));
+        else if (it.table.rows.length) {
+            const t = { ...it.table };
+            const label = takeExportLabel(lines);
+            if (label.caption && !t.caption) t.caption = label.caption;
+            lines.push(tableMarker(tables.length, t));
+            tables.push(t);
+        }
+    }
+    const text = lines
+        .map((l) => l.replace(/\s+$/, ''))
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    return { text, tables };
+}
+
 export interface AttachIssue {
     level: 'error' | 'warning';
     code: 'TABLE_UNKNOWN' | 'TABLE_DUPLICATE' | 'TABLE_UNUSED' | 'TABLE_ORPHAN';

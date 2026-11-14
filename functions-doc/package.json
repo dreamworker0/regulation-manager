@@ -1,0 +1,20 @@
+{
+    "name": "regulation-doc-functions",
+    "private": true,
+    "description": "HWP(옛 한글 형식) 읽기 — kordoc을 쓰는 별도 함수 묶음(codebase: doc). 기본 함수 묶음과 의존성을 나눠 무게가 번지지 않게 한다.",
+    "main": "lib/functions-doc/src/index.js",
+    "engines": {
+        "node": "22"
+    },
+    "scripts": {
+        "build": "tsc"
+    },
+    "dependencies": {
+        "firebase-admin": "^14.5.0",
+        "firebase-functions": "^7.4.0",
+        "kordoc": "4.24.78"
+    },
+    "devDependencies": {
+        "typescript": "^5.7.0"
+    }
+}

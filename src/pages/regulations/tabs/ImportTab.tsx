@@ -2,6 +2,7 @@
  * 조문 일괄 가져오기 (IMPORT-01~03).
  *
  * 1. 붙여넣기·TXT·HWPX·DOCX → 브라우저에서 분석(외부 AI 없음, 저장 안 함)
+ *    옛 한글(.hwp)은 브라우저가 읽지 못해 서버(readHwpFile, kordoc)에서 읽어 같은 모양(줄·표)으로 받는다 — 파일은 저장하지 않는다
  *    HWPX는 본문 글과 표를 따로 읽어, 표 자리에 "[표 n]" 줄을 두고 분석 뒤 그 자리의 조문 비고에 표를 붙인다(2026-11-14)
  * 2. 방식(병합·범위 대체)과 붙일 위치를 골라 서버에 계획 요청 — 서버가 같은 엔진으로 다시 계산한다
  * 3. 계획을 확인하고 반영 — 서버는 계획을 한 번 더 계산해 미리보기와 같을 때만 저장한다(TX-05)
@@ -10,7 +11,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
-import { attachTables, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
+import { assembleImport, attachTables, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
 import { HwpxReadError, readHwpx } from '../../../lib/importHwpx';
 import { DocxReadError, readDocx } from '../../../lib/importDocx';
 import { useOrgFeature } from '../../../lib/orgPublic';
@@ -82,7 +83,28 @@ export default function ImportTab() {
         setMsg(null);
         const name = f.name.toLowerCase();
         if (name.endsWith('.hwp')) {
-            setMsg({ tone: 'warning', text: '옛 한글 형식(.hwp)은 읽을 수 없습니다. 한글에서 [파일 › 다른 이름으로 저장]을 눌러 파일 형식을 HWPX로 바꿔 저장한 뒤 그 파일을 여세요.' });
+            // 옛 한글 형식은 서버에서 읽는다(7MB까지) — 결과는 HWPX·DOCX와 같은 줄·표 모양
+            if (f.size > 7 * 1024 * 1024) {
+                setMsg({ tone: 'warning', text: 'HWP 파일이 너무 큽니다(7MB까지). 한글에서 [파일 › 다른 이름으로 저장]으로 HWPX로 저장해 여세요.' });
+                return;
+            }
+            setBusy(true);
+            try {
+                const file = await new Promise<string>((resolve, reject) => {
+                    const r = new FileReader();
+                    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
+                    r.onerror = () => reject(r.error ?? new Error('파일을 읽지 못했습니다.'));
+                    r.readAsDataURL(f);
+                });
+                const res = await callFn<{ file: string }, { items: Parameters<typeof assembleImport>[0] }>('readHwpFile', { file });
+                const r = assembleImport(res.items);
+                setText(r.text);
+                setTables(r.tables);
+            } catch (e) {
+                setMsg({ tone: 'error', text: errorMessage(e) });
+            } finally {
+                setBusy(false);
+            }
             return;
         }
         if (name.endsWith('.hwpx') || name.endsWith('.docx')) {
@@ -174,8 +196,9 @@ export default function ImportTab() {
             <Card>
                 <h2 className="font-semibold">1. 원문 입력</h2>
                 <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                    규정 전문을 붙여 넣거나 TXT·HWPX·DOCX 파일을 고르세요. HWPX(한글)·DOCX(워드)는 별표의 표를 표 그대로, 워드의 자동 번호(①, 1., 가.)도
-                    살려 가져옵니다(옛 .hwp·.doc는 HWPX·DOCX로 저장해 여세요). 분석은 이 브라우저에서만 하며 저장하지 않습니다.
+                    규정 전문을 붙여 넣거나 TXT·HWP·HWPX·DOCX 파일을 고르세요. 한글(HWP·HWPX)·워드(DOCX)는 별표의 표를 표 그대로, 워드의 자동 번호(①, 1.,
+                    가.)도 살려 가져옵니다(옛 워드 .doc는 .docx로 저장해 여세요). 분석은 이 브라우저에서 하며 저장하지 않습니다. HWP만 서버에서 읽고 바로
+                    버립니다.
                 </p>
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
@@ -187,7 +210,7 @@ export default function ImportTab() {
                             </button>
                         )}
                         <label className="btn-secondary btn-sm cursor-pointer">
-                            TXT·HWPX·DOCX 파일 열기
+                            TXT·HWP·HWPX·DOCX 파일 열기
                             <input
                                 type="file"
                                 accept=".txt,.hwpx,.hwp,.docx,.doc,text/plain"

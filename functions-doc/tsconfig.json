@@ -1,0 +1,17 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "commonjs",
+        "lib": ["ES2022"],
+        "outDir": "lib",
+        "rootDir": "..",
+        "strict": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "resolveJsonModule": true,
+        "sourceMap": true
+    },
+    "include": ["src", "../shared/regulation/kordocBlocks.ts", "../shared/regulation/richNote.ts", "../shared/regulation/limits.ts", "../shared/regulation/errors.ts"],
+    "exclude": ["node_modules", "lib"]
+}
