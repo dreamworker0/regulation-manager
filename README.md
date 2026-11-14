@@ -5,6 +5,7 @@
 
 - 운영: https://regulation-socialprism.web.app (Firebase 프로젝트 `regulation-socialprism`, 지역 `asia-northeast3`)
 - 배포·운영 설정·출시 전 남은 결정: [`docs/DEPLOY.md`](docs/DEPLOY.md)
+- 오픈소스 고지: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)(옮겨 온 코드·직접 쓰는 오픈소스 라이선스), 화면 안내는 `/open-source`
 - 요구사항·테스트 시나리오·데이터 모델 원본: `D:\apps\운영규정확인프로그램\새프로젝트_전달자료\` (01 명세, 02 시나리오, 04 데이터 모델)
 
 ## 구성

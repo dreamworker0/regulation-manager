@@ -70,7 +70,7 @@ export function InAppBrowserNotice() {
     );
 }
 
-/** 약관·처리방침 링크 묶음 */
+/** 약관·처리방침·오픈소스 안내 링크 묶음 */
 export function LegalLinks({ className = '' }: { className?: string }) {
     return (
         <nav aria-label="약관" className={`flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs ${className}`}>
@@ -79,6 +79,9 @@ export function LegalLinks({ className = '' }: { className?: string }) {
             </Link>
             <Link to="/privacy" className="underline underline-offset-2 hover:text-surface-900 dark:hover:text-surface-100">
                 개인정보 처리방침
+            </Link>
+            <Link to="/open-source" className="underline underline-offset-2 hover:text-surface-900 dark:hover:text-surface-100">
+                오픈소스·자료 출처
             </Link>
         </nav>
     );
@@ -92,9 +95,10 @@ export function LegalDocLayout({
     children,
 }: {
     title: string;
-    effectiveDate: string;
+    /** 없으면 시행일 줄을 숨긴다(오픈소스·자료 출처처럼 시행일이 없는 안내) */
+    effectiveDate?: string;
     /** 시행일이 자리표시 값이면 검토 전 경고를 보인다 */
-    placeholder: boolean;
+    placeholder?: boolean;
     children: ReactNode;
 }) {
     return (
@@ -104,7 +108,7 @@ export function LegalDocLayout({
                 <article className="space-y-8 rounded-2xl bg-white dark:bg-surface-900 p-5 shadow-sm sm:p-8">
                     <header className="border-b border-surface-100 dark:border-surface-800 pb-6 text-center">
                         <h1 className="mb-1 text-2xl font-bold text-surface-900 dark:text-surface-100">{title}</h1>
-                        <p className="text-sm text-surface-400 dark:text-surface-500">시행일: {effectiveDate}</p>
+                        {effectiveDate && <p className="text-sm text-surface-400 dark:text-surface-500">시행일: {effectiveDate}</p>}
                     </header>
                     {placeholder && (
                         <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-800 dark:text-red-200" role="alert">

@@ -10,6 +10,7 @@ export * from "./org";
 export * from "./regulation";
 // 상위 법령 연동 — 법제처 OPEN API(시크릿 LAW_OC)
 export { checkRegulationLaws } from "./law/lawCheck";
+export { reviewRegulationLaws } from "./law/lawReview";
 
 // 시스템관리자 운영 화면 — 대시보드·의견·관리자·헬스 체크·전체 공지 (차량운행일지에서 이식)
 export * from "./super";

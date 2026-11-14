@@ -15,6 +15,7 @@ const PendingApprovalPage = lazy(() => import('./pages/public/PendingApprovalPag
 const DisabledPage = lazy(() => import('./pages/public/DisabledPage'));
 const TermsPage = lazy(() => import('./pages/public/TermsPage'));
 const PrivacyPage = lazy(() => import('./pages/public/PrivacyPage'));
+const OpenSourcePage = lazy(() => import('./pages/public/OpenSourcePage'));
 // 운영
 const OrgApplicationsPage = lazy(() => import('./pages/super/OrgApplicationsPage'));
 const OrgManagementPage = lazy(() => import('./pages/super/OrgManagementPage'));
@@ -46,6 +47,7 @@ export default function App() {
                         <Route path="/pending" element={<PendingApprovalPage />} />
                         <Route path="/terms" element={<TermsPage />} />
                         <Route path="/privacy" element={<PrivacyPage />} />
+                        <Route path="/open-source" element={<OpenSourcePage />} />
                         <Route path="/disabled" element={<DisabledPage />} />
                         <Route
                             path="/join"

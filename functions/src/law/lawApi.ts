@@ -3,6 +3,7 @@
  *
  * 호출 방식과 함정은 korean-law-mcp(github.com/chrisryugj/korean-law-mcp, MIT)의 구현을 참고했다.
  * 봇 차단 경로 복원(parseAntibotUrl)과 조문 펼치기(flattenContent·목 묶기·cleanHtml)는 그 코드를 옮겨 왔다.
+ * 저작권 표시와 라이선스 전문: 저장소 뿌리의 THIRD_PARTY_NOTICES.md(Copyright (c) 2025 Chris, MIT).
  *
  * 꼭 지킬 것:
  *  - 브라우저 User-Agent와 Referer(https://www.law.go.kr/)를 붙인다. Referer가 없으면 키가 맞아도

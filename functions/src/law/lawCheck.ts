@@ -28,7 +28,7 @@ const CACHE_MS = 24 * 3600 * 1000;
 const memo = new Map<string, { at: number; value: unknown }>();
 
 /** 하루 캐시 — 메모리 → Firestore → 법제처 순. null(없음)도 캐시한다 */
-async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+export async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
     const now = Date.now();
     const m = memo.get(key);
     if (m && now - m.at < CACHE_MS) return m.value as T;

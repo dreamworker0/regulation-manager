@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { LawPanel } from '../../../components/regulation/LawPanel';
+import { LawReviewPanel } from '../../../components/regulation/LawReviewPanel';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { todayKST, isValidDate } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
@@ -155,6 +156,7 @@ export default function ViewTab() {
             )}
             {error && <Notice tone="error" title="규정을 불러오지 못했습니다">{error}</Notice>}
             {effective && <LawPanel orgId={orgId} regId={reg.id} date={validDate} />}
+            {effective && <LawReviewPanel orgId={orgId} regId={reg.id} date={validDate} canEdit={canEdit} />}
             {saveError && (
                 <div className="print:hidden">
                     <Notice tone="error" title="파일을 만들지 못했습니다">{saveError}</Notice>
