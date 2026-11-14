@@ -78,12 +78,14 @@ const RE = {
     chapter: /^제\s*(\d+)\s*장\s*(.*)$/,
     section: /^제\s*(\d+)\s*절\s*(.*)$/,
     supplement: /^부\s*칙(?![가-힣])\s*(.*)$/,
-    form: /^[<\[]?\s*(별지\s*(?:제\s*)?\d+(?:\s*의\s*\d+)?(?:\s*호)?(?:\s*서식)?)\s*[>\]]?\s*(.*)$/,
+    // 별지 1의2 / 별지 제1호 서식 / 별지 제1호의2 서식(법령식 — '호' 뒤에 '의N') 모두 번호로 잡는다
+    form: /^[<\[]?\s*(별지\s*(?:제\s*)?\d+(?:\s*호)?(?:\s*의\s*\d+)?(?:\s*호)?(?:\s*서식)?)\s*[>\]]?\s*(.*)$/,
     annex: /^\[?\s*(별표\s*\d+(?:\s*의\s*\d+)?)\s*\]?\s*(.*)$/,
     // 번호 뒤에 조사("제5조의", "제5조에")가 붙으면 조문 인용이지 새 조가 아니다
     article: /^(제\s*\d+\s*조(?:\s*의\s*\d+)?)(?=\s|\(|$)\s*(?:\(([^)]*)\))?\s*(.*)$/,
     paragraph: new RegExp(`^(${CIRCLED}|\\(\\d+\\))\\s*(.*)$`),
-    item: /^(\d+\s*[.)．])\s*(.*)$/,
+    // 가지 호(1의2.)도 호다 — 예전에는 앞 호의 본문 끝에 붙어 버렸다(2026-11-14)
+    item: /^(\d+(?:\s*의\s*\d+)?\s*[.)．])\s*(.*)$/,
     subitem: /^([가나다라마바사아자차카타파하]\s*[.)])\s*(.*)$/,
     formTitle: /^\d+\s*[.)．]\s*(.*)$/,
 };
@@ -205,7 +207,7 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             chapter = section = supplement = '';
             resetBelowTop();
             annex = id;
-            warn('ANNEX_TABLE_NOT_PRESERVED', '텍스트로는 별표의 표 구조가 보존되지 않습니다. 표는 HTML 가져오기를 사용하세요.', ln, id);
+            warn('ANNEX_TABLE_NOT_PRESERVED', '텍스트 가져오기로는 별표의 표 모양이 남지 않고 칸 내용이 줄글로 들어갑니다. 반영 전에 내용을 확인하세요.', ln, id);
         } else if ((m = l.match(RE.article)) && !(supplement && m[2] === undefined && m[3] && !/^삭제/.test(m[3]))) {
             // 부칙 안에서 제목 괄호 없이 "제5조 및 제6조는…"으로 시작하는 줄은 본문 인용으로 본다
             const parent = section || chapter || supplement;
@@ -240,7 +242,7 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
         } else if (rows.length) {
             const last = rows[rows.length - 1]!;
             appendBody(last.id, l);
-            if (/[\t|]/.test(raw)) warn('TABLE_LIKE_TEXT', '표 형태의 텍스트입니다. 표는 HTML 가져오기를 사용하세요.', ln, last.id);
+            if (/[\t|]/.test(raw)) warn('TABLE_LIKE_TEXT', '표 형태의 텍스트입니다. 표 모양은 남지 않고 줄글로 들어갑니다.', ln, last.id);
         } else {
             preamble.push({ line: ln, text: l });
         }

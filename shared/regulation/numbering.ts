@@ -3,7 +3,7 @@
  *
  * - 장/절/조: `제N조의M` → [N, M]. 공백은 무시(`제 3 조` = `제3조`).
  * - 항: ①~⑳ → 1~20, ㉑~㉟ → 21~35, `(N)` → N
- * - 호: 앞자리 숫자
+ * - 호: `N.` → [N, 0], 가지 호 `N의M.` → [N, M]
  * - 목: 가나다라마바사아자차카타파하 순
  * 해석할 수 없으면 null — 그 조문은 기존 order 자리를 유지한다(normalize 참고).
  */
@@ -34,8 +34,8 @@ export function numberKey(a: Pick<Article, 'type' | 'number'>): NumberKey | null
             return m ? [Number(m[1]), 0] : null;
         }
         case '호': {
-            const m = n.match(/^(\d+)/);
-            return m ? [Number(m[1]), 0] : null;
+            const m = n.match(/^(\d+)(?:의(\d+))?/);
+            return m ? [Number(m[1]), Number(m[2] ?? 0)] : null;
         }
         case '목': {
             const p = MOK.indexOf(n[0]!);

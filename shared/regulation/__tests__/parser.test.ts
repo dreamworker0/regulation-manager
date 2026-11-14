@@ -196,6 +196,29 @@ describe('T21 번호 형식', () => {
     it('표 형태 텍스트는 경고', () => {
         const r = parseRegulationText('별표1 기준\n구분\t금액');
         expect(codes(r)).toContain('TABLE_LIKE_TEXT');
+        // 없는 기능(HTML 가져오기)을 안내하지 않는다
+        expect(r.issues.map((i) => i.message).join(' ')).not.toContain('HTML');
+    });
+
+    it('가지 호(1의2.)는 앞 호의 본문에 붙지 않고 따로 호가 된다', () => {
+        const r = parseRegulationText('제1조(정의) ① 용어의 뜻은 다음과 같다.\n1. 직원: 상근 근로자\n1의2. 단시간 직원: 주 30시간 미만\n2. 기관: 법인');
+        expect(errors(r)).toEqual([]);
+        const items = r.rows.filter((a) => a.type === '호').map((a) => [a.number, a.body]);
+        expect(items).toEqual([
+            ['1.', '직원: 상근 근로자'],
+            ['1의2.', '단시간 직원: 주 30시간 미만'],
+            ['2.', '기관: 법인'],
+        ]);
+    });
+
+    it('별표·별지 가지번호도 인식한다', () => {
+        const r = parseRegulationText('제1조(목적) 목적\n별표 1의2 수당 기준\n별지 제1호의2 서식 신청서\n별지 제2호 서식 확인서\n별지 3의2 동의서');
+        expect(r.rows.filter((a) => a.type === '별표').map((a) => [a.number, a.title])).toEqual([
+            ['별표1의2', '수당 기준'],
+            ['별지제1호의2서식', '신청서'],
+            ['별지제2호서식', '확인서'],
+            ['별지3의2', '동의서'],
+        ]);
     });
 });
 

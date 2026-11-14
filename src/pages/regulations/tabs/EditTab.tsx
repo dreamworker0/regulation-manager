@@ -237,7 +237,7 @@ export default function EditTab() {
                         {rich ? (
                             <Notice tone="info" title="별지 표·원문 연혁이 있는 비고">
                                 {rich.ok
-                                    ? `표 ${rich.value.tables.length}개, 원문 연혁 ${rich.value.originalHistory.length}개가 연결되어 있습니다. 표는 HTML 가져오기로 관리하며, 이 화면에서 저장해도 그대로 유지됩니다.`
+                                    ? `표 ${rich.value.tables.length}개, 원문 연혁 ${rich.value.originalHistory.length}개가 연결되어 있습니다. 표는 이 화면에서 고칠 수 없으며, 저장해도 그대로 유지됩니다.`
                                     : '비고 데이터 형식이 올바르지 않습니다. 저장이 거부될 수 있습니다.'}
                             </Notice>
                         ) : (
