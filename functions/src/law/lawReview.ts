@@ -12,12 +12,15 @@
  * - 법률 자문이 아니다 — 화면에 '검토 참고용'으로 밝히고, 판단은 담당자가 법령 원문으로 한다.
  * - 기관 기능 토글(features.lawReview, 기본 꺼짐), 그 규정의 편집자·기관관리자만(검토 업무라서).
  * - 규정 조문이 Google Gemini로 전송된다(저장하지 않음). 법제처에는 법령 이름·조문 번호만 보낸다.
+ * - 모델: gemini-4-hydrogen, 생각 수준 낮음(2026-11-15 시험 — 일부러 틀린 15곳·애매한 조항을 모두 맞게 보고 잘못 짚은 곳이 없었으며
+ *   17~21초. 생각 수준 '높음'은 오히려 괜한 지적이 생겼다). 이 모델이 실패하면 기본 모델(flash-lite)로 한 번 더 시도한다.
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
 import { GEMINI_API_KEY, LAW_OC } from "../core/params";
 import { generateAiContent } from "../core/gemini";
+import { ThinkingLevel } from "@google/genai";
 import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, canEditSync, requireActiveMember } from "../regulation/access";
@@ -28,6 +31,7 @@ import { getLawArticle, LawApiError, lawKey, lawUrl, searchLaw, type LawArticle,
 import { cached } from "./lawCache";
 
 export const LAW_REVIEW_FEATURE = "lawReview";
+export const REVIEW_MODEL = "gemini-4-hydrogen";
 export const REVIEW_CORPUS_MAX = 40_000;
 export const MAX_REFS = 12;
 const MAX_FINDINGS = 20;
@@ -213,6 +217,17 @@ export function parseReview(text: string, items: readonly CorpusItem[], laws: re
     return out.sort((a, b) => (a.level === b.level ? 0 : a.level === "conflict" ? -1 : 1));
 }
 
+/** 점검용 AI 호출 — 점검 모델로 부르고, 실패하면(모델 중단·한도 등) 기본 모델로 한 번 더 */
+export async function reviewAi(prompt: string, gen: typeof generateAiContent = generateAiContent): Promise<string> {
+    const config = { responseMimeType: "application/json", temperature: 0.1 };
+    try {
+        return await gen(prompt, undefined, REVIEW_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } });
+    } catch (err) {
+        log("WARNING", "reviewRegulationLaws", "점검 모델 실패 — 기본 모델로 다시 시도", { model: REVIEW_MODEL, error: (err as Error).message });
+        return gen(prompt, undefined, undefined, config);
+    }
+}
+
 export interface ReviewDeps {
     ai: (prompt: string) => Promise<string>;
     search: (name: string) => Promise<LawHit | null>;
@@ -305,7 +320,7 @@ export const reviewRegulationLaws = onCall(
         if (!cur) return { version: null, findings: [], checked: [], notFound: [], partial: false };
         try {
             const r = await reviewLaws(cur.rows, {
-                ai: (prompt) => generateAiContent(prompt, undefined, undefined, { responseMimeType: "application/json", temperature: 0.1 }),
+                ai: (prompt) => reviewAi(prompt),
                 search: (name) => cached(`search:${lawKey(name)}`, () => searchLaw(name, oc)),
                 article: (mst, jo, branch) => cached(`article:${mst}:${jo}:${branch}`, () => getLawArticle(mst, jo, branch, oc)),
             }, cur.approved);

@@ -14,7 +14,7 @@ jest.mock("../regulation/access", () => ({}));
 jest.mock("../regulation/store", () => ({}));
 jest.mock("../law/lawCache", () => ({ cached: jest.fn() }));
 
-import { buildReviewPrompt, buildSuggestPrompt, citedRefs, parseReview, parseSuggestions, reviewItems, reviewLaws, type FetchedLaw } from "../law/lawReview";
+import { buildReviewPrompt, buildSuggestPrompt, citedRefs, parseReview, parseSuggestions, REVIEW_MODEL, reviewAi, reviewItems, reviewLaws, type FetchedLaw } from "../law/lawReview";
 import { LawApiError, type LawHit } from "../law/lawApi";
 import type { Article } from "../../../shared/regulation";
 
@@ -145,5 +145,20 @@ describe("reviewLaws", () => {
                 article: async () => null,
             }),
         ).rejects.toThrow("인증키");
+    });
+});
+
+describe("reviewAi — 점검 모델", () => {
+    it("gemini-4-hydrogen을 생각 수준 낮음으로 부른다", async () => {
+        const gen = jest.fn().mockResolvedValue("{}");
+        await expect(reviewAi("p", gen)).resolves.toBe("{}");
+        expect(REVIEW_MODEL).toBe("gemini-4-hydrogen");
+        expect(gen).toHaveBeenCalledWith("p", undefined, "gemini-4-hydrogen", { responseMimeType: "application/json", temperature: 0.1, thinkingConfig: { thinkingLevel: "LOW" } });
+    });
+
+    it("점검 모델이 실패하면 기본 모델로 한 번 더 시도한다", async () => {
+        const gen = jest.fn().mockRejectedValueOnce(new Error("404 model not found")).mockResolvedValueOnce("{\"refs\":[]}");
+        await expect(reviewAi("p", gen)).resolves.toBe("{\"refs\":[]}");
+        expect(gen).toHaveBeenLastCalledWith("p", undefined, undefined, { responseMimeType: "application/json", temperature: 0.1 });
     });
 });
