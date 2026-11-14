@@ -19,7 +19,7 @@ import { FeedbackDialog } from '../../components/common/FeedbackDialog';
 import { prepareLogo, printSize, removeOrgLogo, saveOrgLogo, useOrgLogo } from '../../lib/orgLogo';
 import { isGoogleDocsExportEnabled } from '../../lib/exportGoogleDocs';
 import { formatPhoneNumber } from '../../lib/imageFile';
-import { Card, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { Card, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
 import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 interface OrgDoc {
@@ -227,7 +227,7 @@ function WithdrawDialog({ orgId, orgName, onClose }: { orgId: string; orgName: s
                 {error && <Notice tone="error">{error}</Notice>}
                 <div className="flex justify-end gap-2">
                     <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
-                    <button type="submit" className="btn-soft-red" disabled={!ready || busy}>{busy ? '처리 중…' : '해지하기'}</button>
+                    <button type="submit" className="btn-soft-red" disabled={!ready || busy}><BusySpinner on={busy} />{busy ? '처리 중…' : '해지하기'}</button>
                 </div>
             </form>
         </Modal>
@@ -335,7 +335,7 @@ export default function AdminSettingsPage() {
                                     기관명·주소를 바꾸려면 운영자에게 요청하세요
                                 </button>
                                 <button type="submit" className="btn-primary" disabled={!dirty || saving}>
-                                    {saving ? '저장 중…' : '변경사항 저장'}
+                                    <BusySpinner on={saving} />{saving ? '저장 중…' : '변경사항 저장'}
                                 </button>
                             </div>
                         </form>

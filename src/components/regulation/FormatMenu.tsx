@@ -9,6 +9,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../../lib/callables';
+import { BusySpinner } from '../common/ui';
 
 export interface FormatItem {
     key: string;
@@ -69,7 +70,7 @@ export function FormatMenu({
     return (
         <div ref={box} className="relative inline-flex">
             <button type="button" className="btn-secondary rounded-r-none" disabled={off} onClick={() => items[0] && run(items[0])}>
-                {busy ? '만드는 중…' : primaryLabel}
+                <BusySpinner on={busy} />{busy ? '만드는 중…' : primaryLabel}
             </button>
             <button
                 type="button"

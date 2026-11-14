@@ -13,7 +13,7 @@ import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead } from '../../../components/regulation/articleView';
-import { EmptyState, Notice, Spinner } from '../../../components/common/ui';
+import { EmptyState, Notice, Spinner, BusySpinner } from '../../../components/common/ui';
 import { markPractice } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
 
@@ -270,7 +270,7 @@ export default function EditTab() {
                         )}
                         <div className="flex flex-wrap justify-between gap-2">
                             <div className="flex gap-2">
-                                <button className="btn-primary" disabled={busy}>{busy ? '저장 중…' : '초안 저장'}</button>
+                                <button className="btn-primary" disabled={busy}><BusySpinner on={busy} />{busy ? '저장 중…' : '초안 저장'}</button>
                                 <button type="button" className="btn-ghost" onClick={async () => (await discardOk()) && setForm(null)} disabled={busy}>취소</button>
                             </div>
                             {form.id && (

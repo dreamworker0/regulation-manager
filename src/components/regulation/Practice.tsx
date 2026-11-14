@@ -7,6 +7,7 @@ import { callFn, errorMessage } from '../../lib/callables';
 import { clearPracticeFlags, startPractice, usePracticeFlags } from '../../lib/practice';
 import type { CommitMeta, RegulationMeta } from '../../lib/regulationData';
 import { confirmDialog } from '../common/ConfirmDialog';
+import { BusySpinner } from '../common/ui';
 
 /** [연습용 규정으로 해 보기] — 누구나. 이미 있으면 그 연습용 규정을 연다 */
 export function PracticeStartButton({ orgId, className = 'btn-secondary', label = '연습용 규정으로 해 보기' }: { orgId: string; className?: string; label?: string }) {
@@ -28,7 +29,7 @@ export function PracticeStartButton({ orgId, className = 'btn-secondary', label 
                         .finally(() => setBusy(false));
                 }}
             >
-                {busy ? '준비하는 중…' : label}
+                <BusySpinner on={busy} />{busy ? '준비하는 중…' : label}
             </button>
             {error && <span className="text-xs text-red-600 dark:text-red-400">{error}</span>}
         </span>
@@ -131,7 +132,7 @@ export function PracticeGuide({ orgId, reg, commits }: { orgId: string; reg: Reg
                     사용 안내 보기
                 </Link>
                 <button type="button" className="btn-ghost btn-sm text-red-600 dark:text-red-400" disabled={busy} onClick={() => void finish()}>
-                    {busy ? '지우는 중…' : '연습 끝내기 (연습용 규정 지우기)'}
+                    <BusySpinner on={busy} />{busy ? '지우는 중…' : '연습 끝내기 (연습용 규정 지우기)'}
                 </button>
                 {error && <span className="text-red-600 dark:text-red-400">{error}</span>}
             </div>

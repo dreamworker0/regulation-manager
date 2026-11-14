@@ -44,6 +44,14 @@ export function Modal({ labelledBy, onClose, children, className = '' }: { label
     );
 }
 
+/**
+ * 버튼 안 작업 표시 — '…하는 중' 글 앞에 도는 표시를 붙여 멈춘 것이 아님을 보여 준다(2026-11-14 요청).
+ * 버튼(.btn)은 inline-flex·gap이라 글 앞에 그대로 놓으면 된다. 글이 상태를 말하므로 읽기 프로그램에는 숨긴다.
+ */
+export function BusySpinner({ on }: { on: boolean }) {
+    return on ? <span className="spinner h-4 w-4 shrink-0" aria-hidden /> : null;
+}
+
 export function Spinner({ label = '불러오는 중…' }: { label?: string }) {
     return (
         <div className="flex items-center justify-center gap-3 py-16 text-surface-500 dark:text-surface-400" role="status">

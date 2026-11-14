@@ -10,7 +10,7 @@ import { db } from '../../lib/firebase';
 import { callFn, errorMessage } from '../../lib/callables';
 import { copyText, formatDateTime } from '../../lib/orgTypes';
 import { deleteFeedbackImages, feedbackImageUrls, isResolved, safeImagePaths, type Feedback } from '../../lib/feedback';
-import { EmptyState, Notice, PageHeader, SegmentTabs, Spinner, TrashButton } from '../../components/common/ui';
+import { EmptyState, Notice, PageHeader, SegmentTabs, Spinner, TrashButton, BusySpinner } from '../../components/common/ui';
 import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 type Filter = 'unread' | 'resolved' | 'all';
@@ -175,7 +175,7 @@ function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (nex
                                 }, '답변 메일을 보냈습니다.')
                             }
                         >
-                            {busy === 'reply' ? '보내는 중…' : '답변 발송'}
+                            <BusySpinner on={busy === 'reply'} />{busy === 'reply' ? '보내는 중…' : '답변 발송'}
                         </button>
                     </div>
                 </div>

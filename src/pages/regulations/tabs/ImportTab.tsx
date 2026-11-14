@@ -19,7 +19,7 @@ import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
-import { Card, Notice } from '../../../components/common/ui';
+import { Card, Notice, BusySpinner } from '../../../components/common/ui';
 import { PRACTICE_SAMPLE } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
 
@@ -225,7 +225,7 @@ export default function ImportTab() {
                         </label>
                         {aiCleanup && text.trim() && (
                             <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void cleanWithAi()}>
-                                {busy && !plan ? 'AI가 정리하는 중…' : 'AI로 줄 정리'}
+                                <BusySpinner on={busy && !plan} />{busy && !plan ? 'AI가 정리하는 중…' : 'AI로 줄 정리'}
                             </button>
                         )}
                         {tables.length > 0 && <span className="badge-primary">표 {tables.length}개 읽음 — 원문의 [표 n] 줄 자리에 붙습니다</span>}
@@ -302,7 +302,7 @@ export default function ImportTab() {
                         </div>
                     </div>
                     <button type="button" className="btn-primary mt-4" disabled={busy} onClick={() => void requestPlan()}>
-                        {busy && !plan ? '계산 중…' : '기존 초안과 비교하기'}
+                        <BusySpinner on={busy && !plan} />{busy && !plan ? '계산 중…' : '기존 초안과 비교하기'}
                     </button>
                 </Card>
             )}
@@ -334,7 +334,7 @@ export default function ImportTab() {
                                 {changedItems.length === 0 && <li className="text-surface-500 dark:text-surface-400">기존 초안과 같습니다. 반영할 변경이 없습니다.</li>}
                             </ul>
                             <button type="button" className="btn-primary mt-4" disabled={busy || changedItems.length === 0} onClick={() => void apply()}>
-                                {busy ? '반영 중…' : '초안에 반영'}
+                                <BusySpinner on={busy} />{busy ? '반영 중…' : '초안에 반영'}
                             </button>
                         </>
                     )}

@@ -12,7 +12,7 @@ import { todayKST, type CommitChange, type DiffSummary } from '../../../../share
 import { useReg } from '../RegulationPage';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
-import { Card, Notice } from '../../../components/common/ui';
+import { Card, Notice, BusySpinner } from '../../../components/common/ui';
 import { AiSummaryButton } from '../../../components/regulation/AiSummary';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
 
@@ -101,7 +101,7 @@ export default function CommitTab() {
                     </fieldset>
                 )}
                 <button type="button" className="btn-primary mt-3" onClick={() => void review()} disabled={busy}>
-                    {busy && !preview ? '비교 중…' : '변경사항 비교하기'}
+                    <BusySpinner on={busy && !preview} />{busy && !preview ? '비교 중…' : '변경사항 비교하기'}
                 </button>
 
                 {preview && (
@@ -175,7 +175,7 @@ export default function CommitTab() {
                             </>
                         )}
                         <button className="btn-primary" disabled={busy || (mode === 'BASELINE' && !f.compared)}>
-                            {busy ? '확정 중…' : mode === 'BASELINE' ? '기준본 등록' : '개정 확정'}
+                            <BusySpinner on={busy} />{busy ? '확정 중…' : mode === 'BASELINE' ? '기준본 등록' : '개정 확정'}
                         </button>
                     </form>
                 </Card>

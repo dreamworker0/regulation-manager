@@ -10,7 +10,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { canViewRegulation, isOthersPractice, useRegulationList, type RegulationMeta } from '../../lib/regulationData';
 import { PracticeStartButton } from '../../components/regulation/Practice';
 import { callFn, errorMessage } from '../../lib/callables';
-import { EmptyState, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { EmptyState, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
 import { searchRegulations, termsPattern, type SearchGroup } from '../../lib/regulationSearch';
 import { useRegulationSearchSources } from './useRegulationSearch';
 
@@ -148,7 +148,7 @@ function NewRegulationDialog({ orgId, onClose }: { orgId: string; onClose: () =>
                         취소
                     </button>
                     <button className="btn-primary" disabled={busy || !name.trim()}>
-                        {busy ? '만드는 중…' : '만들기'}
+                        <BusySpinner on={busy} />{busy ? '만드는 중…' : '만들기'}
                     </button>
                 </div>
             </form>

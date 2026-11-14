@@ -258,7 +258,8 @@ export function HelpChat({
                         </div>
                     ),
                 )}
-                <div role="status" className={busy ? 'text-sm text-surface-500 dark:text-surface-400' : 'sr-only'}>
+                <div role="status" className={busy ? 'flex items-center gap-2 text-sm text-surface-500 dark:text-surface-400' : 'sr-only'}>
+                    {busy && <span className="spinner h-4 w-4 shrink-0" aria-hidden />}
                     {busy ? '답을 만드는 중…' : ''}
                 </div>
             </div>

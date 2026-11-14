@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useOrgFeature } from '../../lib/orgPublic';
+import { BusySpinner } from '../common/ui';
 
 interface Cited {
     articleId: string;
@@ -89,7 +90,7 @@ export function LawPanel({ orgId, regId, date }: { orgId: string; regId: string;
                     <p className="text-xs text-surface-500 dark:text-surface-400">이 버전이 인용한 「법령」 제N조를 국가법령정보센터의 현행 법령과 맞춰 봅니다.</p>
                 </div>
                 <button type="button" className="btn-secondary btn-sm" onClick={() => void run()} disabled={busy}>
-                    {busy ? '법제처에서 확인하는 중…' : result ? '다시 확인' : '인용 법령 확인'}
+                    <BusySpinner on={busy} />{busy ? '법제처에서 확인하는 중…' : result ? '다시 확인' : '인용 법령 확인'}
                 </button>
             </div>
             {error && (

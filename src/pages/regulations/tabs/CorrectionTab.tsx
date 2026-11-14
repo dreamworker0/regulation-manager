@@ -9,7 +9,7 @@ import { useReg } from '../RegulationPage';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { loadCurrentArticles } from '../../../lib/regulationData';
 import { articleHead } from '../../../components/regulation/articleView';
-import { Card, Notice, Spinner } from '../../../components/common/ui';
+import { Card, Notice, Spinner, BusySpinner } from '../../../components/common/ui';
 
 interface Plan {
     planHash: string;
@@ -138,7 +138,7 @@ export default function CorrectionTab() {
                             의미 변경이 없는 단순 정정임을 확인했습니다.
                         </label>
                         <button type="button" className="btn-primary" disabled={busy || !reason.trim() || !confirmed} onClick={() => void preview()}>
-                            {busy && !plan ? '확인 중…' : '정정 전후 확인'}
+                            <BusySpinner on={busy && !plan} />{busy && !plan ? '확인 중…' : '정정 전후 확인'}
                         </button>
                     </div>
                 )}
@@ -157,7 +157,7 @@ export default function CorrectionTab() {
                         {plan.draftSyncFields.length ? `작업 초안의 같은 조문 ${plan.draftSyncFields.map((f) => LABEL[f]).join('·')}도 함께 고칩니다.` : '작업 초안은 바뀌지 않습니다.'}
                     </p>
                     <button type="button" className="btn-primary mt-3" disabled={busy} onClick={() => void apply()}>
-                        {busy ? '반영 중…' : '정정 반영'}
+                        <BusySpinner on={busy} />{busy ? '반영 중…' : '정정 반영'}
                     </button>
                 </Card>
             )}

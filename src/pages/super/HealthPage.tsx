@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
-import { Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
 
 type Status = 'ok' | 'degraded' | 'error' | 'unconfigured';
 
@@ -94,7 +94,7 @@ export default function HealthPage() {
                 subtitle="서비스가 기대는 외부·내부 서비스와 정기 작업이 제대로 도는지 점검합니다."
                 actions={
                     <button type="button" className="btn-secondary" disabled={busy} onClick={() => void run()}>
-                        {busy ? '점검 중…' : '다시 점검'}
+                        <BusySpinner on={busy} />{busy ? '점검 중…' : '다시 점검'}
                     </button>
                 }
             />

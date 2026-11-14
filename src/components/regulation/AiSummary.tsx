@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useOrgFeature } from '../../lib/orgPublic';
 import { confirmDialog } from '../common/ConfirmDialog';
+import { BusySpinner } from '../common/ui';
 
 interface Summary {
     reason: string;
@@ -51,7 +52,7 @@ export function AiSummaryButton({ orgId, regId, current, onApply, singleLine = f
     return (
         <div className="space-y-2">
             <button type="button" className="btn-secondary btn-sm" onClick={() => void run()} disabled={busy}>
-                {busy ? 'AI가 초안을 쓰는 중…' : result ? 'AI로 다시 쓰기' : 'AI로 초안 쓰기'}
+                <BusySpinner on={busy} />{busy ? 'AI가 초안을 쓰는 중…' : result ? 'AI로 다시 쓰기' : 'AI로 초안 쓰기'}
             </button>
             {error && <p className="text-sm text-red-700 dark:text-red-300" role="alert">{error}</p>}
             {result && (

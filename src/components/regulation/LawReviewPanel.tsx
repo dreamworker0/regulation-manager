@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useOrgFeature } from '../../lib/orgPublic';
+import { BusySpinner } from '../common/ui';
 
 interface Place {
     articleId: string;
@@ -92,7 +93,7 @@ export function LawReviewPanel({ orgId, regId, date, canEdit }: { orgId: string;
                     </p>
                 </div>
                 <button type="button" className="btn-secondary btn-sm" onClick={() => void run()} disabled={busy}>
-                    {busy ? '점검하는 중…(30초쯤)' : result ? '다시 점검' : '법령 대조 점검'}
+                    <BusySpinner on={busy} />{busy ? '점검하는 중…(30초쯤)' : result ? '다시 점검' : '법령 대조 점검'}
                 </button>
             </div>
             {error && (

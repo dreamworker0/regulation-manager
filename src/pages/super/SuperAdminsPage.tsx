@@ -10,7 +10,7 @@ import { db } from '../../lib/firebase';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/orgTypes';
-import { Card, EmptyState, Notice, PageHeader, Spinner, TrashButton } from '../../components/common/ui';
+import { Card, EmptyState, Notice, PageHeader, Spinner, TrashButton, BusySpinner } from '../../components/common/ui';
 import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 interface AdminRow {
@@ -100,7 +100,7 @@ export default function SuperAdminsPage() {
                             autoComplete="off"
                         />
                         <button type="submit" className="btn-primary" disabled={busy !== null || !email.trim()}>
-                            {busy === 'grant' ? '추가 중…' : '추가'}
+                            <BusySpinner on={busy === 'grant'} />{busy === 'grant' ? '추가 중…' : '추가'}
                         </button>
                     </div>
                     <p className="text-xs text-surface-500 dark:text-surface-400">

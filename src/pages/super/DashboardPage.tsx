@@ -10,7 +10,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db } from '../../lib/firebase';
 import { callFn, errorMessage } from '../../lib/callables';
-import { Card, Notice, PageHeader, SegmentTabs, Spinner } from '../../components/common/ui';
+import { Card, Notice, PageHeader, SegmentTabs, Spinner, BusySpinner } from '../../components/common/ui';
 
 interface PeriodCounts { approvals: number; newUsers: number; commits: number }
 interface DashboardStats {
@@ -320,7 +320,7 @@ export default function DashboardPage() {
                 subtitle={stats ? `${fmtTime(stats.generatedAt)} 기준 · 매일 새벽 2시에 다시 계산합니다` : '서비스 이용 현황을 한눈에 봅니다'}
                 actions={
                     <button type="button" className="btn-secondary" disabled={busy} onClick={() => void refresh()}>
-                        {busy ? '갱신 중…' : '통계 갱신'}
+                        <BusySpinner on={busy} />{busy ? '갱신 중…' : '통계 갱신'}
                     </button>
                 }
             />

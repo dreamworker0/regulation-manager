@@ -11,7 +11,7 @@ import { callFn, errorMessage } from '../../lib/callables';
 import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/orgTypes';
 import { BROADCAST_MESSAGE_MAX, BROADCAST_TITLE_MAX, fetchBroadcasts, isBannerActive, newNoticeId, type Broadcast } from '../../lib/broadcast';
-import { Card, EmptyState, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { Card, EmptyState, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
 import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 type Flash = { tone: 'success' | 'error'; text: string } | null;
@@ -110,10 +110,10 @@ export default function BroadcastPage() {
                 {checked !== null && <Notice tone="info">받는 사람: 승인된 기관의 사용자 <strong>{checked}명</strong></Notice>}
                 <div className="flex flex-wrap justify-end gap-2">
                     <button type="button" className="btn-secondary" disabled={!ready || busy !== null} onClick={() => void check()}>
-                        {busy === 'check' ? '확인 중…' : '대상 확인'}
+                        <BusySpinner on={busy === 'check'} />{busy === 'check' ? '확인 중…' : '대상 확인'}
                     </button>
                     <button type="button" className="btn-primary" disabled={!ready || checked === null || busy !== null} onClick={() => void send()}>
-                        {busy === 'send' ? '보내는 중…' : '발송'}
+                        <BusySpinner on={busy === 'send'} />{busy === 'send' ? '보내는 중…' : '발송'}
                     </button>
                 </div>
             </Card>

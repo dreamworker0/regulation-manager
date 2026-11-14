@@ -20,7 +20,7 @@ import {
     type Person,
 } from '../../lib/accessLog';
 import { errorMessage } from '../../lib/callables';
-import { EmptyState, Notice, SegmentTabs, Spinner } from './ui';
+import { EmptyState, Notice, SegmentTabs, Spinner, BusySpinner } from './ui';
 
 const DAYS = [
     { key: '7', label: '7일' },
@@ -215,7 +215,7 @@ export function AccessLogList({ orgId }: { orgId: string | null }) {
             {logs && cursor && (
                 <div className="mt-3 flex justify-center">
                     <button type="button" className="btn-secondary" onClick={() => void loadMore()} disabled={more}>
-                        {more ? '불러오는 중…' : '이전 기록 더 보기'}
+                        <BusySpinner on={more} />{more ? '불러오는 중…' : '이전 기록 더 보기'}
                     </button>
                 </div>
             )}

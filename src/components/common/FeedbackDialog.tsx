@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { FEEDBACK_IMAGES_MAX, FEEDBACK_MAX, shrinkImage, submitFeedback } from '../../lib/feedback';
-import { Modal, Notice } from './ui';
+import { Modal, Notice, BusySpinner } from './ui';
 
 interface Picked {
     blob: Blob;
@@ -109,7 +109,7 @@ export function FeedbackDialog({
                                     disabled={images.length >= FEEDBACK_IMAGES_MAX || preparing || busy}
                                     onClick={() => fileInput.current?.click()}
                                 >
-                                    {preparing ? '사진 준비 중…' : '사진 붙이기'}
+                                    <BusySpinner on={preparing} />{preparing ? '사진 준비 중…' : '사진 붙이기'}
                                 </button>
                                 <span className="text-xs text-surface-500 dark:text-surface-400">
                                     {images.length} / {FEEDBACK_IMAGES_MAX}장 · 화면 캡처 등 오류를 보여 주는 사진
@@ -140,7 +140,7 @@ export function FeedbackDialog({
                             <span className="text-xs text-surface-500 dark:text-surface-400">{message.length} / {FEEDBACK_MAX}자</span>
                             <div className="flex gap-2">
                                 <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
-                                <button type="submit" className="btn-primary" disabled={busy || preparing || !message.trim()}>{busy ? '보내는 중…' : '보내기'}</button>
+                                <button type="submit" className="btn-primary" disabled={busy || preparing || !message.trim()}><BusySpinner on={busy} />{busy ? '보내는 중…' : '보내기'}</button>
                             </div>
                         </div>
                     </form>

@@ -168,8 +168,9 @@ export default memo(function OrgAppCard({
                                         type="button"
                                         onClick={() => onAiReanalyze(app)}
                                         disabled={disabled}
-                                        className="text-xs font-medium text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200"
+                                        className="inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 dark:text-primary-400 hover:text-primary-800 dark:hover:text-primary-200"
                                     >
+                                        {busy === 'ai' && <span className="spinner h-3.5 w-3.5" aria-hidden />}
                                         {busy === 'ai' ? '분석 중…' : '재분석'}
                                     </button>
                                 )}
