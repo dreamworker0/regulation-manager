@@ -1,11 +1,11 @@
 /**
- * 확정본 규정을 TXT·Markdown·HTML로 — 순수 함수 (DOCX·HWPX와 같은 내용·순서)
+ * 확정본 규정과 신구조문대비표를 TXT·Markdown·HTML로 — 순수 함수 (DOCX·HWPX와 같은 내용·순서)
  *
  * - TXT: 들여쓰기는 공백(항 2칸·호 4칸·목 6칸). 메모장에서 한글이 깨지지 않게 저장할 때 BOM을 붙인다.
  * - MD: 장·절은 제목(##), 조 머리는 굵게, 항·호·목은 &emsp;로 들여쓴다. <개정 …> 같은 연혁 꺾쇠는 &lt;로 바꾼다.
  * - HTML: 파일 하나로 열리는 문서(스타일·로고 포함). 별지 표는 칸 합치기까지 그대로 살린다.
  */
-import { parseRichNote, type RichTable } from '../../shared/regulation';
+import { parseRichNote, type CompareGroup, type RichTable } from '../../shared/regulation';
 import type { CommitMeta } from './regulationData';
 import type { DisplayArticle } from '../components/regulation/articleView';
 import { articleHead } from '../components/regulation/articleView';
@@ -171,4 +171,121 @@ ${body.join('\n')}
 </body>
 </html>
 `;
+}
+
+// ───────────────────────── 신구조문대비표 (신구대비 탭의 TXT·MD·HTML) ─────────────────────────
+
+export interface ComparisonText {
+    regulationName: string;
+    baseLabel: string;
+    targetLabel: string;
+    reason: string;
+    warning: string | null;
+    groups: CompareGroup[];
+}
+
+const cmpTitle = (o: ComparisonText) => `${o.regulationName} 신구조문대비표`;
+const cmpMeta = (o: ComparisonText) => `${o.baseLabel} → ${o.targetLabel}`;
+
+/** TXT — 조문 묶음마다 [현행]·[개정안]을 위아래로 (메모장은 표를 그릴 수 없다). 바뀐 줄 앞에 '▶' */
+export function comparisonTxt(o: ComparisonText, branding?: Branding): string {
+    const out: string[] = [];
+    if (branding?.orgName) out.push(branding.orgName, '');
+    out.push(cmpTitle(o), cmpMeta(o));
+    if (o.warning) out.push(`※ ${o.warning}`);
+    if (o.reason) out.push(`개정 사유: ${o.reason}`);
+    const lines = (ls: CompareGroup['before']) =>
+        ls.length ? ls.flatMap((l) => l.text.split('\n').map((t, i) => `${i === 0 && l.changed ? '▶ ' : '  '}${'  '.repeat(l.indent)}${t}`)) : ['  (없음)'];
+    for (const g of o.groups) {
+        out.push('', `■ ${g.label}${g.summary ? `  — ${g.summary}` : ''}`, '[현행]', ...lines(g.before), '[개정안]', ...lines(g.after));
+    }
+    return out.join('\r\n') + '\r\n';
+}
+
+/** Markdown — 현행 | 개정안 | 개정 내용 및 사유 표 한 개. 칸 안 줄바꿈은 <br>, 바뀐 줄은 굵게 */
+export function comparisonMd(o: ComparisonText, branding?: Branding): string {
+    const cell = (ls: CompareGroup['before']) =>
+        ls
+            .map((l) => {
+                const t = '&emsp;'.repeat(l.indent) + l.text.split('\n').map(mdText).join('<br>');
+                return l.changed && l.text.trim() ? `**${t}**` : t;
+            })
+            .join('<br>') || ' ';
+    const out: string[] = [];
+    if (branding?.orgName) out.push(`*${mdText(branding.orgName)}*`, '');
+    out.push(`# ${mdText(cmpTitle(o))}`, '', `> ${mdText(cmpMeta(o))}  `);
+    if (o.warning) out.push(`> **※ ${mdText(o.warning)}**  `);
+    if (o.reason) out.push(`> 개정 사유: ${mdText(o.reason)}`);
+    out.push('', '| 현행 | 개정안 | 개정 내용 및 사유 |', '| --- | --- | --- |');
+    for (const g of o.groups) out.push(`| ${cell(g.before)} | ${cell(g.after)} | ${mdText(g.summary) || ' '} |`);
+    return out.join('\n') + '\n';
+}
+
+/** HTML — 가로 인쇄용 표. 바뀐 줄은 현행 붉은 바탕·개정안 초록 바탕(화면과 같은 구분) */
+export function comparisonHtml(o: ComparisonText, branding?: Branding): string {
+    const cell = (ls: CompareGroup['before'], side: 'before' | 'after') =>
+        ls
+            .map(
+                (l) =>
+                    `<p class="l${Math.min(l.indent, 3)}${l.changed ? ` ${side === 'before' ? 'del' : 'ins'}` : ''}">${htmlText(l.text).replace(/\n/g, '<br>')}</p>`,
+            )
+            .join('');
+    const rows = o.groups
+        .map((g) => `<tr><td>${cell(g.before, 'before')}</td><td>${cell(g.after, 'after')}</td><td>${htmlText(g.summary)}</td></tr>`)
+        .join('\n');
+    const logo = branding?.logo
+        ? (() => {
+              const s = printSize(branding.logo, 40, 160);
+              return `<img src="${branding.logo.dataUrl}" width="${s.width}" height="${s.height}" alt="${htmlText(branding.orgName)} 로고">`;
+          })()
+        : '';
+    const header = branding?.orgName ? `<header>${logo}<span>${htmlText(branding.orgName)}</span></header>` : '';
+    return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${htmlText(cmpTitle(o))}</title>
+<style>
+@page{size:A4 landscape;margin:15mm}
+body{font-family:'맑은 고딕','Malgun Gothic','Apple SD Gothic Neo',sans-serif;max-width:1100px;margin:32px auto;padding:0 20px;color:#111;line-height:1.6}
+header{display:flex;align-items:center;gap:12px;border-bottom:1px solid #bbb;padding-bottom:8px;margin-bottom:24px;font-weight:700}
+h1{text-align:center;font-size:24px;margin:0 0 6px}
+.meta{text-align:center;color:#555;font-size:14px;margin:0 0 8px}
+.warn{color:#b91c1c;font-weight:700;text-align:center;margin:4px 0}
+.reason{color:#555;font-size:14px;margin:4px 0 16px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border:1px solid #999;padding:6px 8px;vertical-align:top}
+th{background:#eef2f7}
+col.a,col.b{width:38%}col.c{width:24%}
+td p{margin:2px 0}
+.l1{padding-left:1.2em}.l2{padding-left:2.4em}.l3{padding-left:3.6em}
+.del{background:#fde8e8}.ins{background:#e3f6e8}
+thead{display:table-header-group}
+@media print{body{margin:0;max-width:none}}
+</style>
+</head>
+<body>
+${header}<h1>${htmlText(cmpTitle(o))}</h1>
+<p class="meta">${htmlText(cmpMeta(o))}</p>
+${o.warning ? `<p class="warn">※ ${htmlText(o.warning)}</p>\n` : ''}${o.reason ? `<p class="reason">개정 사유: ${htmlText(o.reason)}</p>\n` : ''}<table>
+<colgroup><col class="a"><col class="b"><col class="c"></colgroup>
+<thead><tr><th>현행</th><th>개정안</th><th>개정 내용 및 사유</th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>
+</body>
+</html>
+`;
+}
+
+/** 글 파일 내려받기 (TXT는 메모장에서 한글이 깨지지 않게 BOM을 붙여 넘긴다) */
+export function downloadTextFile(content: string, type: string, fileName: string) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

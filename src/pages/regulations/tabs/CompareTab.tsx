@@ -14,6 +14,9 @@ import { useBranding } from '../../../lib/orgLogo';
 import { useHistorySources } from './useVersionView';
 import { Card, Notice, Spinner } from '../../../components/common/ui';
 import { recordExport } from '../../../lib/accessLog';
+// 정적 import — Google 권한 창이 클릭 직후 열려야 팝업 차단에 걸리지 않는다(SaveMenu와 같은 이유)
+import { isGoogleDocsExportEnabled, uploadAsGoogleDoc } from '../../../lib/exportGoogleDocs';
+import { comparisonFileName } from '../../../../shared/regulation';
 
 const EMPTY = 'EMPTY';
 const DRAFT = 'DRAFT';
@@ -103,9 +106,29 @@ export default function CompareTab() {
                             result?.ok
                                 ? (() => {
                                       const opts = { regulationName: reg.name, baseLabel: labelOf(base), targetLabel: labelOf(target), reason: result.reason, warning: result.warning, groups: result.result.groups, branding };
+                                      const fileBase = comparisonFileName(opts.regulationName, opts.baseLabel, opts.targetLabel);
+                                      const text = (f: 'txt' | 'html' | 'md') => async () => {
+                                          const t = await import('../../../lib/exportText');
+                                          if (f === 'txt') t.downloadTextFile('\uFEFF' + t.comparisonTxt(opts, branding), 'text/plain;charset=utf-8', `${fileBase}.txt`);
+                                          if (f === 'html') t.downloadTextFile(t.comparisonHtml(opts, branding), 'text/html;charset=utf-8', `${fileBase}.html`);
+                                          if (f === 'md') t.downloadTextFile(t.comparisonMd(opts, branding), 'text/markdown;charset=utf-8', `${fileBase}.md`);
+                                      };
                                       return [
                                           { key: 'hwpx', label: 'HWPX', hint: '한글 문서 (가로)', run: async () => (await import('../../../lib/exportHwpx')).downloadComparisonHwpx(opts) },
                                           { key: 'docx', label: 'DOCX', hint: '워드 문서 (가로)', run: async () => (await import('../../../lib/exportDocx')).downloadComparisonDocx(opts) },
+                                          ...(isGoogleDocsExportEnabled() && branding.googleDocs
+                                              ? [
+                                                    {
+                                                        key: 'gdoc',
+                                                        label: 'Google 문서로 열기',
+                                                        hint: '내 드라이브에 만들기',
+                                                        run: () => uploadAsGoogleDoc(async () => (await import('../../../lib/exportDocx')).buildComparisonDocx(opts)),
+                                                    },
+                                                ]
+                                              : []),
+                                          { key: 'txt', label: 'TXT', hint: '메모장용 글', run: text('txt') },
+                                          { key: 'html', label: 'HTML', hint: '웹 브라우저로 열기 (가로 인쇄)', run: text('html') },
+                                          { key: 'md', label: 'MD', hint: '마크다운 (표)', run: text('md') },
                                       ];
                                   })()
                                 : []

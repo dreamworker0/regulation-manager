@@ -1,5 +1,5 @@
 /**
- * 규정 한 건 — 탭: 규정 보기 / 개정이력 / 신구대비 / [규정 편집 / 가져오기 / 검토·확정 / 단순 정정] / [관리·설정]
+ * 규정 한 건 — 메뉴 두 줄: 보기(규정 보기 / 개정이력 / 신구대비 / [관리·설정]) + [개정 작업: ① 규정 편집·가져오기 → ② 검토·확정 / 단순 정정]
  * 대괄호 안은 편집 권한자(기관관리자 + 이 규정의 편집자), 관리·설정은 기관관리자만.
  * 화면 숨김과 별개로 서버가 매 요청 권한을 다시 확인한다(AUTH-02).
  */
@@ -30,6 +30,9 @@ export function useReg(): RegContext {
     return useOutletContext<RegContext>();
 }
 
+/** 개정 작업 줄의 단계 이름 — 작업 순서를 글자로 보여 준다 */
+const step = 'whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-surface-600 ring-1 ring-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:ring-surface-700';
+
 const tab = ({ isActive }: { isActive: boolean }) =>
     `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary-600 text-white' : 'text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800'}`;
 
@@ -55,6 +58,8 @@ export default function RegulationPage() {
     const head = commits[commits.length - 1];
     const ctx: RegContext = { orgId: orgId!, reg, commits, canEdit, isAdmin };
     const base = `/app/r/${reg.id}`;
+    // 확정하지 않은 초안 변경 — 초안 해시가 최신 확정본(정정 반영) 해시와 다르다. 확정본이 없으면 초안에 조문이 있을 때
+    const pending = canEdit && (head ? reg.draftHash !== reg.headSnapshotHash : (reg.draftCount ?? 0) > 0);
 
     return (
         <div>
@@ -64,38 +69,57 @@ export default function RegulationPage() {
                 {archived && <span className="badge-neutral">보관됨 (읽기 전용)</span>}
                 {canEdit && <span className="badge-success">편집 권한</span>}
             </div>
-            <nav className="mb-5 flex gap-1 overflow-x-auto pb-1 print:hidden" aria-label="규정 메뉴">
-                <NavLink to={base} end className={tab}>
-                    규정 보기
-                </NavLink>
-                <NavLink to={`${base}/history`} className={tab}>
-                    개정이력
-                </NavLink>
-                <NavLink to={`${base}/compare`} className={tab}>
-                    신구대비
-                </NavLink>
-                {canEdit && (
-                    <>
-                        <NavLink to={`${base}/edit`} className={tab}>
-                            규정 편집
-                        </NavLink>
-                        <NavLink to={`${base}/import`} className={tab}>
-                            가져오기
-                        </NavLink>
-                        <NavLink to={`${base}/commit`} className={tab}>
-                            검토·확정
-                        </NavLink>
-                        {head && (
-                            <NavLink to={`${base}/correct`} className={tab}>
-                                단순 정정
-                            </NavLink>
-                        )}
-                    </>
-                )}
-                {isAdmin && (
-                    <NavLink to={`${base}/settings`} className={tab}>
-                        관리·설정
+            {/* 메뉴를 '보기'와 '개정 작업'으로 나눈다 — 한 줄에 8개를 늘어놓으면 작업 순서(초안 → 확정)가 읽히지 않는다 */}
+            <nav className="mb-5 space-y-2 print:hidden" aria-label="규정 메뉴">
+                <div className="flex flex-wrap items-center gap-1">
+                    <span className="mr-1 text-xs font-semibold text-surface-500 dark:text-surface-400">보기</span>
+                    <NavLink to={base} end className={tab}>
+                        규정 보기
                     </NavLink>
+                    <NavLink to={`${base}/history`} className={tab}>
+                        개정이력
+                    </NavLink>
+                    <NavLink to={`${base}/compare`} className={tab}>
+                        신구대비
+                    </NavLink>
+                    {isAdmin && (
+                        <NavLink to={`${base}/settings`} className={(p) => `${tab(p)} sm:ml-auto`}>
+                            관리·설정
+                        </NavLink>
+                    )}
+                </div>
+                {canEdit && (
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-surface-200 bg-surface-50 px-2 py-1.5 dark:border-surface-700 dark:bg-surface-900/60">
+                        <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">개정 작업</span>
+                        {/* 단계 이름과 버튼을 한 덩어리로 — 좁은 화면에서 줄이 바뀌어도 같이 움직인다 */}
+                        <span className="inline-flex items-center gap-1">
+                            <span className={step}>① 초안 작성</span>
+                            <NavLink to={`${base}/edit`} className={tab}>
+                                규정 편집
+                            </NavLink>
+                            <NavLink to={`${base}/import`} className={tab}>
+                                가져오기
+                            </NavLink>
+                        </span>
+                        <span className="hidden text-surface-400 dark:text-surface-500 sm:inline" aria-hidden>
+                            →
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                            <span className={step}>② 확정</span>
+                            <NavLink to={`${base}/commit`} className={tab}>
+                                검토·확정
+                            </NavLink>
+                            {pending && <span className="badge-warning whitespace-nowrap">확정 대기</span>}
+                        </span>
+                        {head && (
+                            <span className="inline-flex items-center gap-1 sm:ml-auto">
+                                <span className={step}>확정 후 오탈자</span>
+                                <NavLink to={`${base}/correct`} className={tab} title="확정본의 오탈자·띄어쓰기를 새 버전 없이 고칩니다">
+                                    단순 정정
+                                </NavLink>
+                            </span>
+                        )}
+                    </div>
                 )}
             </nav>
             <Suspense fallback={<Spinner />}>

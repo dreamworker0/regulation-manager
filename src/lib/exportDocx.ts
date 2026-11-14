@@ -127,7 +127,7 @@ export async function buildRegulationDocx(regulationName: string, commit: Commit
     return { blob: await d.Packer.toBlob(doc), name: regulationFileName(regulationName, commit.version, commit.effective) };
 }
 
-export async function downloadComparisonDocx(opts: {
+type ComparisonDocxInput = {
     regulationName: string;
     baseLabel: string;
     targetLabel: string;
@@ -135,7 +135,15 @@ export async function downloadComparisonDocx(opts: {
     warning: string | null;
     groups: CompareGroup[];
     branding?: Branding;
-}) {
+};
+
+export async function downloadComparisonDocx(opts: ComparisonDocxInput) {
+    const { blob, name } = await buildComparisonDocx(opts);
+    save(blob, name);
+}
+
+/** 신구조문대비표 DOCX(가로) — 내려받기와 Google 문서로 열기가 같이 쓴다 */
+export async function buildComparisonDocx(opts: ComparisonDocxInput): Promise<{ blob: Blob; name: string }> {
     const d = await import('docx');
     const cellText = (lines: { text: string; indent: number }[]) =>
         lines.map((l) => new d.Paragraph({ indent: { left: l.indent * 300 }, children: [new d.TextRun({ text: l.text, font: FONT, size: 20 })] }));
@@ -166,7 +174,7 @@ export async function downloadComparisonDocx(opts: {
         table,
     ];
     const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, opts.branding), properties: { page: { size: { orientation: d.PageOrientation.LANDSCAPE } } }, children }] });
-    save(await d.Packer.toBlob(doc), comparisonFileName(opts.regulationName, opts.baseLabel, opts.targetLabel));
+    return { blob: await d.Packer.toBlob(doc), name: comparisonFileName(opts.regulationName, opts.baseLabel, opts.targetLabel) };
 }
 
 export { noteToLines };
