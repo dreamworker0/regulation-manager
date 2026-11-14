@@ -15,6 +15,7 @@ import { wrapHandler } from "../../utils/helpers";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
 import { parseWithdrawInput } from "../../services/organization/withdraw";
+import { actorOf, requireOrgAdmin } from "../../regulation/access";
 
 export const withdrawOrganization = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK },
@@ -29,6 +30,8 @@ export const withdrawOrganization = onCall(
         if (token.role !== "admin" || token.orgId !== organizationId) {
             throw new HttpsError("permission-denied", "이 기관의 기관관리자만 해지할 수 있습니다.");
         }
+        // 토큰은 최대 1시간 옛 값이 남는다 — 지금 사용자 문서로도 기관관리자(활성)인지 확인한다(2026-11-14)
+        await requireOrgAdmin(actorOf(request), organizationId);
 
         const ref = db.collection("organizations").doc(organizationId);
         const name = await db.runTransaction(async (tx) => {

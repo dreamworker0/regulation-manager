@@ -44,10 +44,14 @@ export function requireOrgMember(actor: Actor, orgId: string): void {
  * 사용자 문서 기준 활성 여부. 비활성화 직후에는 아직 만료되지 않은 ID 토큰에 옛 클레임이 남아 있으므로
  * (최대 1시간) 쓰기 경로는 클레임만 믿지 않고 문서를 다시 확인한다.
  */
-export async function requireActiveMember(actor: Actor, orgId: string): Promise<void> {
+export async function requireActiveMember(actor: Actor, orgId: string, opts: { admin?: boolean } = {}): Promise<void> {
     const data = (await db.doc(`users/${actor.uid}`).get()).data() ?? {};
     if (data.organizationId !== orgId || data.status === "disabled") {
         throw new HttpsError("permission-denied", "이 기관에서 사용할 수 있는 상태가 아닙니다.");
+    }
+    // 기관관리자에서 직원으로 바뀐 직후에도 토큰에는 role: admin이 남아 있으므로 문서의 역할도 본다(2026-11-14)
+    if (opts.admin && data.role !== "admin") {
+        throw new HttpsError("permission-denied", "기관관리자만 할 수 있습니다.");
     }
     // 시스템관리자가 삭제한 기관(30일 복구 대기)은 쓰기를 막는다
     const org = await db.doc(`organizations/${orgId}`).get();
@@ -59,7 +63,7 @@ export async function requireActiveMember(actor: Actor, orgId: string): Promise<
 export async function requireOrgAdmin(actor: Actor, orgId: string): Promise<void> {
     requireOrgMember(actor, orgId);
     if (actor.role !== "admin") throw new HttpsError("permission-denied", "기관관리자만 할 수 있습니다.");
-    await requireActiveMember(actor, orgId);
+    await requireActiveMember(actor, orgId, { admin: true });
 }
 
 /** 편집 권한: 기관관리자 또는 이 규정의 편집자(활성 사용자) */
@@ -71,7 +75,8 @@ export async function requireEditor(actor: Actor, orgId: string, reg: Regulation
     if (actor.role !== "admin" && !(reg.editorUids ?? []).includes(actor.uid)) {
         throw new HttpsError("permission-denied", "이 규정의 편집자로 지정되지 않았습니다.");
     }
-    await requireActiveMember(actor, orgId);
+    // 편집자 목록에 없으면 기관관리자 자격으로 들어온 것 — 문서의 역할로도 확인한다
+    await requireActiveMember(actor, orgId, { admin: !(reg.editorUids ?? []).includes(actor.uid) });
 }
 
 /**

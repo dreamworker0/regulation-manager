@@ -74,6 +74,11 @@ export const askHelp = onCall(
     async (request: CallableRequest<{ question?: unknown; history?: unknown }>) => {
         if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
         const uid = request.auth.uid;
+        // 기관에 소속된 사람(또는 시스템관리자)만 — 로그인만 한 계정이 Gemini를 부르지 못하게(2026-11-14 검토)
+        const token = request.auth.token as { orgId?: unknown; role?: unknown };
+        if (!(typeof token.orgId === "string" && token.orgId) && token.role !== "superAdmin") {
+            throw new HttpsError("permission-denied", "기관에 가입한 뒤 사용할 수 있습니다.");
+        }
         const question = typeof request.data?.question === "string" ? request.data.question.trim() : "";
         if (!question) throw new HttpsError("invalid-argument", "질문을 입력해 주세요.");
         if (question.length > QUESTION_MAX) throw new HttpsError("invalid-argument", `질문은 ${QUESTION_MAX}자까지 쓸 수 있습니다.`);

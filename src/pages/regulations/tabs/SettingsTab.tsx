@@ -54,6 +54,19 @@ export default function SettingsTab() {
     const viewersChanged =
         visibility !== (reg.visibility ?? 'all') || (visibility === 'restricted' && [...viewers].sort().join() !== [...(reg.viewerUids ?? [])].sort().join());
 
+    // 연습용 규정은 나만 보는 연습판이라 이름·편집자·공개 범위·보관을 바꾸지 않는다(서버도 거부)
+    if (reg.practice) {
+        return (
+            <Card>
+                <h2 className="font-semibold">연습용 규정</h2>
+                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                    연습용 규정은 만든 사람(과 기관관리자)만 보는 연습판이라 이름·편집자·공개 범위·보관을 바꿀 수 없습니다. 연습을 마치면 이 화면
+                    위쪽 연습 안내의 「연습 끝내기」로 지우세요. 지우지 않아도 30일 뒤 자동으로 지워집니다.
+                </p>
+            </Card>
+        );
+    }
+
     return (
         <div className="space-y-4">
             {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}

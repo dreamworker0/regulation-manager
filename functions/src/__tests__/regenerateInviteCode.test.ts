@@ -3,6 +3,7 @@
  *
  * 고정하는 계약 (2026-09-02, Rules가 기관관리자의 inviteCode 쓰기를 닫으면서 서버로 이관):
  *   - 권한은 커스텀 클레임으로 본다: 해당 기관 admin 또는 superAdmin. 다른 기관 admin·employee는 거부
+ *   - 기관관리자는 users 문서로도 확인한다(옛 토큰 차단, 2026-11-14)
  *   - 승인된 기관만 대상
  *   - 코드는 서버 난수이며, 다른 기관(상태 무관)과 겹치면 새로 뽑는다
  *   - 클라이언트가 값을 고를 수 없다 — 요청 본문에 코드를 넣어도 무시된다
@@ -26,6 +27,13 @@ jest.mock('firebase-admin/auth', () => ({ getAuth: jest.fn() }));
 const mockGenerateInviteCode = jest.fn();
 jest.mock('../utils/inviteCode', () => ({
     generateInviteCode: mockGenerateInviteCode,
+}));
+
+// ── 실시간 권한 확인(users 문서) mock — 2026-11-14부터 기관관리자는 문서로도 확인한다 ──
+const mockRequireOrgAdmin = jest.fn().mockResolvedValue(undefined);
+jest.mock('../regulation/access', () => ({
+    actorOf: (req: { auth: { uid: string } }) => ({ uid: req.auth.uid }),
+    requireOrgAdmin: (...a: unknown[]) => mockRequireOrgAdmin(...a),
 }));
 
 // ── Firestore mock ──
@@ -91,6 +99,19 @@ describe('regenerateInviteCode — 초대 코드 재발급', () => {
         await expect(handler({ auth: { uid: 'emp1', token: { role: 'employee', orgId: 'org1' } }, data: { organizationId: 'org1' } }))
             .rejects.toMatchObject({ code: 'permission-denied' });
         expect(mockOrgUpdate).not.toHaveBeenCalled();
+    });
+
+    it('토큰은 admin이어도 지금 문서가 직원·사용 중지면 거부한다(옛 토큰) — superAdmin은 문서 확인을 건너뛴다', async () => {
+        const { HttpsError } = jest.requireMock('firebase-functions/v2/https');
+        mockRequireOrgAdmin.mockRejectedValueOnce(new HttpsError('permission-denied', '기관관리자만'));
+        await expect(handler({ auth: adminOfOrg1, data: { organizationId: 'org1' } }))
+            .rejects.toMatchObject({ code: 'permission-denied' });
+        expect(mockRequireOrgAdmin).toHaveBeenCalledWith({ uid: 'admin1' }, 'org1');
+        expect(mockOrgUpdate).not.toHaveBeenCalled();
+
+        mockRequireOrgAdmin.mockClear();
+        await handler({ auth: { uid: 'super1', token: { role: 'superAdmin' } }, data: { organizationId: 'org1' } });
+        expect(mockRequireOrgAdmin).not.toHaveBeenCalled();
     });
 
     it('기관이 없으면 not-found, 승인 전이면 failed-precondition', async () => {

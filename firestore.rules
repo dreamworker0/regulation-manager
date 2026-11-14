@@ -52,12 +52,17 @@ service cloud.firestore {
                       && resource.data.organizationId != null
                       && resource.data.organizationId == userOrgId());
       // role·organizationId·consent는 서버(joinOrganization 등)만 정한다.
+      // email은 로그인한 Google 계정의 이메일과 같아야 한다 — 남의 이메일을 적어 두면 이메일로 사람을 찾는 곳에서
+      // 권한을 가로챌 수 있다(2026-11-14 검토). 바꾸는 것도 본인 토큰 이메일로 맞추는 경우만.
       allow create: if isOwner(userId)
                     && request.auth.token.firebase.sign_in_provider != 'anonymous'
                     && request.resource.data.keys().hasAll(['email'])
                     && request.resource.data.email is string
+                    && request.resource.data.email == request.auth.token.email
                     && !request.resource.data.keys().hasAny(['role', 'organizationId', 'consent']);
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
+                    && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
+                        || (isOwner(userId) && request.resource.data.email == request.auth.token.email))
                     && actorStampValid()
                     && memberStampValid()
                     && (
@@ -87,22 +92,23 @@ service cloud.firestore {
 
     // === 기관 ===
     match /organizations/{orgId} {
-      allow read: if isSuperAdmin()
-                  || isOrgMember(orgId)
-                  || (isSignedIn() && resource.data.applicantUid == request.auth.uid);
+      // 신청자는 로그인하지 않고(submitOrgApplication, applicantUid는 늘 'anonymous-app') 신청하므로
+      // 예전의 '신청자 본인 읽기·수정' 규칙은 쓰이지 않아 2026-11-14에 지웠다.
+      allow read: if isSuperAdmin() || isOrgMember(orgId);
       // 생성은 서버(submitOrgApplication) 또는 superAdmin. consent는 어떤 클라이언트도 심을 수 없다.
       allow create: if isSuperAdmin() && !('consent' in request.resource.data);
-      // 기관관리자는 서버 소유 필드(초대 코드·승인 상태·AI 검증·신청자 신원)를 바꿀 수 없다.
+      // 기관관리자는 설정 화면에서 쓰는 필드만 바꾼다(허용 목록, 2026-11-14 검토):
+      //   adminEmail·phone, address는 비어 있을 때 한 번만(심사 때 확인한 주소를 바꾸지 못하게),
+      //   features는 '기능 사용' 토글(googleDocsExport)만. 기관 이름은 시스템관리자만 바꾼다.
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
                     && (
                       isSuperAdmin()
-                      || (isOrgAdmin(orgId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-                            'inviteCode', 'status', 'approvedAt', 'rejectedAt', 'deletedAt', 'deletedBy', 'createdAt',
-                            'aiVerified', 'aiVerifyDetail', 'ocrPrescreen',
-                            'uniqueNumber', 'uniqueNumberImagePath', 'uniqueNumberImageUrl',
-                            'applicantUid', 'applicantEmail', 'applicantName', 'applicantPhone'
-                          ]))
-                      || (isSignedIn() && resource.data.status == 'pending' && resource.data.applicantUid == request.auth.uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'role']))
+                      || (isOrgAdmin(orgId)
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminEmail', 'phone', 'address', 'features'])
+                          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['address'])
+                              || resource.data.get('address', '') == '')
+                          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['features'])
+                              || request.resource.data.features.diff(resource.data.get('features', {})).affectedKeys().hasOnly(['googleDocsExport'])))
                     );
       allow delete: if isSuperAdmin();
 

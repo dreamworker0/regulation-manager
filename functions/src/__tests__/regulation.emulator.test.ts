@@ -233,6 +233,29 @@ describe("규정 callable (에뮬레이터)", () => {
         await expectCode(call(fns.saveDraftArticle, { ...base, article: { type: "기타", body: "x" }, expectedHash: draftHash }), "permission-denied");
     });
 
+    it("직원으로 바뀐 관리자는 토큰에 옛 role: admin이 남아 있어도 관리자·편집 쓰기 거부 (2026-11-14)", async () => {
+        const { base, draftHash } = await newRegulationWithFA();
+        await db().doc(`users/${ADMIN.uid}`).update({ role: "employee" });
+        await expectCode(call(fns.createRegulation, { orgId: ORG, name: "인사규정" }), "permission-denied");
+        await expectCode(call(fns.saveDraftArticle, { ...base, article: { type: "기타", body: "x" }, expectedHash: draftHash }), "permission-denied");
+    });
+
+    it("연습용 규정: 겹친 요청에도 하나만(고정 ID), 이름·편집자·공개 범위·보관 변경은 거부 (2026-11-14)", async () => {
+        const [a, b] = await Promise.all([
+            call<{ regId: string }>(fns.createPracticeRegulation, { orgId: ORG }, EMP),
+            call<{ regId: string }>(fns.createPracticeRegulation, { orgId: ORG }, EMP),
+        ]);
+        expect(a.regId).toBe(`practice_${EMP.uid}`);
+        expect(b.regId).toBe(a.regId);
+        const regs = await db().collection(`organizations/${ORG}/regulations`).where("practiceOwnerUid", "==", EMP.uid).get();
+        expect(regs.size).toBe(1);
+        const base = { orgId: ORG, regId: a.regId };
+        await expectCode(call(fns.saveRegulationSettings, { ...base, name: "진짜 규정", nameRevision: 0 }), "failed-precondition");
+        await expectCode(call(fns.setRegulationEditors, { ...base, editorUids: [], editorsRevision: 0 }), "failed-precondition");
+        await expectCode(call(fns.setRegulationViewers, { ...base, visibility: "all", viewerUids: [], viewersRevision: 0 }), "failed-precondition");
+        await expectCode(call(fns.archiveRegulation, { ...base, archived: true }), "failed-precondition");
+    });
+
     it("시스템관리자가 삭제한 기관은 쓰기 거부, 복구하면 다시 가능", async () => {
         const { base, draftHash } = await newRegulationWithFA();
         await db().doc(`organizations/${ORG}`).update({ status: "deleted" });

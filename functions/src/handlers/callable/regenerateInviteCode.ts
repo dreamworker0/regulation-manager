@@ -11,14 +11,15 @@
  * **누가 만들었든 값을 선택할 수 없어야** 한다. 그래서 Rules는 기관관리자의 `inviteCode` 쓰기를
  * 닫고, 재발급은 이 콜러블만 한다 — 서버 난수 + 전체 기관 대상 중복 검사.
  *
- * 권한은 커스텀 클레임(`role`·`orgId`)으로 본다. Rules와 같은 근거를 쓰기 위해서다
- * (`setCustomClaims` 트리거가 users 문서에서 동기화한다).
+ * 권한은 커스텀 클레임(`role`·`orgId`)으로 보고, 기관관리자는 users 문서(역할·소속·사용 상태)로 한 번 더 확인한다
+ * (클레임은 `setCustomClaims` 트리거가 동기화하지만 이미 받은 토큰에는 최대 1시간 옛 값이 남는다).
  */
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
 import { wrapCallableHandler } from "../../utils/helpers";
 import { generateInviteCode } from "../../utils/inviteCode";
+import { actorOf, requireOrgAdmin } from "../../regulation/access";
 
 const db = getFirestore();
 
@@ -49,6 +50,9 @@ export const regenerateInviteCode = onCall(
             if (!isSuperAdmin && !isOrgAdmin) {
                 throw new HttpsError("permission-denied", "해당 기관의 관리자만 초대 코드를 재발급할 수 있습니다.");
             }
+            // 기관관리자는 토큰만 믿지 않고 지금 사용자 문서로도 확인한다 — 직원으로 바뀌거나 사용 중지된 직후의
+            // 옛 토큰으로 코드를 돌리지 못하게(2026-11-14)
+            if (!isSuperAdmin) await requireOrgAdmin(actorOf(request), organizationId);
 
             const orgRef = db.collection("organizations").doc(organizationId);
             const orgSnap = await orgRef.get();

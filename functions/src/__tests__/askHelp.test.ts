@@ -57,7 +57,14 @@ describe("parseAnswer", () => {
 });
 
 describe("askHelp", () => {
-    const auth = { uid: "u1" };
+    const auth = { uid: "u1", token: { orgId: "org1", role: "employee" } };
+    it("기관 미소속 계정은 거부, 시스템관리자는 허용 (2026-11-14)", async () => {
+        await expect(handler({ auth: { uid: "x", token: {} }, data: { question: "q" } })).rejects.toMatchObject({ code: "permission-denied" });
+        await expect(handler({ auth: { uid: "x", token: { orgId: "" } }, data: { question: "q" } })).rejects.toMatchObject({ code: "permission-denied" });
+        expect(mockGenerate).not.toHaveBeenCalled();
+        mockGenerate.mockResolvedValueOnce('{"answer":"네","sections":[]}');
+        await expect(handler({ auth: { uid: "s", token: { role: "superAdmin" } }, data: { question: "q" } })).resolves.toMatchObject({ answer: "네" });
+    });
     it("로그인·빈 질문·긴 질문 거부", async () => {
         await expect(handler({ auth: null, data: { question: "q" } })).rejects.toMatchObject({ code: "unauthenticated" });
         await expect(handler({ auth, data: { question: "  " } })).rejects.toMatchObject({ code: "invalid-argument" });

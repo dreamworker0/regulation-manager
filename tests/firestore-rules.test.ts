@@ -107,8 +107,50 @@ describe('백업·기타', () => {
         await assertFails(setDoc(doc(admin(), '_rateLimits/x'), { n: 1 }));
     });
     it('사용자: 본인은 role·organizationId를 스스로 정할 수 없다', async () => {
-        await assertFails(setDoc(doc(as('new-1', 'employee', ''), 'users/new-1'), { email: 'n@test', role: 'admin' }));
-        await assertSucceeds(setDoc(doc(as('new-1', 'employee', ''), 'users/new-1'), { email: 'n@test' }));
+        const me = () => env.authenticatedContext('new-1', { role: 'employee', orgId: '', email: 'n@test' }).firestore();
+        await assertFails(setDoc(doc(me(), 'users/new-1'), { email: 'n@test', role: 'admin' }));
+        await assertSucceeds(setDoc(doc(me(), 'users/new-1'), { email: 'n@test' }));
+    });
+    it('사용자: email은 로그인한 계정의 이메일만 — 남의 이메일로 만들거나 바꿀 수 없다 (2026-11-14)', async () => {
+        const me = () => env.authenticatedContext('new-2', { role: 'employee', orgId: '', email: 'me@test' }).firestore();
+        await assertFails(setDoc(doc(me(), 'users/new-2'), { email: 'boss@test' }));
+        await assertSucceeds(setDoc(doc(me(), 'users/new-2'), { email: 'me@test' }));
+        await assertFails(setDoc(doc(me(), 'users/new-2'), { email: 'boss@test' }, { merge: true }));
+        // 기관관리자도 직원의 email은 못 바꾼다
+        await assertFails(setDoc(doc(admin(), 'users/emp-1'), { email: 'boss@test' }, { merge: true }));
+    });
+});
+
+describe('기관 문서 — 기관관리자는 설정 화면 필드만 (2026-11-14)', () => {
+    const ORG_DOC = `organizations/${ORG}`;
+    const seedOrg = (data: Record<string, unknown>) =>
+        env.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), ORG_DOC), { name: '행복복지관', status: 'approved', inviteCode: 'ABC123', ...data });
+        });
+    it('연락처·이메일·기능 토글은 바꾼다', async () => {
+        await seedOrg({ address: '서울' });
+        await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { adminEmail: 'a@test', phone: '010' }, { merge: true }));
+        await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { features: { googleDocsExport: true } }, { merge: true }));
+    });
+    it('이름·초대코드·상태·다른 기능 값은 못 바꾼다', async () => {
+        await seedOrg({ address: '서울' });
+        await assertFails(setDoc(doc(admin(), ORG_DOC), { name: '다른 이름' }, { merge: true }));
+        await assertFails(setDoc(doc(admin(), ORG_DOC), { inviteCode: 'ZZZ999' }, { merge: true }));
+        await assertFails(setDoc(doc(admin(), ORG_DOC), { status: 'pending' }, { merge: true }));
+        await assertFails(setDoc(doc(admin(), ORG_DOC), { features: { somethingElse: true } }, { merge: true }));
+        await assertFails(setDoc(doc(admin(), ORG_DOC), { memo: 'x' }, { merge: true }));
+    });
+    it('주소는 비어 있을 때 한 번만 채운다', async () => {
+        await seedOrg({ address: '서울' });
+        await assertFails(setDoc(doc(admin(), ORG_DOC), { address: '부산' }, { merge: true }));
+        await seedOrg({ address: '' });
+        await assertSucceeds(setDoc(doc(admin(), ORG_DOC), { address: '부산' }, { merge: true }));
+    });
+    it('직원·다른 기관은 못 바꾸고, 시스템관리자는 이름을 바꾼다', async () => {
+        await seedOrg({});
+        await assertFails(setDoc(doc(employee(), ORG_DOC), { phone: '010' }, { merge: true }));
+        await assertFails(setDoc(doc(otherOrg(), ORG_DOC), { phone: '010' }, { merge: true }));
+        await assertSucceeds(setDoc(doc(as('sup-1', 'superAdmin', ''), ORG_DOC), { name: '새 이름' }, { merge: true }));
     });
 });
 

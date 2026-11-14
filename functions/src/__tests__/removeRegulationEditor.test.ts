@@ -1,5 +1,6 @@
 /**
- * removeRegulationEditor.test.ts — 기관을 떠난 사용자의 규정 편집 권한 회수
+ * removeRegulationEditor.test.ts — 기관을 떠난 사용자의 규정 편집·열람 권한 회수
+ * - 2026-11-14: 열람자(viewerUids)도 함께 빼고 viewersRevision +1
  * - 지키는 것: 그 기관의 regulations 중 **그 uid가 편집자인 문서만** 골라 arrayRemove,
  *   편집자 동시성 기준값(editorsRevision) +1, 규정 내용 타임스탬프는 건드리지 않음,
  *   500건 단위 배치, 판정 함수(orgToCleanupOnUserChange)의 경계
@@ -8,7 +9,8 @@
 const mockBatchUpdate = jest.fn();
 const mockBatchCommit = jest.fn().mockResolvedValue(undefined);
 const mockQueryGet = jest.fn();
-const mockWhere = jest.fn((..._args: unknown[]) => ({ get: mockQueryGet }));
+const mockViewerGet = jest.fn().mockResolvedValue({ empty: true, size: 0, docs: [] });
+const mockWhere = jest.fn((field: unknown, ..._args: unknown[]) => ({ get: field === 'viewerUids' ? mockViewerGet : mockQueryGet }));
 const mockPaths: string[] = [];
 
 jest.mock('firebase-admin/firestore', () => ({
@@ -36,6 +38,7 @@ const docs = (n: number) => Array.from({ length: n }, (_, i) => ({ ref: { id: `r
 describe('removeEditorFromOrgRegulations', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockViewerGet.mockResolvedValue({ empty: true, size: 0, docs: [] });
         mockPaths.length = 0;
         jest.spyOn(console, 'log').mockImplementation(() => {});
     });
@@ -58,6 +61,26 @@ describe('removeEditorFromOrgRegulations', () => {
         expect(written).not.toHaveProperty('updatedAt');
         expect(written).not.toHaveProperty('updatedBy');
         expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+    });
+
+    it('열람자로 지정된 규정은 viewerUids에서 빼고 viewersRevision +1 — 둘 다면 한 번에 고친다', async () => {
+        mockQueryGet.mockResolvedValueOnce({ empty: false, size: 1, docs: docs(1) });
+        mockViewerGet.mockResolvedValueOnce({ empty: false, size: 2, docs: docs(2) });
+
+        await expect(removeEditorFromOrgRegulations('orgA', 'u1')).resolves.toBe(2);
+
+        expect(mockWhere).toHaveBeenCalledWith('viewerUids', 'array-contains', 'u1');
+        expect(mockBatchUpdate).toHaveBeenCalledTimes(2);
+        expect(mockBatchUpdate).toHaveBeenCalledWith({ id: 'reg0' }, {
+            editorUids: { __op: 'arrayRemove', v: ['u1'] },
+            editorsRevision: { __op: 'increment', n: 1 },
+            viewerUids: { __op: 'arrayRemove', v: ['u1'] },
+            viewersRevision: { __op: 'increment', n: 1 },
+        });
+        expect(mockBatchUpdate).toHaveBeenCalledWith({ id: 'reg1' }, {
+            viewerUids: { __op: 'arrayRemove', v: ['u1'] },
+            viewersRevision: { __op: 'increment', n: 1 },
+        });
     });
 
     it('편집자로 등록된 규정이 없으면 쓰지 않는다', async () => {

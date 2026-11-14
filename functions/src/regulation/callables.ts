@@ -12,6 +12,7 @@ import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/
 import { FieldValue } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import { db } from "../core/firebase";
+import { ENFORCE_APP_CHECK } from "../core/appCheck";
 import { wrapCallableHandler } from "../utils/helpers";
 import { auditExpiresAt } from "../services/audit/writeAuditEntry";
 import { writeChangeEntries } from "../services/audit/changeAudit";
@@ -53,7 +54,8 @@ import {
 } from "../../../shared/regulation";
 
 const WRITE = { rateLimitKey: "regulationWrite" as const };
-const OPTS = { memory: "512MiB" as const, timeoutSeconds: 120 };
+// App Check — 다른 callable과 같이 운영에서는 강제한다(에뮬레이터만 끔). 2026-11-14 검토에서 이 파일만 빠져 있었다.
+const OPTS = { memory: "512MiB" as const, timeoutSeconds: 120, enforceAppCheck: ENFORCE_APP_CHECK };
 
 const stamp = (a: Actor): ActorStamp => ({ uid: a.uid, name: a.name, email: a.email });
 /** 연습용 규정의 작업은 접속기록에 '연습'으로 표시한다 */
@@ -62,6 +64,14 @@ const practiceTag = (reg: Pick<RegulationDoc, "practice">) => (reg.practice ? { 
 function throwOpError(e: OpError): never {
     const code = e.kind === "CONFLICT" ? "aborted" : e.kind === "NOT_ALLOWED" ? "failed-precondition" : "invalid-argument";
     throw new HttpsError(code, e.message, { code: e.code, issues: e.issues ?? [] });
+}
+
+/**
+ * 연습용 규정은 만든 사람만 보는 '나만의 연습판'이다. 이름·편집자·공개 범위·보관을 바꾸면 다른 직원에게 보이거나
+ * 30일 자동 삭제 대상인 채로 실제 규정처럼 쓰일 수 있어 막는다(2026-11-14 검토). 지우기는 deleteRegulation.
+ */
+function rejectPractice(reg: Pick<RegulationDoc, "practice">): void {
+    if (reg.practice) throw new HttpsError("failed-precondition", "연습용 규정은 이름·편집자·공개 범위·보관을 바꿀 수 없습니다. 연습을 마치면 연습 안내에서 지우세요.");
 }
 
 const str = (v: unknown, name: string): string => {
@@ -103,8 +113,9 @@ export const createRegulation = onCall(
 );
 
 /** 빈 초안을 가진 규정 문서를 만든다. extra는 연습용 규정 표시·권한처럼 기본값을 덮어쓸 필드 */
-async function insertRegulation(orgId: string, regName: string, actor: Actor, extra: Partial<RegulationDoc> = {}) {
-        const ref = db.collection(`organizations/${orgId}/regulations`).doc();
+async function insertRegulation(orgId: string, regName: string, actor: Actor, extra: Partial<RegulationDoc> = {}, docId?: string) {
+        const col = db.collection(`organizations/${orgId}/regulations`);
+        const ref = docId ? col.doc(docId) : col.doc();
         const revRef = ref.collection("draftRevisions").doc();
         const emptyHash = await hashArticles([]);
         const count = (await db.collection(`organizations/${orgId}/regulations`).count().get()).data().count;
@@ -120,7 +131,8 @@ async function insertRegulation(orgId: string, regName: string, actor: Actor, ex
             createdBy: stamp(actor),
         });
         batch.set(revRef.collection("chunks").doc("0000"), encodeChunks<Article>([])[0]!);
-        batch.set(ref, {
+        // create — 같은 ID가 이미 있으면 통째로 실패한다(연습용 규정의 고정 ID로 중복 생성을 막는다)
+        batch.create(ref, {
             orgId,
             name: regName,
             nameRevision: 0,
@@ -163,15 +175,25 @@ export const createPracticeRegulation = onCall(
         const orgId = str(request.data?.orgId, "orgId");
         requireOrgMember(actor, orgId);
         await requireActiveMember(actor, orgId);
+        // 2026-11-14 전에는 무작위 ID로 만들었으므로 먼저 찾아본다
         const mine = await db.collection(`organizations/${orgId}/regulations`).where("practiceOwnerUid", "==", actor.uid).limit(1).get();
         if (!mine.empty) return { regId: mine.docs[0]!.id, existing: true };
-        const ref = await insertRegulation(orgId, PRACTICE_NAME, actor, {
-            practice: true,
-            practiceOwnerUid: actor.uid,
-            editorUids: [actor.uid],
-            visibility: "restricted",
-            viewerUids: [actor.uid],
-        });
+        // 고정 ID(practice_{uid}) — 버튼을 두 번 눌러 요청이 겹쳐도 하나만 생긴다
+        const practiceId = `practice_${actor.uid}`;
+        let ref;
+        try {
+            ref = await insertRegulation(orgId, PRACTICE_NAME, actor, {
+                practice: true,
+                practiceOwnerUid: actor.uid,
+                editorUids: [actor.uid],
+                visibility: "restricted",
+                viewerUids: [actor.uid],
+            }, practiceId);
+        } catch (err) {
+            const code = (err as { code?: unknown }).code;
+            if (code === 6 || code === "already-exists") return { regId: practiceId, existing: true };
+            throw err;
+        }
         await writeChangeEntries([{ organizationId: orgId, action: "regulation.create", actorUid: actor.uid, regId: ref.id, regTitle: PRACTICE_NAME, practice: true }]);
         return { regId: ref.id, existing: false };
     }),
@@ -192,6 +214,7 @@ export const saveRegulationSettings = onCall(
                 const snap = await tx.get(regRef(orgId, regId));
                 if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
                 const reg = snap.data() as RegulationDoc;
+                rejectPractice(reg);
                 if ((reg.nameRevision ?? 0) !== request.data.nameRevision) {
                     throw new HttpsError("aborted", "다른 화면에서 규정명이 바뀌었습니다. 새로고침 후 다시 시도하세요.");
                 }
@@ -230,6 +253,7 @@ export const setRegulationEditors = onCall(
             await db.runTransaction(async (tx) => {
                 const snap = await tx.get(regRef(orgId, regId));
                 if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+                rejectPractice(snap.data() as RegulationDoc);
                 if ((snap.get("editorsRevision") ?? 0) !== request.data.editorsRevision) {
                     throw new HttpsError("aborted", "다른 화면에서 편집자 목록이 바뀌었습니다. 새로고침 후 다시 시도하세요.");
                 }
@@ -287,6 +311,7 @@ export const setRegulationViewers = onCall(
             await db.runTransaction(async (tx) => {
                 const snap = await tx.get(regRef(orgId, regId));
                 if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+                rejectPractice(snap.data() as RegulationDoc);
                 if ((snap.get("viewersRevision") ?? 0) !== (request.data.viewersRevision ?? 0)) {
                     throw new HttpsError("aborted", "다른 화면에서 공개 범위가 바뀌었습니다. 새로고침 후 다시 시도하세요.");
                 }
@@ -325,6 +350,8 @@ export const archiveRegulation = onCall(
         await requireOrgAdmin(actor, orgId);
         const archived = request.data?.archived !== false;
         const snap = await regRef(orgId, regId).get();
+        if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+        rejectPractice(snap.data() as RegulationDoc);
         await regRef(orgId, regId).update({
             status: archived ? "archived" : "active",
             updatedAt: FieldValue.serverTimestamp(),
