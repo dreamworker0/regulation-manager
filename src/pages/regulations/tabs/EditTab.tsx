@@ -6,7 +6,8 @@
  * - 초안이 바뀌어도 열려 있는 폼에 새 해시를 몰래 끼워 넣지 않는다(DRAFT-02). "다시 불러오기"를 눌러야 한다.
  * - 초안은 공식 규정이 아니다. 저장해도 현행 규정은 바뀌지 않는다(CORE-01).
  */
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { ARTICLE_TYPES, ALLOWED_PARENTS, isRichNote, parseRichNote, type Article, type ArticleType } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
@@ -27,6 +28,8 @@ interface FormState {
 }
 
 const emptyForm = (baseHash: string): FormState => ({ type: '조', number: '', title: '', body: '', note: '', parent: '', baseHash });
+/** 수정 여부 비교용 — 입력 칸 값만 */
+const fieldsOf = (f: FormState) => JSON.stringify([f.type, f.number, f.title, f.body, f.note, f.parent]);
 
 export default function EditTab() {
     const { orgId, reg } = useReg();
@@ -34,6 +37,9 @@ export default function EditTab() {
     const [loadedHash, setLoadedHash] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [form, setForm] = useState<FormState | null>(null);
+    // 폼을 열었을 때의 값 — 지금 값과 다르면 저장하지 않은 수정이 있는 것
+    const [origin, setOrigin] = useState('');
+    const formRef = useRef<HTMLElement>(null);
     const [q, setQ] = useState('');
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<{ tone: 'success' | 'error' | 'warning'; text: string; issues?: string[] } | null>(null);
@@ -73,10 +79,24 @@ export default function EditTab() {
     }, [draft, q]);
 
     const stale = form && loadedHash && form.baseHash !== loadedHash;
+    const dirty = !!form && fieldsOf(form) !== origin;
+    useUnsavedWarning(dirty);
 
-    function open(a: Article) {
+    /** 저장하지 않은 수정이 있으면 버릴지 묻는다 — 다른 조문을 눌러 조용히 사라지던 문제(2026-11-14) */
+    const discardOk = () => !dirty || window.confirm('저장하지 않은 수정 내용이 있습니다. 버리고 계속할까요?');
+
+    function show(next: FormState) {
         setResult(null);
-        setForm({ id: a.id, type: a.type, number: a.number, title: a.title, body: a.body, note: a.note, parent: a.parent, baseHash: loadedHash! });
+        setForm(next);
+        setOrigin(fieldsOf(next));
+        // 좁은 화면에서는 폼이 목록 아래에 있어 눌러도 보이지 않는다 — 폼으로 스크롤한다
+        if (window.matchMedia('(max-width: 1023.98px)').matches) {
+            const smooth = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+            requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }));
+        }
+    }
+    function open(a: Article) {
+        show({ id: a.id, type: a.type, number: a.number, title: a.title, body: a.body, note: a.note, parent: a.parent, baseHash: loadedHash! });
     }
     function reopen() {
         if (!form) return;
@@ -86,7 +106,7 @@ export default function EditTab() {
             setResult({ tone: 'warning', text: '이 조문은 다른 화면에서 삭제되었습니다.' });
             return;
         }
-        if (latest) open(latest);
+        if (latest) open(latest); // 다시 열기는 사용자가 누른 것 — 최신 내용으로 바꾼다
         else setForm({ ...form, baseHash: loadedHash! });
     }
 
@@ -148,7 +168,7 @@ export default function EditTab() {
                         초안 검색
                     </label>
                     <input id="draft-q" className="input" placeholder="초안 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-                    <button type="button" className="btn-primary shrink-0" onClick={() => { setResult(null); setForm(emptyForm(loadedHash!)); }}>
+                    <button type="button" className="btn-primary shrink-0" onClick={() => discardOk() && show(emptyForm(loadedHash!))}>
                         새 조항
                     </button>
                 </div>
@@ -161,7 +181,7 @@ export default function EditTab() {
                             <li key={a.id}>
                                 <button
                                     type="button"
-                                    onClick={() => open(a)}
+                                    onClick={() => form?.id !== a.id && discardOk() && open(a)}
                                     className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-900/30 ${form?.id === a.id ? 'bg-primary-100 dark:bg-primary-900/50 font-medium' : ''}`}
                                     style={{ paddingLeft: `${0.5 + depth(a) * 0.9}rem` }}
                                 >
@@ -174,7 +194,7 @@ export default function EditTab() {
                 )}
             </section>
 
-            <section className="space-y-3">
+            <section ref={formRef} className="scroll-mt-20 space-y-3">
                 {result && (
                     <Notice tone={result.tone}>
                         {result.text}
@@ -249,7 +269,7 @@ export default function EditTab() {
                         <div className="flex flex-wrap justify-between gap-2">
                             <div className="flex gap-2">
                                 <button className="btn-primary" disabled={busy}>{busy ? '저장 중…' : '초안 저장'}</button>
-                                <button type="button" className="btn-ghost" onClick={() => setForm(null)} disabled={busy}>취소</button>
+                                <button type="button" className="btn-ghost" onClick={() => discardOk() && setForm(null)} disabled={busy}>취소</button>
                             </div>
                             {form.id && (
                                 <button type="button" className="btn-soft-red" onClick={() => void remove()} disabled={busy}>

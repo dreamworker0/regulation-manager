@@ -190,7 +190,9 @@ export function AppShell() {
             {open && <div role="presentation" className="fixed inset-0 z-40 bg-black/30 lg:hidden print:hidden" onClick={() => setOpen(false)} />}
 
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 flex-col border-r border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 transition-transform duration-200 lg:sticky lg:top-0 lg:translate-x-0 print:hidden ${open ? 'translate-x-0' : '-translate-x-full'}`}
+                // 좁은 화면에서 닫혀 있으면 invisible — 화면 밖으로 밀어 두기만 하면 Tab 키가 보이지 않는 메뉴로 들어갔다.
+                // visibility도 전환에 넣어 닫힐 때는 미끄러진 뒤에 숨는다(2026-11-14). 넓은 화면(lg)은 항상 보인다.
+                className={`fixed inset-y-0 left-0 z-50 flex h-dvh w-64 flex-col border-r border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 transition-[transform,visibility] duration-200 lg:visible lg:sticky lg:top-0 lg:translate-x-0 print:hidden ${open ? 'visible translate-x-0' : 'invisible -translate-x-full'}`}
                 aria-label="메뉴"
             >
                 <div className="flex items-center gap-3 border-b border-surface-100 dark:border-surface-800 p-4">

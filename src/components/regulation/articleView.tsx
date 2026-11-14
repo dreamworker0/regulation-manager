@@ -19,11 +19,24 @@ export interface DisplayArticle extends Article {
     deleted?: boolean;
 }
 
-export function ArticleBlock({ a, highlight }: { a: DisplayArticle; highlight?: string }) {
+/**
+ * @param headOnly 검색 결과의 문맥 줄 — 하위 항목만 일치했을 때 소속 조를 알리려고 제목 줄만 흐리게 보인다
+ */
+export function ArticleBlock({ a, highlight, headOnly }: { a: DisplayArticle; highlight?: string; headOnly?: boolean }) {
     const indent = INDENT[a.type] ?? '';
     const isHeading = a.type === '장' || a.type === '절' || a.type === '부칙' || a.type === '별표';
     const note = noteToLines(a.note);
     const head = articleHead(a);
+    if (headOnly) {
+        return (
+            <div id={`a-${a.id}`} className={`${indent} scroll-mt-24`}>
+                <p className="leading-7 text-surface-500 dark:text-surface-400">
+                    <span className="font-semibold">{head}</span>
+                    {a.body && <span aria-hidden> …</span>}
+                </p>
+            </div>
+        );
+    }
     return (
         <div id={`a-${a.id}`} className={`${indent} ${a.deleted ? 'text-surface-400 dark:text-surface-500' : ''} scroll-mt-24`}>
             <p className={`whitespace-pre-wrap leading-7 ${isHeading ? 'mt-4 font-bold text-surface-900 dark:text-surface-100' : ''}`}>

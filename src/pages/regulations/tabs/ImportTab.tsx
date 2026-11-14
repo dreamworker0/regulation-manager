@@ -7,6 +7,7 @@
  * 확정본과 이력은 바뀌지 않는다. 초안만 바뀐다.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
 import { parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
@@ -37,6 +38,8 @@ export default function ImportTab() {
     const [plan, setPlan] = useState<PlanResponse | null>(null);
     const [busy, setBusy] = useState(false);
     const [msg, setMsg] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(null);
+    // 붙여 넣고 반영하지 않은 원문이 있으면 새로고침·창 닫기 때 확인한다(반영하면 비워진다)
+    useUnsavedWarning(text.trim() !== '');
 
     useEffect(() => {
         loadDraft(orgId, reg).then(setDraft).catch(() => setDraft([]));

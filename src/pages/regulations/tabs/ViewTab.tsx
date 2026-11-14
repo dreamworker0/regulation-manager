@@ -33,12 +33,29 @@ export default function ViewTab() {
     const { sources, error } = useHistorySources(orgId, reg.id, commits, reg.historyVersion + reg.correctionSeq * 1000);
     const view = useVersionView(sources, effective?.id ?? null);
 
-    const rows = useMemo(() => {
-        if (!view) return [];
+    // 검색 결과 — matched는 실제로 일치한 항목, context는 문맥으로 함께 보여 줄 상위 조(제목 줄만)
+    const { rows, matchedCount, context } = useMemo(() => {
+        if (!view) return { rows: [], matchedCount: 0, context: new Set<string>() };
         const terms = searchTerms(q).map((t) => t.replace(/\s+/g, ''));
-        if (!terms.length) return view.rows;
+        if (!terms.length) return { rows: view.rows, matchedCount: view.rows.length, context: new Set<string>() };
         // 띄어쓰기 무시·여러 단어 모두 포함 (규정 전체 검색과 같은 기준)
-        return view.rows.filter((r) => matchesTerms(`${r.number} ${r.title} ${r.body}`, terms));
+        const matched = new Set(view.rows.filter((r) => matchesTerms(`${r.number} ${r.title} ${r.body}`, terms)).map((r) => r.id));
+        // 항·호·목만 일치하면 어느 조인지 알 수 없어 상위 조 제목도 보여 준다(2026-11-14)
+        const byId = new Map(view.rows.map((r) => [r.id, r]));
+        const ctx = new Set<string>();
+        for (const id of matched) {
+            let p = byId.get(id)?.parent;
+            for (let i = 0; p && i < 5; i++) {
+                const up = byId.get(p);
+                if (!up) break;
+                if (up.type === '조') {
+                    if (!matched.has(up.id)) ctx.add(up.id);
+                    break;
+                }
+                p = up.parent;
+            }
+        }
+        return { rows: view.rows.filter((r) => matched.has(r.id) || ctx.has(r.id)), matchedCount: matched.size, context: ctx };
     }, [view, q]);
 
     // 목차 — 검색 중이면 보이는 조문만. 조가 몇 개 안 되면 목차를 띄우지 않는다
@@ -153,8 +170,12 @@ export default function ViewTab() {
                             {effective.mode === 'BASELINE' && ' · 기준본'}
                         </p>
                     </header>
-                    {q && <p className="mb-3 text-sm text-surface-500 dark:text-surface-400 print:hidden">검색 결과 {rows.length}건</p>}
-                    <div className="space-y-1">{rows.map((r) => <ArticleBlock key={r.id + (r.deleted ? '-d' : '')} a={r} highlight={q.trim()} />)}</div>
+                    {q && <p className="mb-3 text-sm text-surface-500 dark:text-surface-400 print:hidden">검색 결과 {matchedCount}건</p>}
+                    <div className="space-y-1">
+                        {rows.map((r) => (
+                            <ArticleBlock key={r.id + (r.deleted ? '-d' : '')} a={r} highlight={q.trim()} headOnly={context.has(r.id)} />
+                        ))}
+                    </div>
                 </article>
                 </div>
             )}

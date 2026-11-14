@@ -1,30 +1,52 @@
 # 운영규정 관리
 
-사회복지기관용 운영규정 버전 관리 서비스 (`regulation.socialprism.co.kr`, 준비 중).
-차량운행일지 프로젝트를 보일러플레이트로 사용한다.
+사회복지기관용 운영규정 버전 관리 서비스. 규정을 초안으로 고치고, 승인 정보와 함께 확정본으로 쌓고,
+날짜별 현행·개정 연혁·신구조문대비표를 보여 준다. 차량운행일지 프로젝트를 보일러플레이트로 썼다.
 
-- 요구사항: `D:\apps\운영규정확인프로그램\새프로젝트_전달자료\01_재구현_명세서.md`
-- 테스트 시나리오: 같은 폴더 `02_테스트_시나리오.md`
-- 데이터 모델 설계: 같은 폴더 `04_Firestore_데이터모델_설계.md` (v0.2)
+- 운영: https://regulation-socialprism.web.app (Firebase 프로젝트 `regulation-socialprism`, 지역 `asia-northeast3`)
+- 배포·운영 설정·출시 전 남은 결정: [`docs/DEPLOY.md`](docs/DEPLOY.md)
+- 요구사항·테스트 시나리오·데이터 모델 원본: `D:\apps\운영규정확인프로그램\새프로젝트_전달자료\` (01 명세, 02 시나리오, 04 데이터 모델)
 
-## 현재 상태
+## 구성
 
-| 단계 | 내용 | 상태 |
-|---|---|---|
-| 2. 핵심 엔진 | `shared/regulation/` 검증·정렬·해시·비교 | 구현, 테스트 통과 |
-| 5. 가져오기 | 텍스트 파서·원문 연혁·가져오기 계획(MERGE/REPLACE_SCOPED) | 구현, 테스트 통과 |
-| 5. 가져오기 | HTML 표(별지) 가져오기 TABLE-01 | 예정 (브라우저 DOMParser 필요) |
-| 6. 연혁 | 날짜별 현행·법제처식 연혁·삭제 행·정정 오버레이·보존 연혁 | 구현, 테스트 통과 |
-| 7. 대비표 | 신구조문대비표 묶음·한도·사유·파일명 | 구현, 테스트 통과. DOCX/PDF 생성은 화면 단계 |
-| 3·4·8 작업 검증 | 초안 저장·삭제, 개정 확정, 기준본 이관, 초안 복원, 단순 정정, 규정명 | 구현, 테스트 통과 (전체 180개). 저장은 callable 단계 |
-| 1·3·4 | 보일러플레이트·Firebase·callable | 예정 |
+| 폴더 | 내용 |
+|---|---|
+| `src/` | 웹 앱 — React 19, Vite 7, Tailwind 4. 기관 신청·합류, 규정 보기·연혁·신구대비·편집·가져오기·확정·단순 정정, 기관관리자 대시보드·통계·접속기록·설정, 시스템관리자 메뉴, 사용법 도우미 |
+| `functions/` | Cloud Functions v2 (약 45개) — 규정 쓰기 callable(초안 저장·확정·정정 등은 모두 서버에서), 기관·직원 관리, 기관 신청 서류 자동 확인, 알림톡·Discord 알림, 예약 작업(통계 집계, 삭제 기관·연습 규정·저장소 찌꺼기 정리, 미사용 기관 알림) |
+| `shared/regulation/` | 웹과 함수가 함께 쓰는 규정 엔진(아래). Firebase·DOM 의존 없음 |
+| `firestore.rules` · `storage.rules` · `tests/` | 보안 규칙과 규칙 테스트 |
+| `firestore.indexes.json` | 복합 색인과 TTL(`auditLogs`·`_rateLimits`의 `expiresAt`) |
+| `scripts/` | 에뮬레이터 시드 등 운영 보조 스크립트 |
+
+**내려받기·내보내기:** 규정 보기와 신구조문대비표를 HWPX(한글)·DOCX(워드)·TXT·HTML·MD로 저장하고, 웹에서 바로 인쇄·PDF로 낼 수 있다.
+Google 문서로 열기는 기관별 토글(설정 › 기능 사용, 기본 꺼짐)이다.
+
+**쓰기 원칙:** 규정 데이터는 화면이 직접 쓰지 않는다. callable이 규정 문서의 기준값(guard)을 트랜잭션으로 확인한 뒤
+새 리비전·확정본을 쓰고 포인터만 바꾼다(`functions/src/regulation/store.ts` 머리말). 보안 규칙은 읽기 범위와 화면이 직접 쓰는 몇 필드만 연다.
 
 ## 명령
 
 ```bash
-npm install
-npm test          # vitest
-npm run type-check
+npm install && (cd functions && npm install)
+
+npm run dev                 # 웹 개발 서버 (운영 Firebase에 붙음 — .env.local 필요)
+npm run emulators           # 에뮬레이터(auth·firestore·functions·storage). 먼저 functions에서 npm run build
+npm run dev:emulator        # 에뮬레이터에 붙는 웹 개발 서버 (5174)
+npm run seed:emulator       # 테스트 기관·계정 3개(super/admin/staff@test.local) 넣기
+
+npm run type-check          # 웹 타입 검사
+npm test                    # 웹·shared 단위 테스트 (vitest)
+npm run test:rules          # 보안 규칙 테스트 (에뮬레이터를 스스로 띄움)
+npm run test:functions:emulator   # 규정 callable 통합 테스트 (에뮬레이터를 스스로 띄움)
+cd functions && npx tsc --noEmit && npx jest --testPathIgnorePatterns=emulator --testPathIgnorePatterns=lib   # 함수 단위 테스트
+npm run build               # 웹 빌드
+```
+
+배포는 GitHub Actions 없이 이 PC에서 한다(자세한 순서는 `docs/DEPLOY.md`).
+
+```bash
+FUNCTIONS_DISCOVERY_TIMEOUT=60 npx firebase deploy --only functions
+npx firebase deploy --only firestore:rules,firestore:indexes,storage,hosting
 ```
 
 ## shared/regulation 구성
@@ -33,10 +55,10 @@ npm run type-check
 |---|---|
 | `types.ts` | 조항 8필드 (01 §3.1) |
 | `validate.ts` | 구조 규칙 TREE-01, 전체 검증 TREE-02 |
-| `normalize.ts` · `numbering.ts` | 자동 정렬 TREE-03 |
+| `normalize.ts` · `numbering.ts` | 자동 정렬 TREE-03 (가지 조·호 `제3조의2`·`1의2.` 포함) |
 | `hash.ts` | 콘텐츠 해시 HASH-01, 규정 크기(설계 D-9) |
 | `diff.ts` | 변경 비교 DIFF-01 |
-| `richNote.ts` | 리치 비고 자료형·제한 TABLE-01 |
+| `richNote.ts` | 리치 비고 자료형·제한 TABLE-01 (표를 만들어 넣는 가져오기는 아직 없음 — 텍스트 가져오기는 표를 줄글로 넣는다) |
 | `ids.ts` | 조항ID 발급 |
 | `parser.ts` · `originalHistory.ts` | 텍스트 파서 IMPORT-01, 원문 연혁 IMPORT-02 |
 | `paths.ts` · `importPlan.ts` | 조문 경로, 가져오기 계획·반영 검증 IMPORT-03 |
@@ -44,5 +66,3 @@ npm run type-check
 | `history.ts` | 날짜별 유효 버전 VIEW-01, 연혁 HISTORY-02·03, 정정 오버레이, 조항별 이력 |
 | `compare.ts` | 신구조문대비표 COMPARE-01, 출력 파일명 EXPORT-01 |
 | `operations.ts` | 쓰기 작업 검증·계산 DRAFT-01, COMMIT-01, BASE-01, HISTORY-01 복원, CORRECT-01, ADMIN-01 — 순수 함수, 저장은 호출자 |
-
-웹과 Cloud Functions가 같은 코드를 쓴다(설계 D-7). Firebase·DOM 의존 없음.
