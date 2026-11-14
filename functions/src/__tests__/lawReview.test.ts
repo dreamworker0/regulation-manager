@@ -14,7 +14,7 @@ jest.mock("../regulation/access", () => ({}));
 jest.mock("../regulation/store", () => ({}));
 jest.mock("../law/lawCache", () => ({ cached: jest.fn() }));
 
-import { buildReviewPrompt, buildSuggestPrompt, citedRefs, parseReview, parseSuggestions, REVIEW_MODEL, reviewAi, reviewItems, reviewLaws, type FetchedLaw } from "../law/lawReview";
+import { buildReviewPrompt, buildSuggestPrompt, citedRefs, parseReview, parseSuggestions, REVIEW_MODEL, reviewAi, reviewItems, reviewLaws, reviewLogSummary, type FetchedLaw } from "../law/lawReview";
 import { LawApiError, type LawHit } from "../law/lawApi";
 import type { Article } from "../../../shared/regulation";
 
@@ -160,5 +160,36 @@ describe("reviewAi — 점검 모델", () => {
         const gen = jest.fn().mockRejectedValueOnce(new Error("404 model not found")).mockResolvedValueOnce("{\"refs\":[]}");
         await expect(reviewAi("p", gen)).resolves.toBe("{\"refs\":[]}");
         expect(gen).toHaveBeenLastCalledWith("p", undefined, undefined, { responseMimeType: "application/json", temperature: 0.1 });
+    });
+});
+
+describe("서버 기록 요약", () => {
+    it("실제로 답한 모델을 적는다 — 실패해 기본 모델로 넘어가면 그것도", async () => {
+        const used: string[] = [];
+        await reviewAi("p", jest.fn().mockResolvedValue("{}"), used);
+        await reviewAi("p", jest.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce("{}"), used);
+        expect(used).toEqual(["gemini-4-hydrogen", "default"]);
+    });
+
+    it("수준·조문 번호·법령 조문·모델만 남기고 규정 문장과 AI 설명은 넣지 않는다", async () => {
+        const ai = jest
+            .fn()
+            .mockResolvedValueOnce(JSON.stringify({ refs: [] }))
+            .mockResolvedValueOnce(JSON.stringify({ findings: [{ level: "conflict", items: ["#3"], law: "L1", regulation: "1년에 10일을 준다", lawRule: "15일", reason: "법보다 적다" }] }));
+        const r = await reviewLaws(ROWS, { ai, search: async () => HIT, article: async (_m, jo) => ARTICLE(jo) }, "2027-01-01");
+        const sum = reviewLogSummary(r, ["gemini-4-hydrogen", "gemini-4-hydrogen"]);
+        expect(sum).toEqual({
+            models: ["gemini-4-hydrogen"],
+            fallback: false,
+            checked: 1,
+            findings: 1,
+            notFound: 0,
+            partial: false,
+            changedAfterReg: 0,
+            laws: ["근로기준법 제60조(조문) (인용)"],
+            marks: [{ level: "conflict", at: ["제5조(연차)"], law: "근로기준법 제60조(조문)" }],
+        });
+        const text = JSON.stringify(sum);
+        for (const secret of ["10일", "법보다 적다", "15일", "연차휴가는"]) expect(text).not.toContain(secret);
     });
 });

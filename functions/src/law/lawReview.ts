@@ -14,6 +14,7 @@
  * - 규정 조문이 Google Gemini로 전송된다(저장하지 않음). 법제처에는 법령 이름·조문 번호만 보낸다.
  * - 모델: gemini-4-hydrogen, 생각 수준 낮음(2026-11-15 시험 — 일부러 틀린 15곳·애매한 조항을 모두 맞게 보고 잘못 짚은 곳이 없었으며
  *   17~21초. 생각 수준 '높음'은 오히려 괜한 지적이 생겼다). 이 모델이 실패하면 기본 모델(flash-lite)로 한 번 더 시도한다.
+ * - 서버 기록에는 내용 없는 요약만 남긴다(쓴 모델, 수준·규정 조문 번호·법령 조문) — reviewLogSummary.
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { db } from "../core/firebase";
@@ -217,15 +218,42 @@ export function parseReview(text: string, items: readonly CorpusItem[], laws: re
     return out.sort((a, b) => (a.level === b.level ? 0 : a.level === "conflict" ? -1 : 1));
 }
 
-/** 점검용 AI 호출 — 점검 모델로 부르고, 실패하면(모델 중단·한도 등) 기본 모델로 한 번 더 */
-export async function reviewAi(prompt: string, gen: typeof generateAiContent = generateAiContent): Promise<string> {
+export const FALLBACK_MODEL = "default";
+
+/**
+ * 점검용 AI 호출 — 점검 모델로 부르고, 실패하면(모델 중단·한도 등) 기본 모델로 한 번 더.
+ * used를 넘기면 실제로 답한 모델을 적어 둔다(기록용: REVIEW_MODEL 또는 FALLBACK_MODEL).
+ */
+export async function reviewAi(prompt: string, gen: typeof generateAiContent = generateAiContent, used?: string[]): Promise<string> {
     const config = { responseMimeType: "application/json", temperature: 0.1 };
     try {
-        return await gen(prompt, undefined, REVIEW_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } });
+        const text = await gen(prompt, undefined, REVIEW_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } });
+        used?.push(REVIEW_MODEL);
+        return text;
     } catch (err) {
         log("WARNING", "reviewRegulationLaws", "점검 모델 실패 — 기본 모델로 다시 시도", { model: REVIEW_MODEL, error: (err as Error).message });
-        return gen(prompt, undefined, undefined, config);
+        const text = await gen(prompt, undefined, undefined, config);
+        used?.push(FALLBACK_MODEL);
+        return text;
     }
+}
+
+/**
+ * 서버 기록용 요약 — 규정 문장·AI 설명은 넣지 않는다(처리방침: 규정 조문은 저장하지 않음, 2026-11-15).
+ * 수준·규정 조문 번호·법령 조문·쓴 모델만 남겨, 모델별 차이나 괜한 지적을 조문 단위로 찾을 수 있게 한다.
+ */
+export function reviewLogSummary(r: Pick<Awaited<ReturnType<typeof reviewLaws>>, "findings" | "checked" | "notFound" | "partial">, used: readonly string[]) {
+    return {
+        models: [...new Set(used)],
+        fallback: used.includes(FALLBACK_MODEL),
+        checked: r.checked.length,
+        findings: r.findings.length,
+        notFound: r.notFound.length,
+        partial: r.partial,
+        changedAfterReg: r.checked.filter((c) => c.changedAfterReg).length,
+        laws: r.checked.map((c) => `${c.name} ${c.label}${c.cited ? " (인용)" : ""}`),
+        marks: r.findings.map((f) => ({ level: f.level, at: f.items.map((i) => i.label), law: `${f.law.name} ${f.law.label}` })),
+    };
 }
 
 export interface ReviewDeps {
@@ -318,13 +346,14 @@ export const reviewRegulationLaws = onCall(
         const date = typeof request.data?.date === "string" && isValidDate(request.data.date) ? request.data.date : todayKST();
         const cur = await loadCurrentRows(orgId, regId, reg, date);
         if (!cur) return { version: null, findings: [], checked: [], notFound: [], partial: false };
+        const used: string[] = [];
         try {
             const r = await reviewLaws(cur.rows, {
-                ai: (prompt) => reviewAi(prompt),
+                ai: (prompt) => reviewAi(prompt, undefined, used),
                 search: (name) => cached(`search:${lawKey(name)}`, () => searchLaw(name, oc)),
                 article: (mst, jo, branch) => cached(`article:${mst}:${jo}:${branch}`, () => getLawArticle(mst, jo, branch, oc)),
             }, cur.approved);
-            log("INFO", "reviewRegulationLaws", "법령 대조 점검", { orgId, regId, checked: r.checked.length, findings: r.findings.length, notFound: r.notFound.length, partial: r.partial });
+            log("INFO", "reviewRegulationLaws", "법령 대조 점검", { orgId, regId, version: cur.version, ...reviewLogSummary(r, used) });
             return { version: cur.version, approved: cur.approved, pending: cur.pending, effective: cur.effective, ...r };
         } catch (err) {
             log("ERROR", "reviewRegulationLaws", "법령 대조 점검 실패", { orgId, regId, error: (err as Error).message });
