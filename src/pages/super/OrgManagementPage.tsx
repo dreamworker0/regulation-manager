@@ -4,7 +4,7 @@
  * 탭
  * - 활성 기관: 승인됨 + 소속 사용자 1명 이상
  * - 미활성 기관: 승인됐지만 아직 아무도 합류하지 않음 (관리자 등록 안내 재발송 대상)
- * - 삭제된 기관: status 'deleted'. 30일 안에 복구할 수 있다. 영구 삭제(데이터 파기)는 아직 없다.
+ * - 삭제된 기관: status 'deleted'. 30일 안에 복구할 수 있고, 30일이 지나면 매일 새벽 배치(purgeDeletedOrgsScheduled)가 데이터를 파기한다.
  *
  * 기관을 펼치면 소속 사용자(역할 변경·기관에서 제거)와 규정 수를 보여준다.
  * 쓰기 경로 (Rules: superAdmin은 organizations·users update 허용)
@@ -136,7 +136,7 @@ function OrgCard({
                 <span className="badge-neutral">👥 {memberCount}명</span>
                 <span className="badge-neutral">{formatDateTime(org.approvedAt ?? org.createdAt)}</span>
                 {org.inviteCode && tab !== 'deleted' && <span className="badge-primary font-mono">{org.inviteCode}</span>}
-                {tab === 'deleted' && <span className="badge-danger">복구 가능 {left}일 남음</span>}
+                {tab === 'deleted' && <span className="badge-danger">{left === 0 ? '오늘 밤 파기 예정' : `복구 가능 ${left}일 남음 · 이후 자동 파기`}</span>}
                 {tab === 'deleted' && org.deletedBy === 'admin' && (
                     <span className="badge-warning" title={org.withdrawReasonDetail || undefined}>
                         기관이 해지 · {WITHDRAW_REASON_LABEL[org.withdrawReason ?? ''] ?? '사유 없음'}
@@ -289,7 +289,7 @@ function OrgCard({
                                     className="btn-soft-red btn-sm ml-auto"
                                     disabled={busy !== null}
                                     onClick={() => {
-                                        if (!window.confirm(`${org.name} 기관을 삭제할까요?\n\n• ${RESTORE_DAYS}일 안에는 복구할 수 있습니다.\n• 소속 사용자는 규정 화면에 접근할 수 없게 됩니다.`)) return;
+                                        if (!window.confirm(`${org.name} 기관을 삭제할까요?\n\n• ${RESTORE_DAYS}일 안에는 복구할 수 있습니다.\n• ${RESTORE_DAYS}일이 지나면 규정·사용자 정보·신청 서류가 모두 파기되어 되돌릴 수 없습니다.\n• 소속 사용자는 지금부터 규정 화면에 접근할 수 없습니다.`)) return;
                                         void act('del', () => updateDoc(doc(db, 'organizations', org.id), { status: 'deleted', deletedAt: serverTimestamp(), deletedBy: 'superAdmin' }), '기관을 삭제했습니다. 30일 안에 복구할 수 있습니다.', true);
                                     }}
                                 >

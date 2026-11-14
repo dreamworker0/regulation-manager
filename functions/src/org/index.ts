@@ -20,6 +20,7 @@ export { sendRejectionEmail } from "../handlers/callable/sendRejectionEmail";
 export { sendManualApprovalAlimtalk } from "../handlers/callable/sendManualApprovalAlimtalk";
 export { sendManualRejectionAlimtalk } from "../handlers/callable/sendManualRejectionAlimtalk";
 export { sendInactiveOrgAlimtalkScheduled } from "../handlers/scheduled/sendInactiveOrgAlimtalkScheduled";
+export { purgeDeletedOrgsScheduled } from "../handlers/scheduled/purgeDeletedOrgsScheduled";
 
 // ── 구성원 ──
 export { joinOrganization } from "../handlers/callable/joinOrganization";

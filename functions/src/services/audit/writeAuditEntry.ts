@@ -27,8 +27,8 @@ export interface AuditEntryInput {
     /** 문서 ID — 같은 행위의 재호출이 중복을 만들지 않도록 호출부가 결정론적으로 만든다 */
     docId: string;
     organizationId: string;
-    action: "login" | "export" | "read";
-    targetType: "session" | "export" | "orgDocument";
+    action: "login" | "export" | "read" | "purge";
+    targetType: "session" | "export" | "orgDocument" | "organization";
     targetId: string;
     /** 행위자. 콜러블은 인증 토큰에서 얻으므로 위조될 수 없다 */
     actorUid: string;
@@ -38,6 +38,8 @@ export interface AuditEntryInput {
     ip?: string | null;
     /** 브라우저·OS 수준으로 축약한 접속 환경 */
     userAgent?: string;
+    /** 대상의 이름 — 대상 문서가 사라지는 기록(기관 파기)에서 무엇이었는지 남긴다 */
+    targetName?: string;
     /** 반출 형식·대상·건수 — **데이터 내용은 절대 담지 않는다** */
     exportFormat?: string;
     exportDataset?: string;
@@ -69,6 +71,7 @@ export async function writeAuditEntry(entry: AuditEntryInput): Promise<void> {
 
     if (entry.ip !== undefined) doc.ip = entry.ip;
     if (entry.userAgent !== undefined) doc.userAgent = entry.userAgent;
+    if (entry.targetName !== undefined) doc.targetName = entry.targetName;
     if (entry.exportFormat !== undefined) doc.exportFormat = entry.exportFormat;
     if (entry.exportDataset !== undefined) doc.exportDataset = entry.exportDataset;
     if (entry.recordCount !== undefined) doc.recordCount = entry.recordCount;

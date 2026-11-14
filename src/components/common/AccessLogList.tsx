@@ -105,7 +105,8 @@ export function AccessLogList({ orgId }: { orgId: string | null }) {
         }
     }
 
-    const person = (uid: string) => names.people.get(uid);
+    // 'system' — 예약 작업(삭제 기관 파기 등)이 남긴 기록
+    const person = (uid: string): Person | undefined => (uid === 'system' ? { name: '자동 처리', email: '예약 작업' } : names.people.get(uid));
     const nameOf = (uid: string) => person(uid)?.name || person(uid)?.email || '알 수 없는 계정';
     const orgOf = (id: string) => (id === SYSTEM_ORG_ID ? '시스템관리자' : names.orgs.get(id) || '…');
 
@@ -114,7 +115,7 @@ export function AccessLogList({ orgId }: { orgId: string | null }) {
         return (logs ?? []).filter((l) => {
             if (kind !== 'all' && kindOf(l) !== kind) return false;
             if (!q) return true;
-            const p = names.people.get(l.actorUid);
+            const p = person(l.actorUid);
             return [p?.name, p?.email, l.ip, l.userAgent, l.regTitle, actionLabel(l), allOrgs ? orgOf(l.organizationId) : '']
                 .some((v) => v && String(v).toLowerCase().includes(q));
         });

@@ -154,7 +154,7 @@ function WithdrawDialog({ orgId, orgName, onClose }: { orgId: string; orgName: s
             <form onSubmit={submit} className="space-y-4 p-5">
                 <h2 id="wd-title" className="text-lg font-semibold text-red-600 dark:text-red-400">서비스 해지</h2>
                 <Notice tone="warning">
-                    해지하면 이 기관의 모든 직원이 규정 화면을 쓸 수 없습니다. 규정과 개정 이력은 30일 동안 보관되고, 그 안에 운영자에게 요청하면 복구할 수 있습니다.
+                    해지하면 이 기관의 모든 직원이 규정 화면을 쓸 수 없습니다. 규정과 개정 이력은 30일 동안 보관되고, 그 안에 운영자에게 요청하면 복구할 수 있습니다. 30일이 지나면 규정·개정 이력·직원 정보가 모두 파기되어 되돌릴 수 없으니, 필요한 규정은 해지 전에 파일로 저장해 두세요.
                 </Notice>
                 <fieldset className="space-y-2">
                     <legend className="mb-1 text-sm font-semibold text-surface-800 dark:text-surface-200">해지 사유</legend>
@@ -323,7 +323,7 @@ export default function AdminSettingsPage() {
                         <div className="flex flex-wrap items-center gap-3">
                             <div className="min-w-0 flex-1">
                                 <h3 className="font-semibold text-red-600 dark:text-red-400">서비스 해지</h3>
-                                <p className="text-sm text-surface-500 dark:text-surface-400">기관의 서비스 이용을 끝냅니다. 30일 안에는 운영자에게 요청해 복구할 수 있습니다.</p>
+                                <p className="text-sm text-surface-500 dark:text-surface-400">기관의 서비스 이용을 끝냅니다. 30일 안에는 운영자에게 요청해 복구할 수 있고, 그 뒤에는 모든 데이터가 파기됩니다.</p>
                             </div>
                             <button type="button" className="btn-soft-red" onClick={() => setWithdrawOpen(true)}>해지하기</button>
                         </div>

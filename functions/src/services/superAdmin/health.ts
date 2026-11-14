@@ -44,6 +44,14 @@ export const SCHEDULERS: SchedulerConfig[] = [
         weekdays: [0, 1, 2, 3, 4, 5, 6],
         description: "매일 새벽 2시 — 운영 대시보드 숫자를 다시 계산",
     },
+    {
+        name: "orgPurge",
+        displayName: "삭제 기관 파기",
+        hour: 3,
+        minute: 30,
+        weekdays: [0, 1, 2, 3, 4, 5, 6],
+        description: "매일 새벽 3시 30분 — 삭제(해지) 후 30일이 지난 기관의 데이터를 파기",
+    },
 ];
 
 const KST_OFFSET_MS = 9 * 3600_000;

@@ -31,6 +31,7 @@ export interface AccessLog {
     editorUids?: string[];
     viewerUids?: string[];
     targetType?: string;
+    targetName?: string;
     recordCount?: number;
 }
 
@@ -51,6 +52,7 @@ function toLog(d: QueryDocumentSnapshot): AccessLog {
         editorUids: Array.isArray(x.editorUids) ? x.editorUids : undefined,
         viewerUids: Array.isArray(x.viewerUids) ? x.viewerUids : undefined,
         targetType: x.targetType,
+        targetName: x.targetName,
         recordCount: typeof x.recordCount === 'number' ? x.recordCount : undefined,
     };
 }
@@ -94,6 +96,8 @@ export function actionLabel(log: Pick<AccessLog, 'action' | 'targetType'>): stri
             return log.targetType === 'orgDocument' ? '신청 서류 열람' : '열람';
         case 'export':
             return '내보내기';
+        case 'purge':
+            return '기관 데이터 파기';
         default:
             return log.action || '기타';
     }
@@ -114,6 +118,7 @@ export function detailOf(log: AccessLog, nameOf: (uid: string) => string): strin
         const n = log.viewerUids?.length ?? 0;
         return `${reg} 지정한 직원만 ${n}명`;
     }
+    if (log.action === 'purge') return `${log.targetName ? `「${log.targetName}」 ` : ''}삭제 후 30일이 지나 자동 파기 (${(log.recordCount ?? 0).toLocaleString()}건)`;
     if (typeof log.recordCount === 'number') return `${log.recordCount.toLocaleString()}건`;
     return '';
 }
