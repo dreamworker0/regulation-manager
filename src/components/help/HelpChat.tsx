@@ -17,7 +17,7 @@ export interface ChatTurn {
     text: string;
     sections?: string[];
     /** 우리 규정 탭 — 근거 조문 */
-    citations?: { regId: string; regName: string; articleId: string; label: string }[];
+    citations?: { regId: string; regName: string; articleId: string; label: string; date?: string }[];
     /** 규정이 길어 일부 조문만 보고 답했는가 */
     partial?: boolean;
     error?: boolean;
@@ -82,7 +82,7 @@ const TAB = {
     reg: {
         samples: ['출장 갈 때 승인은 누구에게 받나요?', '연차휴가는 며칠인가요?', '근무시간은 어떻게 되나요?'],
         max: 300,
-        intro: '오늘 시행 중인 우리 기관 규정으로 답합니다. AI 답은 참고용이니 근거 조문을 눌러 원문을 꼭 확인하세요. 질문과 규정 조문이 Google Gemini로 전송되며 저장하지 않습니다.',
+        intro: '오늘 시행 중인 우리 기관 규정으로 답합니다(확정했지만 시행일 전인 규정은 시행 예정이라고 알려 줍니다). AI 답은 참고용이니 근거 조문을 눌러 원문을 꼭 확인하세요. 질문과 규정 조문이 Google Gemini로 전송되며 저장하지 않습니다.',
         placeholder: '예: 경조사 휴가는 며칠인가요?',
     },
 } as const;
@@ -225,10 +225,12 @@ export function HelpChat({
                                                     className="font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300"
                                                     onClick={() => {
                                                         onClose();
-                                                        navigate(`/app/r/${c.regId}#a-${c.articleId}`);
+                                                        // 시행 예정 조문은 그 시행일 기준으로 연다(오늘 기준이면 아직 보이지 않는다)
+                                                        navigate(`/app/r/${c.regId}${c.date ? `?date=${c.date}` : ''}#a-${c.articleId}`);
                                                     }}
                                                 >
                                                     {c.regName} {c.label}
+                                                    {c.date && <span className="ml-1 font-normal no-underline">({c.date} 시행 예정)</span>}
                                                 </button>
                                             </li>
                                         ))}

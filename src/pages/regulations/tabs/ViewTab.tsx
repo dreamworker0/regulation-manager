@@ -20,9 +20,14 @@ import { markPractice } from '../../../lib/practice';
 export default function ViewTab() {
     const { orgId, reg, commits, canEdit } = useReg();
     const today = todayKST();
-    const [date, setDate] = useState(today);
-    // 규정 목록의 전체 검색에서 오면 ?q=검색어#a-조문ID 로 들어온다
+    // 규정 목록의 전체 검색에서 오면 ?q=검색어#a-조문ID, 규정 질문 답의 시행 예정 근거에서 오면 ?date=시행일#a-조문ID
     const [params] = useSearchParams();
+    const dateParam = params.get('date');
+    const [date, setDate] = useState(() => (dateParam && isValidDate(dateParam) ? dateParam : today));
+    // 이미 이 규정을 보던 중에 다른 날짜 링크가 와도 따라간다
+    useEffect(() => {
+        if (dateParam && isValidDate(dateParam)) setDate(dateParam);
+    }, [dateParam]);
     const location = useLocation();
     const [q, setQ] = useState(() => params.get('q') ?? '');
     const branding = useBranding(orgId);

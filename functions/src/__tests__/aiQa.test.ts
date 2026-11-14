@@ -47,7 +47,7 @@ jest.mock("../regulation/access", () => ({
     canViewSync: (_a: unknown, _o: string, reg: { visibility?: string; viewerUids?: string[] }) => reg.visibility !== "restricted" || (reg.viewerUids ?? []).includes("emp-1"),
 }));
 
-import { askRegulation, buildCorpus, buildQaPrompt, extractTerms, parseQa, pickItems, type RegSource } from "../regulation/aiQa";
+import { askRegulation, buildCorpus, buildQaPrompt, extractTerms, parseQa, pickCommitFor, pickItems, type RegSource } from "../regulation/aiQa";
 import { encodeChunks } from "../regulation/chunks";
 import type { Article } from "../../../shared/regulation";
 
@@ -86,6 +86,15 @@ describe("extractTerms·pickItems", () => {
         const picked = pickItems(c, ["연차휴가"], 60);
         expect(picked.partial).toBe(true);
         expect(picked.items.map((it) => it.key)).toEqual(["#3", "#4", "#5"]);
+    });
+});
+
+describe("pickCommitFor", () => {
+    const m = (id: string, sequence: number, effective: string) => ({ id, sequence, effective });
+    it("오늘 시행 중인 버전이 있으면 그것, 없으면 가장 먼저 시행될 버전(시행 예정)", () => {
+        expect(pickCommitFor([m("C1", 1, "2026-11-01"), m("C2", 2, "2026-12-01")], "2026-11-14")).toEqual({ commit: m("C1", 1, "2026-11-01"), pending: false });
+        expect(pickCommitFor([m("C1", 1, "2026-12-01"), m("C2", 2, "2027-01-01")], "2026-11-14")).toEqual({ commit: m("C1", 1, "2026-12-01"), pending: true });
+        expect(pickCommitFor([], "2026-11-14")).toBeNull();
     });
 });
 
@@ -147,12 +156,23 @@ describe("askRegulation", () => {
         expect(prompt).not.toContain("인사규정");
     });
 
-    it("시행일이 오지 않은 확정본만 있으면 볼 규정이 없다고 답하고 Gemini를 부르지 않는다", async () => {
+    it("시행일 전 확정본만 있으면 '시행 예정'으로 표시해 답하고, 근거 링크에 그 시행일을 붙인다", async () => {
         mockFeature.mockImplementation((k: string) => k === "features.aiRegulationQa");
         mockRegs.mockReturnValue([["r1", { name: "복무규정", headCommitId: "C1", correctionSeq: 0 }]]);
         mockCommitMetas.mockImplementation(() => [{ ...commit, effective: "2999-01-01" }]);
+        mockGenerate.mockResolvedValue('{"answer":"2999년 1월 1일부터 시행 예정인 복무규정 제4조에 따르면 기관장 승인을 받아야 합니다.","cites":["#2"]}');
         const r = await call();
-        expect(r.answer).toContain("시행 중인 규정이 아직 없습니다");
+        expect(r.citations).toEqual([{ regId: "r1", regName: "복무규정", articleId: "a4", label: "제4조(출장)", date: "2999-01-01" }]);
+        const prompt = mockGenerate.mock.calls[0][0] as string;
+        expect(prompt).toContain("## 복무규정 (아직 시행 전 — 2999-01-01 시행 예정)");
+        expect(prompt).toContain("시행 예정인 복무규정 제4조에 따르면");
+    });
+
+    it("확정본이 하나도 없으면 Gemini를 부르지 않고 안내한다", async () => {
+        mockFeature.mockImplementation((k: string) => k === "features.aiRegulationQa");
+        mockRegs.mockReturnValue([["r1", { name: "복무규정", headCommitId: null, correctionSeq: 0 }]]);
+        const r = await call();
+        expect(r.answer).toContain("확정된 규정이 아직 없습니다");
         expect(mockGenerate).not.toHaveBeenCalled();
     });
 
