@@ -6,7 +6,25 @@
     <meta name="description" content="사회복지기관을 위한 운영규정 관리 — 초안 작성, 개정 확정, 연혁, 신구조문대비표까지." />
     <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#020617" media="(prefers-color-scheme: dark)" />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>" />
+    <!-- 앱 아이콘·홈 화면 추가(scripts/build-app-icons.cjs로 만듦). 이미지는 1년 캐시라 바꾸면 ?v= 숫자를 올린다.
+         서비스 워커(오프라인 저장)는 두지 않는다 — 규정은 공식 현행본이 중요해 옛 사본을 보여 주면 안 된다. -->
+    <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml" />
+    <link rel="icon" href="/icons/favicon-32.png?v=1" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=1" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="운영규정" />
+    <!-- 링크 미리보기(카카오톡·메일·SNS) — 그림은 scripts/build-og-image.cjs. 바꾸면 ?v= 숫자를 올린다(카카오도 주소로 캐시) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="운영규정 관리" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:url" content="https://regulation.socialprism.co.kr/" />
+    <meta property="og:title" content="운영규정 관리 — 기관 운영규정을 개정 절차대로, 이력까지 한곳에서" />
+    <meta property="og:description" content="사회복지기관·비영리단체를 위한 규정 관리. 초안 작성부터 개정 확정, 연혁 표기, 신구조문대비표, 날짜별 현행 조회까지. 기관 인증 후 무료." />
+    <meta property="og:image" content="https://regulation.socialprism.co.kr/og.jpg?v=1" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="운영규정 관리 — 신구조문대비표 화면" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
     <title>운영규정 관리</title>

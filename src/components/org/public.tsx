@@ -10,7 +10,8 @@ import { copyText } from '../../lib/orgTypes';
 export function BrandMark({ className = '' }: { className?: string }) {
     return (
         <span className={`inline-flex items-center gap-2 font-bold text-surface-900 dark:text-surface-100 ${className}`}>
-            <span aria-hidden>📘</span>
+            {/* 앱 아이콘(public/favicon.svg) — 홈 화면·탭 아이콘과 같은 모양 */}
+            <img src="/favicon.svg?v=1" alt="" width={24} height={24} className="h-6 w-6" />
             {SERVICE_NAME}
         </span>
     );

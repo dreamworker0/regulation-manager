@@ -76,6 +76,14 @@ async function main() {
 
     const now = FieldValue.serverTimestamp();
     await db.doc(`organizations/${ORG_ID}`).set({ ...ORG, createdAt: now, approvedAt: now });
+    // 직원용 공개 정보 — 원래 트리거(syncOrgPublicInfo)가 만들지만, 에뮬레이터를 켠 직후에는 트리거 등록 전에
+    // 이 쓰기가 끝나 빠질 수 있다(2026-11-14 겪음). 시드에서도 같은 모양으로 써 둔다.
+    await db.doc(`organizations/${ORG_ID}/public/info`).set({
+        name: ORG.name,
+        status: ORG.status ?? null,
+        deletedBy: null,
+        features: Object.fromEntries(Object.entries(ORG.features ?? {}).filter(([, v]) => typeof v === 'boolean')),
+    });
 
     for (const u of USERS) {
         await ensureGoogleUser(u);

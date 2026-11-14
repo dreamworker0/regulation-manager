@@ -10,6 +10,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { normalizeInviteCode, savePendingInviteCode } from '../../lib/inviteCode';
 import { BrandMark, LegalLinks } from '../../components/org/public';
+// 실제 화면 캡처(scripts/capture-landing-screens.cjs) — src/assets에 둬서 빌드 때 파일 이름에 해시가 붙는다
+import viewShot from '../../assets/landing/view.webp';
+import compareShot from '../../assets/landing/compare.webp';
 
 const FLOW = [
     {
@@ -62,6 +65,25 @@ const START_STEPS = [
     { title: '기관 인증', desc: '서류 확인 후 승인되면 이메일과 카카오 알림톡으로 초대 코드를 보내 드립니다.' },
     { title: '직원 초대', desc: 'Google 계정으로 로그인하고 초대 코드를 입력하면 기관에 합류합니다.' },
 ];
+
+/** 실제 화면 캡처 — 2배 해상도(2560×1520)라 화면 폭에 맞춰 줄여 보인다 */
+function Screenshot({ src, alt, caption, priority = false }: { src: string; alt: string; caption: string; priority?: boolean }) {
+    return (
+        <figure className="mt-10">
+            <img
+                src={src}
+                alt={alt}
+                width={1280}
+                height={760}
+                loading={priority ? 'eager' : 'lazy'}
+                decoding="async"
+                fetchPriority={priority ? 'high' : 'auto'}
+                className="h-auto w-full rounded-2xl shadow-xl outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+            />
+            <figcaption className="mt-3 text-center text-sm text-surface-500 dark:text-surface-400">{caption}</figcaption>
+        </figure>
+    );
+}
 
 export default function LandingPage() {
     const navigate = useNavigate();
@@ -125,6 +147,12 @@ export default function LandingPage() {
                             </Link>
                         </div>
                         <p className="mt-4 text-sm text-surface-500 dark:text-surface-400">기관 인증을 마치면 무료로 사용할 수 있습니다.</p>
+                        <Screenshot
+                            src={viewShot}
+                            alt="규정 보기 화면 — 목차와 함께 오늘 시행 중인 복무규정 본문이 보이고, 개정된 조문 끝에 <개정 2026. 11. 5.> 표기가 붙어 있습니다."
+                            caption="규정 보기 — 조회 기준일에 시행 중인 버전과 연혁 표기"
+                            priority
+                        />
                     </div>
                 </section>
 
@@ -163,6 +191,11 @@ export default function LandingPage() {
                                 </li>
                             ))}
                         </ul>
+                        <Screenshot
+                            src={compareShot}
+                            alt="신구조문대비표 화면 — 현행 v1.0과 개정안 v1.1의 제3조를 나란히 놓고, 바뀐 항을 빨간색·초록색 바탕으로 표시합니다."
+                            caption="신구조문대비표 — 개정 전후를 나란히, HWPX·DOCX로 저장"
+                        />
                     </div>
                 </section>
 
