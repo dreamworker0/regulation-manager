@@ -187,7 +187,7 @@ export default function PrivacyPage() {
                 </div>
                 <p className="text-xs">
                     Google Gemini API는 미국에 소재한 Google LLC가 운영하므로, 위 정보는 처리 과정에서 국외로 이전됩니다. 자세한 내용은{' '}
-                    <strong>제6조(위탁)</strong> 및 <strong>제7조(국외 이전)</strong>를 참고해 주십시오. 규정 본문은 원칙적으로 AI 처리 대상이 아닙니다. 다만 기관이 설정에서 &lsquo;AI 개정 요약 초안&rsquo;을 켠 경우, 편집 담당자가 [AI로 초안 쓰기]를 누를 때 작업 초안과 최신 확정본 사이에 바뀐 조문을 Gemini API로 보내 개정 사유 초안을 만들며, 서비스에는 저장하지 않습니다. 사용법 도우미에 입력한 질문은 답을 만들기 위해 Gemini API로 보내며, 서비스에는 저장하지 않습니다(질문에 개인정보를 적지 마십시오).
+                    <strong>제6조(위탁)</strong> 및 <strong>제7조(국외 이전)</strong>를 참고해 주십시오. 규정 본문은 원칙적으로 AI 처리 대상이 아닙니다. 다만 기관이 설정에서 &lsquo;AI 개정 요약 초안&rsquo;을 켠 경우, 편집 담당자가 [AI로 초안 쓰기]를 누를 때 작업 초안과 최신 확정본 사이에 바뀐 조문을 Gemini API로 보내 개정 사유 초안을 만들며, 서비스에는 저장하지 않습니다. 또 기관이 &lsquo;규정 질문 답변&rsquo;을 켠 경우, 직원이 [물어보기]의 &lsquo;우리 규정&rsquo;에서 질문하면 질문과 그 직원이 볼 수 있는 시행 중인 규정 조문을 Gemini API로 보내 답을 만들며, 질문·답은 저장하지 않습니다. 사용법 도우미에 입력한 질문은 답을 만들기 위해 Gemini API로 보내며, 서비스에는 저장하지 않습니다(질문에 개인정보를 적지 마십시오).
                 </p>
             </Article>
 
@@ -274,7 +274,7 @@ export default function PrivacyPage() {
                         데이터베이스(Firestore)·파일 저장소(Cloud Storage)·서버 기능(Cloud Functions)은 Google Cloud의{' '}
                         <strong>서울(asia-northeast3) 리전</strong>에서 운영되나, 운영 주체가 미국 법인이므로 국외 이전에 해당합니다.
                     </li>
-                    <li>Gemini API를 통한 증빙서류 판별, 사용법 도우미 답변 생성, AI 개정 요약 초안(기관이 켠 경우)은 Google의 해외 처리 시설에서 이루어질 수 있습니다.</li>
+                    <li>Gemini API를 통한 증빙서류 판별, 사용법 도우미 답변 생성, AI 개정 요약 초안·규정 질문 답변(기관이 켠 경우)은 Google의 해외 처리 시설에서 이루어질 수 있습니다.</li>
                 </ul>
                 <p className="font-medium text-surface-700 dark:text-surface-200">보유 및 이용 기간</p>
                 <p className="text-xs">위탁 목적 달성 시까지 보유하며, 회원 탈퇴 또는 기관 삭제 시 제8조에 따라 파기합니다.</p>

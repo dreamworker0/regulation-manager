@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { collection, doc, getCountFromServer, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { orgPublicRef } from '../../lib/orgPublic';
+import { orgPublicRef, useOrgFeature } from '../../lib/orgPublic';
 import { useAuth } from '../../hooks/useAuth';
 import { useSessionRecord } from '../../hooks/useSessionRecord';
 import { canViewRegulation, isOthersPractice, useRegulationList } from '../../lib/regulationData';
@@ -166,9 +166,13 @@ export function AppShell() {
     const orgName = useOrgName(orgId);
     const [open, setOpen] = useState(false);
     const [feedbackOpen, setFeedbackOpen] = useState(false);
-    // 사용법 도우미 — 대화는 여기서 들고 있어 창을 닫았다 열어도 이어진다(이 탭에만)
+    // 물어보기(사용법 도우미·우리 규정) — 대화는 여기서 들고 있어 창을 닫았다 열어도 이어진다(이 탭에만)
     const [chatOpen, setChatOpen] = useState(false);
     const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+    const [regTurns, setRegTurns] = useState<ChatTurn[]>([]);
+    // 기관이 '규정 질문 답변'을 켰으면 버튼 이름을 '물어보기'로 하고 '우리 규정' 탭부터 연다
+    const qaEnabled = useOrgFeature(orgId, 'aiRegulationQa');
+    const askLabel = qaEnabled ? '물어보기' : '사용법 묻기';
     useHelpChatOpener(useCallback(() => setChatOpen(true), []));
     const location = useLocation();
     const badges = useSuperBadges(isSuperAdmin, location.pathname);
@@ -313,20 +317,22 @@ export function AppShell() {
                 </main>
             </div>
             {orgId && !chatOpen && (
-                // 사용법 도우미 — 어느 화면에서나 오른쪽 아래. 좁은 화면은 아이콘만
+                // 물어보기 — 어느 화면에서나 오른쪽 아래. 좁은 화면은 아이콘만
                 <button
                     type="button"
                     onClick={() => setChatOpen(true)}
-                    aria-label="사용법 묻기"
-                    title="사용법 묻기"
+                    aria-label={askLabel}
+                    title={askLabel}
                     className="fixed bottom-4 right-4 z-40 flex h-14 items-center gap-2 rounded-full bg-primary-600 px-4 text-white shadow-lg ring-1 ring-black/5 hover:bg-primary-700 sm:bottom-6 sm:right-6 sm:px-5 print:hidden"
                 >
                     <Icon d={ICON.chat} className="h-6 w-6" />
-                    <span className="hidden font-semibold sm:inline">사용법 묻기</span>
-                    {chatTurns.length > 0 && <span className="h-2 w-2 rounded-full bg-amber-300" aria-hidden title="이어서 물어볼 대화가 있습니다" />}
+                    <span className="hidden font-semibold sm:inline">{askLabel}</span>
+                    {chatTurns.length + regTurns.length > 0 && <span className="h-2 w-2 rounded-full bg-amber-300" aria-hidden title="이어서 물어볼 대화가 있습니다" />}
                 </button>
             )}
-            {chatOpen && orgId && <HelpChat turns={chatTurns} setTurns={setChatTurns} onClose={() => setChatOpen(false)} />}
+            {chatOpen && orgId && (
+                <HelpChat turns={chatTurns} setTurns={setChatTurns} regTurns={regTurns} setRegTurns={setRegTurns} qaEnabled={qaEnabled} onClose={() => setChatOpen(false)} />
+            )}
             {feedbackOpen && user && orgId && (
                 <FeedbackDialog
                     onClose={() => setFeedbackOpen(false)}

@@ -65,17 +65,18 @@ export default function ViewTab() {
         return items.filter((i) => i.level === 2).length >= 3 || (q.trim() && items.length > 0) ? items : [];
     }, [view, rows, q]);
 
-    // 검색 결과에서 고른 조문으로 한 번 스크롤한다
-    const [scrolled, setScrolled] = useState(false);
+    // 검색 결과·규정 질문 답의 근거 링크에서 고른 조문으로 스크롤한다 — 같은 #는 한 번만, 새 #가 오면 다시
+    // (예전에는 한 번만 스크롤해, 이미 이 규정을 보던 중에 다른 근거 조문을 누르면 움직이지 않았다)
+    const [scrolledHash, setScrolledHash] = useState<string | null>(null);
     useEffect(() => {
-        if (scrolled || !location.hash || rows.length === 0) return;
+        if (!location.hash || location.hash === scrolledHash || rows.length === 0) return;
         const el = document.getElementById(decodeURIComponent(location.hash.slice(1)));
         if (!el) return;
         el.scrollIntoView({ block: 'center' });
         el.classList.add('ring-2', 'ring-amber-300', 'rounded-lg');
         setTimeout(() => el.classList.remove('ring-2', 'ring-amber-300', 'rounded-lg'), 2500);
-        setScrolled(true);
-    }, [rows, location.hash, scrolled]);
+        setScrolledHash(location.hash);
+    }, [rows, location.hash, scrolledHash]);
 
     if (commits.length === 0) {
         return (

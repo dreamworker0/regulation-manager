@@ -62,7 +62,7 @@ async function makeSample(page) {
 
 async function shot(page, name) {
     // 떠 있는 '사용법 묻기' 버튼이 본문을 가리지 않게 숨긴다
-    await page.addStyleTag({ content: 'button[aria-label="사용법 묻기"] { display: none !important; }' });
+    await page.addStyleTag({ content: 'button[aria-label="사용법 묻기"], button[aria-label="물어보기"] { display: none !important; }' });
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(500);
     await page.screenshot({ path: path.join(OUT, `${name}.jpg`), type: 'jpeg', quality: 80 });

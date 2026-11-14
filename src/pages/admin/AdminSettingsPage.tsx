@@ -30,7 +30,7 @@ interface OrgDoc {
     createdAt?: Timestamp | null;
     approvedAt?: Timestamp | null;
     /** 기능 사용 — 일부 기관만 쓰는 기능은 기관관리자가 켠다(기본 꺼짐) */
-    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean };
+    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean };
 }
 
 const REASONS = [
@@ -63,7 +63,7 @@ function FeatureToggle({
     setFlash,
 }: {
     orgId: string;
-    field: 'googleDocsExport' | 'aiRevisionSummary';
+    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa';
     initial: boolean;
     title: string;
     children: React.ReactNode;
@@ -344,6 +344,19 @@ export default function AdminSettingsPage() {
 
                 <Section title="기능 사용">
                     <div className="space-y-3">
+                        <FeatureToggle
+                            orgId={orgId}
+                            field="aiRegulationQa"
+                            initial={org.features?.aiRegulationQa === true}
+                            title="규정 질문 답변 (AI)"
+                            onText="규정 질문 답변을 켰습니다. 오른쪽 아래 [물어보기]의 '우리 규정' 탭에서 쓸 수 있습니다."
+                            offText="규정 질문 답변을 껐습니다."
+                            setFlash={setFlash}
+                        >
+                            직원이 오른쪽 아래 [물어보기]에서 &ldquo;출장 승인은 누구에게 받나요?&rdquo;처럼 물으면, 오늘 시행 중인 우리 기관 규정에서 근거 조문을 찾아
+                            답하고 해당 조문으로 가는 링크를 보여 줍니다. 질문한 직원이 볼 수 있는 규정만 쓰며, 질문과 규정 조문이 Google Gemini로 전송되고
+                            저장하지 않습니다. AI 답은 참고용이므로 근거 조문을 꼭 확인하도록 안내됩니다.
+                        </FeatureToggle>
                         <FeatureToggle
                             orgId={orgId}
                             field="aiRevisionSummary"
