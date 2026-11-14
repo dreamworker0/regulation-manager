@@ -44,6 +44,8 @@ export interface AccessLog {
     version?: string;
     exportFormat?: string;
     exportDataset?: string;
+    /** 연습용 규정에서 한 일 */
+    practice?: boolean;
 }
 
 function toLog(d: QueryDocumentSnapshot): AccessLog {
@@ -71,6 +73,7 @@ function toLog(d: QueryDocumentSnapshot): AccessLog {
         version: x.version,
         exportFormat: x.exportFormat,
         exportDataset: x.exportDataset,
+        practice: x.practice === true,
     };
 }
 

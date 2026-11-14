@@ -14,6 +14,7 @@ import { buildInviteLink } from '../../lib/legal';
 import { copyText } from '../../lib/orgTypes';
 import { Card, Notice, PageHeader, Spinner } from '../../components/common/ui';
 import { useOrgLogo } from '../../lib/orgLogo';
+import { PracticeStartButton } from '../../components/regulation/Practice';
 
 function StatCard({ icon, label, value, unit, sub, to }: { icon: string; label: string; value: number; unit: string; sub?: string; to?: string }) {
     const body = (
@@ -143,6 +144,12 @@ export default function AdminDashboardPage() {
                                     사용 안내 보기
                                 </Link>
                             </div>
+                            {orgId && (
+                                <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-3 text-sm dark:bg-amber-900/15">
+                                    <span className="min-w-0 flex-1 text-amber-900 dark:text-amber-200">처음이라면 실제 규정 전에 연습용 규정으로 한 번 따라 해 보세요. 나에게만 보이고 30일 뒤 지워집니다.</span>
+                                    <PracticeStartButton orgId={orgId} className="btn-secondary btn-sm" label="연습해 보기" />
+                                </div>
+                            )}
                             <ol className="space-y-3">
                                 {steps.map((s, i) => (
                                     <li key={s.title} className="flex flex-wrap items-center gap-3">

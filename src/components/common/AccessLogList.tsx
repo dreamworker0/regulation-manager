@@ -199,6 +199,7 @@ export function AccessLogList({ orgId }: { orgId: string | null }) {
                                 <div className="min-w-0 flex-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <span className={`badge ${BADGE[k]}`}>{actionLabel(l)}</span>
+                                        {l.practice && <span className="badge badge-neutral">연습</span>}
                                         <span className="font-medium text-surface-900 dark:text-surface-100">{p?.name || '이름 없음'}</span>
                                         <span className="break-all text-surface-500 dark:text-surface-400">{p?.email || l.actorUid}</span>
                                         {allOrgs && <span className="badge badge-neutral">{orgOf(l.organizationId)}</span>}

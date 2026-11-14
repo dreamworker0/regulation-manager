@@ -34,6 +34,9 @@ export interface RegulationDoc {
     correctionSeq: number;
     historyVersion: number;
     restoredFrom: { backupId: string; sourceRegId: string } | null;
+    /** 연습용 규정 — 만든 사람만 보고(공개 범위 restricted), 확정했어도 지울 수 있으며 30일 뒤 자동 삭제 */
+    practice?: boolean;
+    practiceOwnerUid?: string;
     createdAt: Timestamp;
     updatedAt: Timestamp;
     updatedBy: ActorStamp;

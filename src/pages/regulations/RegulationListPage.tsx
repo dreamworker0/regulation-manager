@@ -7,7 +7,8 @@
 import { useDeferredValue, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { canViewRegulation, useRegulationList, type RegulationMeta } from '../../lib/regulationData';
+import { canViewRegulation, isOthersPractice, useRegulationList, type RegulationMeta } from '../../lib/regulationData';
+import { PracticeStartButton } from '../../components/regulation/Practice';
 import { callFn, errorMessage } from '../../lib/callables';
 import { EmptyState, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
 import { searchRegulations, termsPattern, type SearchGroup } from '../../lib/regulationSearch';
@@ -94,9 +95,9 @@ function RegulationRow({ r }: { r: RegulationMeta }) {
                 </p>
             </div>
             <div className="flex shrink-0 gap-1">
-                {r.visibility === 'restricted' && <span className="badge-neutral" title="공개 범위: 지정한 직원만">🔒 일부 공개</span>}
+                {r.visibility === 'restricted' && !r.practice && <span className="badge-neutral" title="공개 범위: 지정한 직원만">🔒 일부 공개</span>}
                 {r.status === 'archived' && <span className="badge-neutral">보관됨</span>}
-                {!r.headCommitId && r.status !== 'archived' && <span className="badge-warning">준비 중</span>}
+                {r.practice ? <span className="badge-warning">연습</span> : !r.headCommitId && r.status !== 'archived' && <span className="badge-warning">준비 중</span>}
             </div>
         </Link>
     );
@@ -162,9 +163,12 @@ export default function RegulationListPage() {
     const [q, setQ] = useState('');
     const deferredQ = useDeferredValue(q);
     // 공개 범위 밖 규정은 목록·검색에서 숨긴다 (본문은 보안 규칙이 막는다)
-    const visible = useMemo(() => (list ?? []).filter((r) => canViewRegulation(r, user?.uid, isAdmin)), [list, user?.uid, isAdmin]);
+    // 남이 만든 연습용 규정도 숨긴다
+    const visible = useMemo(() => (list ?? []).filter((r) => canViewRegulation(r, user?.uid, isAdmin) && !isOthersPractice(r, user?.uid)), [list, user?.uid, isAdmin]);
     const active = useMemo(() => visible.filter((r) => r.status !== 'archived'), [visible]);
-    const search = useRegulationSearchSources(orgId, active);
+    const real = useMemo(() => active.filter((r) => !r.practice), [active]);
+    // 전체 검색은 실제 규정만
+    const search = useRegulationSearchSources(orgId, real);
     const groups = useMemo(() => (search.sources && deferredQ.trim() ? searchRegulations(search.sources, deferredQ) : []), [search.sources, deferredQ]);
     const searching = q.trim().length > 0;
 
@@ -178,14 +182,17 @@ export default function RegulationListPage() {
                 title="규정"
                 subtitle="기관의 운영규정·인사규정 등을 버전별로 관리합니다."
                 actions={
-                    isAdmin && active.length > 0 ? (
-                        <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
-                            + 새 규정
-                        </button>
-                    ) : undefined
+                    <>
+                        {orgId && !active.some((r) => r.practice) && <PracticeStartButton orgId={orgId} label="연습해 보기" />}
+                        {isAdmin && real.length > 0 && (
+                            <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
+                                + 새 규정
+                            </button>
+                        )}
+                    </>
                 }
             />
-            {active.some((r) => r.headCommitId) && (
+            {real.some((r) => r.headCommitId) && (
                 <div>
                     <label className="label" htmlFor="reg-search">
                         규정 전체에서 찾기
@@ -219,7 +226,7 @@ export default function RegulationListPage() {
                         <SearchResults groups={groups} q={deferredQ.trim()} />
                     </>
                 )
-            ) : active.length === 0 ? (
+            ) : real.length === 0 && !active.some((r) => r.practice) ? (
                 <EmptyState title="등록된 규정이 없습니다">
                     {isAdmin ? (
                         <>

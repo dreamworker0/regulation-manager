@@ -13,6 +13,7 @@ import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead } from '../../../components/regulation/articleView';
 import { EmptyState, Notice, Spinner } from '../../../components/common/ui';
+import { markPractice } from '../../../lib/practice';
 
 interface FormState {
     id?: string;
@@ -108,6 +109,7 @@ export default function EditTab() {
                 article: { id: form.id, type: form.type, number: form.number, title: form.title, body: form.body, note: form.note, parent: form.parent },
             });
             setResult({ tone: 'success', text: r.changed ? '초안에 저장했습니다. (공식 규정은 확정 전까지 바뀌지 않습니다)' : '바뀐 내용이 없습니다.' });
+            if (reg.practice && r.changed) markPractice(reg.id, 'edit');
             setForm(null);
         } catch (err) {
             const issues = err instanceof CallError ? err.issues.map((i) => i.message) : [];

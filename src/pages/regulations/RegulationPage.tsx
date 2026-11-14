@@ -8,6 +8,7 @@ import { Link, NavLink, Outlet, Route, Routes, useOutletContext, useParams } fro
 import { useAuth } from '../../hooks/useAuth';
 import { canViewRegulation, useCommits, useRegulation, type CommitMeta, type RegulationMeta } from '../../lib/regulationData';
 import { Notice, Spinner } from '../../components/common/ui';
+import { PracticeGuide } from '../../components/regulation/Practice';
 
 const ViewTab = lazy(() => import('./tabs/ViewTab'));
 const HistoryTab = lazy(() => import('./tabs/HistoryTab'));
@@ -65,10 +66,12 @@ export default function RegulationPage() {
         <div>
             <div className="mb-4 flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold">{reg.name}</h1>
+                {reg.practice && <span className="badge-warning">연습</span>}
                 {head ? <span className="badge-primary">최신 {head.version}</span> : <span className="badge-warning">확정본 없음</span>}
                 {archived && <span className="badge-neutral">보관됨 (읽기 전용)</span>}
                 {canEdit && <span className="badge-success">편집 권한</span>}
             </div>
+            {reg.practice && canEdit && <PracticeGuide orgId={orgId!} reg={reg} commits={commits} />}
             {/* 메뉴를 보는 줄과 '개정 작업' 상자로 나눈다 — 한 줄에 8개를 늘어놓으면 작업 순서(초안 → 확정)가 읽히지 않는다.
                 윗줄에는 이름표를 달지 않는다('보기 규정 보기'로 겹쳐 읽혔다). 아랫줄은 상자와 '개정 작업' 이름표로 구분된다. */}
             <nav className="mb-5 space-y-2 print:hidden" aria-label="규정 메뉴">

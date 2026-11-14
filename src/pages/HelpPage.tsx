@@ -9,6 +9,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from '../components/common/ui';
+import { PracticeStartButton } from '../components/regulation/Practice';
 
 const SECTIONS = [
     { id: 'concepts', title: '처음 알아 둘 개념' },
@@ -45,7 +46,7 @@ function Faq({ q, children }: { q: string; children: ReactNode }) {
 }
 
 export default function HelpPage() {
-    const { isAdmin } = useAuth();
+    const { isAdmin, orgId } = useAuth();
     const { hash } = useLocation();
 
     // 다른 화면의 '사용법' 링크(#editor 등)로 들어오면 그 부분으로 이동한다
@@ -57,6 +58,19 @@ export default function HelpPage() {
     return (
         <div className="max-w-3xl">
             <PageHeader title="사용 안내" subtitle="운영규정 관리를 처음 쓰는 분을 위한 설명서입니다. 필요한 부분만 골라 읽으세요." />
+
+            {orgId && (
+                <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 dark:border-amber-700/60 dark:bg-amber-900/15">
+                    <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-amber-900 dark:text-amber-200">읽기보다 직접 해 보는 게 빠릅니다</p>
+                        <p className="text-sm text-amber-900/80 dark:text-amber-200/80">
+                            연습용 규정을 만들어 가져오기 → 고치기 → 확정 → 개정 → 비교까지 따라 해 보세요. 나에게만 보이고, 실제 규정에 영향이 없으며, 30일 뒤 자동으로
+                            지워집니다.
+                        </p>
+                    </div>
+                    <PracticeStartButton orgId={orgId} className="btn-primary" />
+                </div>
+            )}
 
             <nav aria-label="사용 안내 목차" className="mb-5 flex flex-wrap gap-2">
                 {SECTIONS.map((s) => (

@@ -1,5 +1,6 @@
 /**
- * purgeDeletedOrgsScheduled — 매일 새벽 3시 30분(KST), 삭제 후 30일이 지난 기관을 파기한다
+ * purgeDeletedOrgsScheduled — 매일 새벽 3시 30분(KST), 삭제 후 30일이 지난 기관을 파기한다.
+ * 이어서 만든 지 30일이 지난 연습용 규정도 지운다(purgeOldPracticeRegulations).
  *
  * 대상: organizations.status == 'deleted' 이고 deletedAt이 30일 이상 지난 기관.
  * (시스템관리자의 기관 삭제와 기관관리자의 서비스 해지가 같은 모양이다.)
@@ -13,6 +14,7 @@ import { getStorage } from "firebase-admin/storage";
 import { db } from "../../core/firebase";
 import { log, recordHeartbeat } from "../../utils/helpers";
 import { isPurgeDue, purgeOrganizationData, type PurgeBucket } from "../../services/organization/purgeOrganizationData";
+import { purgeOldPracticeRegulations } from "../../services/organization/purgePracticeRegulations";
 
 export async function purgeDueOrganizations(bucket: PurgeBucket, now = Date.now()) {
     const snap = await db.collection("organizations").where("status", "==", "deleted").get();
@@ -43,6 +45,13 @@ export const purgeDeletedOrgsScheduled = onSchedule(
         try {
             const r = await purgeDueOrganizations(getStorage().bucket() as unknown as PurgeBucket);
             log("INFO", "purgeDeletedOrgs", "삭제 기관 파기 배치 끝", { candidates: r.candidates, purged: r.purged.length, failed: r.failed.length });
+            // 이어서: 만든 지 30일이 지난 연습용 규정 삭제 (실패해도 위 결과·heartbeat에는 영향 없음)
+            try {
+                const p = await purgeOldPracticeRegulations(db);
+                log("INFO", "purgeDeletedOrgs", "연습용 규정 정리 끝", p);
+            } catch (err) {
+                log("ERROR", "purgeDeletedOrgs", "연습용 규정 정리 실패", { error: (err as Error).message });
+            }
         } finally {
             await recordHeartbeat("orgPurge");
         }

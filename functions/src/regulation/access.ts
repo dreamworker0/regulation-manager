@@ -44,7 +44,7 @@ export function requireOrgMember(actor: Actor, orgId: string): void {
  * 사용자 문서 기준 활성 여부. 비활성화 직후에는 아직 만료되지 않은 ID 토큰에 옛 클레임이 남아 있으므로
  * (최대 1시간) 쓰기 경로는 클레임만 믿지 않고 문서를 다시 확인한다.
  */
-async function requireActiveMember(actor: Actor, orgId: string): Promise<void> {
+export async function requireActiveMember(actor: Actor, orgId: string): Promise<void> {
     const data = (await db.doc(`users/${actor.uid}`).get()).data() ?? {};
     if (data.organizationId !== orgId || data.status === "disabled") {
         throw new HttpsError("permission-denied", "이 기관에서 사용할 수 있는 상태가 아닙니다.");

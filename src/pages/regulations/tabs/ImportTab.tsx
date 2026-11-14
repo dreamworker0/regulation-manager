@@ -14,6 +14,7 @@ import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
 import { Card, Notice } from '../../../components/common/ui';
+import { PRACTICE_SAMPLE } from '../../../lib/practice';
 
 interface PlanResponse {
     ok: boolean;
@@ -102,6 +103,11 @@ export default function ImportTab() {
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
                     <textarea id="imp-text" className="input min-h-56 font-[inherit]" value={text} onChange={(e) => setText(e.target.value)} placeholder={'제1장 총칙\n제1조(목적) 이 규정은 …'} />
                     <div className="flex flex-wrap items-center gap-3 text-sm">
+                        {reg.practice && (
+                            <button type="button" className="btn-primary btn-sm" onClick={() => setText(PRACTICE_SAMPLE)}>
+                                예문 넣기
+                            </button>
+                        )}
                         <label className="btn-secondary btn-sm cursor-pointer">
                             TXT 파일 열기
                             <input type="file" accept=".txt,text/plain" className="sr-only" onChange={(e) => e.target.files?.[0] && void readFile(e.target.files[0])} />

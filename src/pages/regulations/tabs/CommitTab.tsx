@@ -73,9 +73,15 @@ export default function CommitTab() {
 
     return (
         <div className="space-y-4">
-            <Notice tone="warning" title="실제 결재·의결을 마친 뒤 등록하세요">
-                이 시스템은 승인 문서가 진짜인지, 법적으로 유효한지 확인하지 않습니다. 확정은 실제 승인을 대신하지 않으며, 확정본은 나중에 수정·삭제할 수 없습니다.
-            </Notice>
+            {reg.practice ? (
+                <Notice tone="info" title="연습용 규정입니다">
+                    실제 규정에 영향이 없으니 마음껏 확정해 보세요. 실제 규정에서는 결재·의결을 마친 뒤에만 확정하고, 확정본은 고치거나 지울 수 없습니다.
+                </Notice>
+            ) : (
+                <Notice tone="warning" title="실제 결재·의결을 마친 뒤 등록하세요">
+                    이 시스템은 승인 문서가 진짜인지, 법적으로 유효한지 확인하지 않습니다. 확정은 실제 승인을 대신하지 않으며, 확정본은 나중에 수정·삭제할 수 없습니다.
+                </Notice>
+            )}
 
             <Card>
                 <h2 className="font-semibold">1. 변경사항 검토</h2>

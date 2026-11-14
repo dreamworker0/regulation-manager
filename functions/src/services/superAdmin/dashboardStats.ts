@@ -177,9 +177,11 @@ export async function refreshDashboardStatsDoc(db: Firestore, now = Date.now()):
     const [orgSnap, userSnap, regSnap, commitSnap] = await Promise.all([
         db.collection("organizations").select("name", "status", "createdAt", "approvedAt").get(),
         db.collection("users").select("organizationId", "role", "status", "createdAt").get(),
-        db.collectionGroup("regulations").select("orgId", "status", "createdAt").get(),
+        db.collectionGroup("regulations").select("orgId", "status", "createdAt", "practice").get(),
         db.collectionGroup("commits").select("status", "mode", "createdAt").get(),
     ]);
+    // 연습용 규정과 그 확정본은 운영 숫자에서 뺀다
+    const practicePaths = new Set(regSnap.docs.filter((d) => d.get("practice") === true).map((d) => d.ref.path));
     const stats = computeDashboardStats({
         now,
         orgs: orgSnap.docs.map((d) => {
@@ -190,14 +192,14 @@ export async function refreshDashboardStatsDoc(db: Firestore, now = Date.now()):
             const x = d.data();
             return { organizationId: (x.organizationId as string) || null, role: (x.role as string) ?? null, status: (x.status as string) ?? null, createdAt: ms(x.createdAt) };
         }),
-        regulations: regSnap.docs.map((d) => {
+        regulations: regSnap.docs.filter((d) => !practicePaths.has(d.ref.path)).map((d) => {
             const x = d.data();
             // organizations/{orgId}/regulations/{regId}
             return { orgId: String(x.orgId ?? d.ref.parent.parent?.id ?? ""), status: String(x.status ?? "active"), createdAt: ms(x.createdAt) };
         }),
         commits: commitSnap.docs
             // organizations/{orgId}/regulations/{regId}/commits/{commitId} 만 센다
-            .filter((d) => d.ref.parent.parent?.parent.id === "regulations")
+            .filter((d) => d.ref.parent.parent?.parent.id === "regulations" && !practicePaths.has(d.ref.parent.parent.path))
             .map((d) => {
                 const x = d.data();
                 return { orgId: d.ref.parent.parent?.parent.parent?.id ?? "", status: String(x.status ?? ""), mode: String(x.mode ?? ""), createdAt: ms(x.createdAt) };

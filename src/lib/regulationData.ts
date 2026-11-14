@@ -30,6 +30,9 @@ export interface RegulationMeta {
     visibility?: 'all' | 'restricted';
     viewerUids?: string[];
     viewersRevision?: number;
+    /** 연습용 규정 — 만든 사람에게만 목록에 보이고 통계·검색에서 빠진다 */
+    practice?: boolean;
+    practiceOwnerUid?: string;
     sortOrder: number;
     draftRevId: string;
     draftHash: string;
@@ -66,7 +69,7 @@ export interface CommitMeta {
 
 export class DataCorruptedError extends Error {}
 
-export { canViewRegulation } from './regulationAccess';
+export { canViewRegulation, isOthersPractice } from './regulationAccess';
 
 const regPath = (orgId: string, regId: string) => `organizations/${orgId}/regulations/${regId}`;
 

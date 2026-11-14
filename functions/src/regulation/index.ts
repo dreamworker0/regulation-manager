@@ -1,5 +1,6 @@
 export {
     createRegulation,
+    createPracticeRegulation,
     saveRegulationSettings,
     setRegulationEditors,
     setRegulationViewers,

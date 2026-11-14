@@ -15,7 +15,7 @@ import { db } from "../core/firebase";
 import { wrapCallableHandler } from "../utils/helpers";
 import { auditExpiresAt } from "../services/audit/writeAuditEntry";
 import { writeChangeEntries } from "../services/audit/changeAudit";
-import { actorOf, canViewSync, requireEditor, requireOrgAdmin, type Actor } from "./access";
+import { actorOf, canViewSync, requireActiveMember, requireEditor, requireOrgAdmin, requireOrgMember, type Actor } from "./access";
 import {
     getRegulation,
     loadState,
@@ -56,6 +56,8 @@ const WRITE = { rateLimitKey: "regulationWrite" as const };
 const OPTS = { memory: "512MiB" as const, timeoutSeconds: 120 };
 
 const stamp = (a: Actor): ActorStamp => ({ uid: a.uid, name: a.name, email: a.email });
+/** 연습용 규정의 작업은 접속기록에 '연습'으로 표시한다 */
+const practiceTag = (reg: Pick<RegulationDoc, "practice">) => (reg.practice ? { practice: true } : {});
 
 function throwOpError(e: OpError): never {
     const code = e.kind === "CONFLICT" ? "aborted" : e.kind === "NOT_ALLOWED" ? "failed-precondition" : "invalid-argument";
@@ -94,7 +96,14 @@ export const createRegulation = onCall(
         await requireOrgAdmin(actor, orgId);
         const name = validateRegulationName(request.data?.name);
         if (!name.ok) throwOpError(name.error);
+        const ref = await insertRegulation(orgId, name.name, actor);
+        await writeChangeEntries([{ organizationId: orgId, action: "regulation.create", actorUid: actor.uid, regId: ref.id, regTitle: name.name }]);
+        return { regId: ref.id };
+    }),
+);
 
+/** 빈 초안을 가진 규정 문서를 만든다. extra는 연습용 규정 표시·권한처럼 기본값을 덮어쓸 필드 */
+async function insertRegulation(orgId: string, regName: string, actor: Actor, extra: Partial<RegulationDoc> = {}) {
         const ref = db.collection(`organizations/${orgId}/regulations`).doc();
         const revRef = ref.collection("draftRevisions").doc();
         const emptyHash = await hashArticles([]);
@@ -113,7 +122,7 @@ export const createRegulation = onCall(
         batch.set(revRef.collection("chunks").doc("0000"), encodeChunks<Article>([])[0]!);
         batch.set(ref, {
             orgId,
-            name: name.name,
+            name: regName,
             nameRevision: 0,
             status: "active",
             editorUids: [],
@@ -134,10 +143,37 @@ export const createRegulation = onCall(
             createdAt: FieldValue.serverTimestamp(),
             updatedAt: FieldValue.serverTimestamp(),
             updatedBy: stamp(actor),
+            ...extra,
         });
         await batch.commit();
-        await writeChangeEntries([{ organizationId: orgId, action: "regulation.create", actorUid: actor.uid, regId: ref.id, regTitle: name.name }]);
-        return { regId: ref.id };
+        return ref;
+}
+
+export const PRACTICE_NAME = "연습용 복무규정 (연습)";
+
+/**
+ * 연습용 규정 만들기 — 기관의 활성 사용자 누구나(직원 포함). 한 사람에 하나: 이미 있으면 그것을 돌려준다.
+ * 만든 사람이 편집자·열람자이고 공개 범위는 'restricted'라 다른 직원에게는 보이지 않는다(기관관리자는 본다).
+ * 확정해도 지울 수 있고(deleteRegulation), 30일 뒤 매일 새벽 배치가 지운다(purgeDeletedOrgsScheduled).
+ */
+export const createPracticeRegulation = onCall(
+    OPTS,
+    wrapCallableHandler("createPracticeRegulation", WRITE, async (request: CallableRequest<{ orgId: string }>) => {
+        const actor = actorOf(request);
+        const orgId = str(request.data?.orgId, "orgId");
+        requireOrgMember(actor, orgId);
+        await requireActiveMember(actor, orgId);
+        const mine = await db.collection(`organizations/${orgId}/regulations`).where("practiceOwnerUid", "==", actor.uid).limit(1).get();
+        if (!mine.empty) return { regId: mine.docs[0]!.id, existing: true };
+        const ref = await insertRegulation(orgId, PRACTICE_NAME, actor, {
+            practice: true,
+            practiceOwnerUid: actor.uid,
+            editorUids: [actor.uid],
+            visibility: "restricted",
+            viewerUids: [actor.uid],
+        });
+        await writeChangeEntries([{ organizationId: orgId, action: "regulation.create", actorUid: actor.uid, regId: ref.id, regTitle: PRACTICE_NAME, practice: true }]);
+        return { regId: ref.id, existing: false };
     }),
 );
 
@@ -314,27 +350,39 @@ export const deleteRegulation = onCall(
     wrapCallableHandler("deleteRegulation", WRITE, async (request: CallableRequest<RegTarget & { confirmName: string }>) => {
         const actor = actorOf(request);
         const { orgId, regId } = target(request.data);
-        await requireOrgAdmin(actor, orgId);
         const confirmName = String(request.data?.confirmName ?? "").trim();
         const ref = regRef(orgId, regId);
+        const first = await ref.get();
+        const practice = first.get("practice") === true;
 
-        const committed = await ref.collection("commits").where("status", "==", "COMMITTED").limit(1).get();
-        if (!committed.empty) throw new HttpsError("failed-precondition", "확정본이 있는 규정은 삭제할 수 없습니다. 보관을 이용하세요.");
+        if (practice) {
+            // 연습용 규정: 만든 사람 또는 기관관리자, 확정본이 있어도 지운다(실제 규정이 아니다)
+            requireOrgMember(actor, orgId);
+            if (actor.role !== "admin" && first.get("practiceOwnerUid") !== actor.uid) throw new HttpsError("permission-denied", "본인이 만든 연습용 규정만 지울 수 있습니다.");
+            await requireActiveMember(actor, orgId);
+        } else {
+            await requireOrgAdmin(actor, orgId);
+            const committed = await ref.collection("commits").where("status", "==", "COMMITTED").limit(1).get();
+            if (!committed.empty) throw new HttpsError("failed-precondition", "확정본이 있는 규정은 삭제할 수 없습니다. 보관을 이용하세요.");
+        }
 
         const name = await db.runTransaction(async (tx) => {
             const snap = await tx.get(ref);
             if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
             const reg = snap.data() as RegulationDoc;
-            if (reg.headCommitId || (reg.headSequence ?? 0) > 0 || reg.baselineDone || (reg.correctionSeq ?? 0) > 0) {
-                throw new HttpsError("failed-precondition", "확정본이 있는 규정은 삭제할 수 없습니다. 보관을 이용하세요.");
+            if (reg.practice !== practice) throw new HttpsError("aborted", "다른 화면에서 규정이 변경되었습니다. 새로고침한 뒤 다시 시도하세요.");
+            if (!practice) {
+                if (reg.headCommitId || (reg.headSequence ?? 0) > 0 || reg.baselineDone || (reg.correctionSeq ?? 0) > 0) {
+                    throw new HttpsError("failed-precondition", "확정본이 있는 규정은 삭제할 수 없습니다. 보관을 이용하세요.");
+                }
+                if (confirmName !== reg.name) throw new HttpsError("invalid-argument", "규정 이름이 맞지 않습니다. 이름을 그대로 입력해 주세요.");
             }
-            if (confirmName !== reg.name) throw new HttpsError("invalid-argument", "규정 이름이 맞지 않습니다. 이름을 그대로 입력해 주세요.");
             tx.update(ref, { status: "deleting", draftRevId: `deleting-${randomUUID()}`, updatedAt: FieldValue.serverTimestamp(), updatedBy: stamp(actor) });
             return reg.name;
         });
 
         await db.recursiveDelete(ref);
-        await writeChangeEntries([{ organizationId: orgId, action: "regulation.delete", actorUid: actor.uid, regId, regTitle: name }]);
+        await writeChangeEntries([{ organizationId: orgId, action: "regulation.delete", actorUid: actor.uid, regId, regTitle: name, ...(practice ? { practice: true } : {}) }]);
         return { ok: true };
     }),
 );
@@ -451,7 +499,7 @@ export const restoreCommitToDraft = onCall(
             if (!r.ok) throwOpError(r.error);
             const res = await commitDraft(ref, reg, r.draft, "restore", actor);
             await writeChangeEntries([
-                { organizationId: orgId, action: "regulation.restore", actorUid: actor.uid, regId, regTitle: reg.name, commitId: request.data.commitId },
+                { organizationId: orgId, action: "regulation.restore", actorUid: actor.uid, regId, regTitle: reg.name, commitId: request.data.commitId, ...practiceTag(reg) },
             ]);
             return res;
         },
@@ -495,7 +543,7 @@ async function finalizeCommit(
         throw e;
     }
     await writeChangeEntries([
-        { organizationId: reg.orgId, action, actorUid: actor.uid, regId: ref.id, regTitle: reg.name, version: commit.version, effective: commit.effective },
+        { organizationId: reg.orgId, action, actorUid: actor.uid, regId: ref.id, regTitle: reg.name, version: commit.version, effective: commit.effective, ...practiceTag(reg) },
     ]);
     return { commitId: commit.id, version: commit.version, sequence: commit.sequence };
 }
@@ -568,7 +616,7 @@ export const applyCorrection = onCall(
                 updatedBy: stamp(actor),
             });
         });
-        await writeChangeEntries([{ organizationId: orgId, action: "regulation.correction", actorUid: actor.uid, regId, regTitle: reg.name, correctionId }]);
+        await writeChangeEntries([{ organizationId: orgId, action: "regulation.correction", actorUid: actor.uid, regId, regTitle: reg.name, correctionId, ...practiceTag(reg) }]);
         return { correctionId, headSnapshotHash: r.headSnapshotHash, draftHash: rev?.hash ?? (await hashArticles(state.draft)) };
     }),
 );

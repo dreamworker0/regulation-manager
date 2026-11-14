@@ -40,6 +40,8 @@ export interface AuditEntryInput {
     userAgent?: string;
     /** 대상의 이름 — 대상 문서가 사라지는 기록(기관 파기)에서 무엇이었는지 남긴다 */
     targetName?: string;
+    /** 연습용 규정에서 한 일 */
+    practice?: boolean;
     /** 반출 형식·대상·건수 — **데이터 내용은 절대 담지 않는다** */
     exportFormat?: string;
     exportDataset?: string;
@@ -72,6 +74,7 @@ export async function writeAuditEntry(entry: AuditEntryInput): Promise<void> {
     if (entry.ip !== undefined) doc.ip = entry.ip;
     if (entry.userAgent !== undefined) doc.userAgent = entry.userAgent;
     if (entry.targetName !== undefined) doc.targetName = entry.targetName;
+    if (entry.practice) doc.practice = true;
     if (entry.exportFormat !== undefined) doc.exportFormat = entry.exportFormat;
     if (entry.exportDataset !== undefined) doc.exportDataset = entry.exportDataset;
     if (entry.recordCount !== undefined) doc.recordCount = entry.recordCount;

@@ -19,7 +19,8 @@ export async function loadOrgActivity(orgId: string): Promise<OrgActivity> {
         getDocs(collection(db, `organizations/${orgId}/regulations`)),
         getDocs(query(collection(db, 'users'), where('organizationId', '==', orgId))),
     ]);
-    const regulations = regSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RegulationMeta, 'id'>) }));
+    // 연습용 규정은 대시보드·통계 숫자에서 뺀다
+    const regulations = regSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<RegulationMeta, 'id'>) })).filter((r) => !r.practice);
     const commitLists = await Promise.all(
         regulations.map(async (r) => {
             // 직원·지정 편집자도 읽을 수 있게 status 조건을 건다 (Rules: 확정본만)

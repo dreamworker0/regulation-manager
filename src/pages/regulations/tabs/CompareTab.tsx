@@ -17,6 +17,7 @@ import { recordExport } from '../../../lib/accessLog';
 // 정적 import — Google 권한 창이 클릭 직후 열려야 팝업 차단에 걸리지 않는다(SaveMenu와 같은 이유)
 import { isGoogleDocsExportEnabled, uploadAsGoogleDoc } from '../../../lib/exportGoogleDocs';
 import { comparisonFileName } from '../../../../shared/regulation';
+import { markPractice } from '../../../lib/practice';
 
 const EMPTY = 'EMPTY';
 const DRAFT = 'DRAFT';
@@ -60,6 +61,10 @@ export default function CompareTab() {
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [base, target, reason, sources, draft]);
+    // 연습 안내의 '신구대비로 비교하기' — 확정본 둘을 비교해 바뀐 곳이 나오면 해낸 것으로 본다
+    useEffect(() => {
+        if (reg.practice && result?.ok && target !== DRAFT && result.result.groups.length > 0) markPractice(reg.id, 'compare');
+    }, [reg.practice, reg.id, result, target]);
 
     const options = (
         <>

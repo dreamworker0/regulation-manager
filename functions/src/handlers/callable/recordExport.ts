@@ -55,6 +55,7 @@ export const recordExport = onCall(
             subjectUids: [],
             exportFormat: format as string,
             exportDataset: dataset as string,
+            ...(reg.get("practice") === true ? { practice: true } : {}),
         });
         return { success: true };
     },
