@@ -2,19 +2,21 @@
  * 설정 — 기관관리자 (차량운행일지 Settings에서 규정 서비스에 맞는 항목만 이식)
  *
  * [기관 관리] 기관 정보: 기관명(바꿀 수 없음), 주소(비어 있을 때만), 관리자 이메일·전화번호
+ *            출력 로고: 인쇄·PDF·DOCX·HWPX 머리에 기관명과 함께 (lib/orgLogo)
  * [앱 정보]   의견 보내기 (기관명·주소 변경 요청도 여기로)
  * [내 계정]   이름·이메일, 로그아웃
  * [기관 정보·해지] 기관 ID·상태·등록일, 서비스 해지(withdrawOrganization — 30일 안 복구 가능)
  *
  * 차량 전용(출발지·공휴일·기능 토글·결재 라인)은 뺐다. 이 서비스에는 아직 기관별로 켜고 끌 기능이 없다.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { doc, getDoc, updateDoc, type Timestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/orgTypes';
 import { FeedbackDialog } from '../../components/common/FeedbackDialog';
+import { prepareLogo, printSize, removeOrgLogo, saveOrgLogo, useOrgLogo } from '../../lib/orgLogo';
 import { Card, Notice, PageHeader, Spinner } from '../../components/common/ui';
 
 interface OrgDoc {
@@ -49,6 +51,78 @@ function Section({ title, children }: { title: string; children: React.ReactNode
             <h2 className="text-sm font-semibold text-surface-500 dark:text-surface-400">{title}</h2>
             {children}
         </section>
+    );
+}
+
+function LogoCard({ orgId, orgName, uid, setFlash }: { orgId: string; orgName: string; uid: string; setFlash: (f: { tone: 'success' | 'error'; text: string }) => void }) {
+    const logo = useOrgLogo(orgId);
+    const [busy, setBusy] = useState(false);
+    const file = useRef<HTMLInputElement>(null);
+
+    async function pick(f: File | undefined) {
+        if (!f) return;
+        setBusy(true);
+        try {
+            await saveOrgLogo(orgId, uid, await prepareLogo(f));
+            setFlash({ tone: 'success', text: '로고를 저장했습니다. 다음 출력부터 들어갑니다.' });
+        } catch (e) {
+            setFlash({ tone: 'error', text: errorMessage(e) });
+        } finally {
+            setBusy(false);
+            if (file.current) file.current.value = '';
+        }
+    }
+
+    async function remove() {
+        if (!window.confirm('출력 로고를 지울까요? 이후 출력물에는 기관명만 들어갑니다.')) return;
+        setBusy(true);
+        try {
+            await removeOrgLogo(orgId);
+            setFlash({ tone: 'success', text: '로고를 지웠습니다.' });
+        } catch (e) {
+            setFlash({ tone: 'error', text: errorMessage(e) });
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    const size = logo ? printSize(logo) : null;
+    return (
+        <Card>
+            <div className="space-y-3">
+                <div>
+                    <h3 className="font-semibold text-surface-900 dark:text-surface-100">🖼️ 출력 로고</h3>
+                    <p className="text-sm text-surface-500 dark:text-surface-400">
+                        규정을 인쇄·PDF·DOCX·HWPX로 내보낼 때 맨 위에 기관명과 함께 들어갑니다. 화면에는 보이지 않습니다.
+                    </p>
+                </div>
+                <div className="rounded-xl border border-dashed border-surface-300 bg-white p-4 dark:border-surface-600" aria-label="출력 머리 미리보기">
+                    <p className="mb-2 text-xs text-surface-400">출력 머리 미리보기</p>
+                    <div className="flex items-center gap-3 border-b border-surface-300 pb-2 text-surface-900">
+                        {logo === undefined ? (
+                            <span className="text-sm text-surface-400">불러오는 중…</span>
+                        ) : (
+                            <>
+                                {logo && size && <img src={logo.dataUrl} alt={`${orgName} 로고`} width={size.width} height={size.height} />}
+                                <span className="font-semibold">{orgName}</span>
+                            </>
+                        )}
+                    </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <input ref={file} type="file" accept="image/png,image/jpeg" className="sr-only" id="logo-file" onChange={(e) => void pick(e.target.files?.[0])} />
+                    <label htmlFor="logo-file" className={`btn-secondary cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+                        {logo ? '로고 바꾸기' : '로고 올리기'}
+                    </label>
+                    {logo && (
+                        <button type="button" className="btn-secondary" disabled={busy} onClick={() => void remove()}>
+                            지우기
+                        </button>
+                    )}
+                    <span className="text-xs text-surface-500 dark:text-surface-400">PNG·JPG, 5MB 이하. 가로가 긴 로고가 잘 어울리고, 배경이 투명한 PNG를 권합니다.</span>
+                </div>
+            </div>
+        </Card>
     );
 }
 
@@ -213,6 +287,7 @@ export default function AdminSettingsPage() {
                             </div>
                         </form>
                     </Card>
+                    {user && <LogoCard orgId={orgId} orgName={org.name ?? ''} uid={user.uid} setFlash={setFlash} />}
                 </Section>
 
                 <Section title="앱 정보">

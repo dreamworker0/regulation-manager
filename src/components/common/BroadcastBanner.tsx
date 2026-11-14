@@ -46,7 +46,7 @@ export function BroadcastBanner() {
     };
 
     return (
-        <div className="mb-4 rounded-2xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm dark:border-primary-800 dark:bg-primary-900/20" role="status">
+        <div className="mb-4 rounded-2xl border border-primary-200 print:hidden bg-primary-50 px-4 py-3 text-sm dark:border-primary-800 dark:bg-primary-900/20" role="status">
             <div className="flex items-start gap-3">
                 <span aria-hidden className="mt-0.5">📢</span>
                 <div className="min-w-0 flex-1">

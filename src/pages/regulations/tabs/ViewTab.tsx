@@ -9,8 +9,11 @@ import { useReg } from '../RegulationPage';
 import { effectiveMetaAt, useHistorySources, useVersionView } from './useVersionView';
 import { ArticleBlock } from '../../../components/regulation/articleView';
 import { EmptyState, Notice, Spinner } from '../../../components/common/ui';
-import { downloadRegulationDocx } from '../../../lib/exportDocx';
+import { SaveMenu } from '../../../components/regulation/SaveMenu';
+import { TocDisclosure, TocSidebar } from '../../../components/regulation/RegulationToc';
+import { buildToc } from '../../../lib/regulationToc';
 import { matchesTerms, searchTerms } from '../../../lib/regulationSearch';
+import { useBranding } from '../../../lib/orgLogo';
 
 export default function ViewTab() {
     const { orgId, reg, commits, canEdit } = useReg();
@@ -20,6 +23,8 @@ export default function ViewTab() {
     const [params] = useSearchParams();
     const location = useLocation();
     const [q, setQ] = useState(() => params.get('q') ?? '');
+    const branding = useBranding(orgId);
+    const [saveError, setSaveError] = useState('');
     const validDate = isValidDate(date) ? date : today;
     const effective = effectiveMetaAt(commits, validDate);
     const pending = commits.filter((c) => c.effective > validDate);
@@ -33,6 +38,13 @@ export default function ViewTab() {
         // 띄어쓰기 무시·여러 단어 모두 포함 (규정 전체 검색과 같은 기준)
         return view.rows.filter((r) => matchesTerms(`${r.number} ${r.title} ${r.body}`, terms));
     }, [view, q]);
+
+    // 목차 — 검색 중이면 보이는 조문만. 조가 몇 개 안 되면 목차를 띄우지 않는다
+    const toc = useMemo(() => {
+        if (!view) return [];
+        const items = buildToc(view.rows, q.trim() ? new Set(rows.map((r) => r.id)) : undefined);
+        return items.filter((i) => i.level === 2).length >= 3 || (q.trim() && items.length > 0) ? items : [];
+    }, [view, rows, q]);
 
     // 검색 결과에서 고른 조문으로 한 번 스크롤한다
     const [scrolled, setScrolled] = useState(false);
@@ -82,14 +94,7 @@ export default function ViewTab() {
                     <button type="button" className="btn-secondary" onClick={() => window.print()} disabled={!view?.commit}>
                         인쇄·PDF
                     </button>
-                    <button
-                        type="button"
-                        className="btn-secondary"
-                        disabled={!view?.commit}
-                        onClick={() => view?.commit && void downloadRegulationDocx(reg.name, effective!, view.rows)}
-                    >
-                        DOCX 저장
-                    </button>
+                    <SaveMenu regulationName={reg.name} commit={view?.commit ? effective : null} rows={view?.rows ?? []} branding={branding} onError={setSaveError} />
                 </div>
             </div>
 
@@ -99,6 +104,11 @@ export default function ViewTab() {
                 </Notice>
             )}
             {error && <Notice tone="error" title="규정을 불러오지 못했습니다">{error}</Notice>}
+            {saveError && (
+                <div className="print:hidden">
+                    <Notice tone="error" title="파일을 만들지 못했습니다">{saveError}</Notice>
+                </div>
+            )}
 
             {!effective ? (
                 <EmptyState title={`${validDate}에 시행 중인 규정이 없습니다`}>첫 확정본의 시행일은 {commits[0]!.effective}입니다.</EmptyState>
@@ -106,6 +116,9 @@ export default function ViewTab() {
                 // 불러오기에 실패했으면 위 오류 안내만 남긴다 (계속 도는 로딩 표시는 기다리면 된다는 오해를 준다)
                 error ? null : <Spinner />
             ) : (
+                <div className={toc.length ? 'space-y-4 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0' : ''}>
+                {toc.length > 0 && <TocSidebar items={toc} />}
+                {toc.length > 0 && <TocDisclosure items={toc} />}
                 <article className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-5 sm:p-8">
                     <header className="mb-4 border-b border-surface-100 dark:border-surface-800 pb-4">
                         <h2 className="text-lg font-bold">{reg.name}</h2>
@@ -117,6 +130,7 @@ export default function ViewTab() {
                     {q && <p className="mb-3 text-sm text-surface-500 dark:text-surface-400 print:hidden">검색 결과 {rows.length}건</p>}
                     <div className="space-y-1">{rows.map((r) => <ArticleBlock key={r.id + (r.deleted ? '-d' : '')} a={r} highlight={q.trim()} />)}</div>
                 </article>
+                </div>
             )}
         </div>
     );

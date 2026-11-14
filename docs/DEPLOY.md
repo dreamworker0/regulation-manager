@@ -85,3 +85,13 @@ npm run dev:emulator
 ```
 
 에뮬레이터에서는 App Check를 끈다(`functions/src/core/appCheck.ts`). 비밀값은 `functions/.secret.local`의 더미값을 쓴다.
+
+## 5. Google 문서로 열기 켜기 (선택)
+
+규정 보기 › [HWPX 저장 ▾] 메뉴의 "Google 문서로 열기"는 확정본 DOCX를 사용자의 Google 드라이브에 올려 Google 문서로 바꿉니다. 권한은 `drive.file`(이 앱이 만든 파일에만 접근)입니다. 아래 준비가 끝나기 전에는 메뉴에 보이지 않습니다.
+
+1. Google Cloud 콘솔(`regulation-socialprism`) → API 및 서비스 → 라이브러리 → **Google Drive API** 사용 설정
+2. API 및 서비스 → OAuth 동의 화면 → 범위(데이터 액세스) → `https://www.googleapis.com/auth/drive.file` 추가
+   - 콘솔이 앱 확인(심사)을 요구하면 그 안내를 따릅니다. 심사 전에는 사용자에게 "확인되지 않은 앱" 경고가 뜰 수 있습니다.
+3. `.env.local`에 `VITE_GOOGLE_DOCS_EXPORT=true`를 넣고 다시 빌드·배포합니다.
+4. 실제 서비스에서 규정 하나를 "Google 문서로 열기"로 만들어 열리는지 확인합니다(에뮬레이터에서는 시험할 수 없습니다).

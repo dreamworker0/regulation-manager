@@ -10,6 +10,7 @@ import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { errorMessage } from '../../../lib/callables';
 import { downloadComparisonDocx } from '../../../lib/exportDocx';
+import { useBranding } from '../../../lib/orgLogo';
 import { useHistorySources } from './useVersionView';
 import { Card, Notice, Spinner } from '../../../components/common/ui';
 
@@ -18,6 +19,7 @@ const DRAFT = 'DRAFT';
 
 export default function CompareTab() {
     const { orgId, reg, commits, canEdit } = useReg();
+    const branding = useBranding(orgId);
     const last = commits[commits.length - 1];
     const prev = commits[commits.length - 2];
     const [base, setBase] = useState<string>(canEdit ? (last?.id ?? EMPTY) : (prev?.id ?? EMPTY));
@@ -96,7 +98,7 @@ export default function CompareTab() {
                         disabled={!result?.ok}
                         onClick={() =>
                             result?.ok &&
-                            void downloadComparisonDocx({ regulationName: reg.name, baseLabel: labelOf(base), targetLabel: labelOf(target), reason: result.reason, warning: result.warning, groups: result.result.groups })
+                            void downloadComparisonDocx({ regulationName: reg.name, baseLabel: labelOf(base), targetLabel: labelOf(target), reason: result.reason, warning: result.warning, groups: result.result.groups, branding })
                         }
                     >
                         DOCX 저장

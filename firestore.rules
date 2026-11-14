@@ -104,6 +104,23 @@ service cloud.firestore {
         allow write: if isOrgAdmin(orgId) || isSuperAdmin();
       }
 
+      // 출력 로고 — 인쇄·DOCX·HWPX 머리에 들어간다. 화면에서 줄인 PNG/JPEG를 data URL로 둔다
+      // (Storage에 두면 DOCX·HWPX에 넣을 때 버킷 CORS 설정이 필요해 DB에 작게 둔다).
+      match /branding/{docId} {
+        allow read: if isOrgMember(orgId) || isSuperAdmin();
+        allow delete: if isOrgAdmin(orgId);
+        allow create, update: if isOrgAdmin(orgId)
+                              && docId == 'logo'
+                              && request.resource.data.keys().hasOnly(['dataUrl', 'width', 'height', 'updatedAt', 'updatedBy'])
+                              && request.resource.data.dataUrl is string
+                              && request.resource.data.dataUrl.size() <= 400000
+                              && request.resource.data.dataUrl.matches('^data:image/(png|jpeg);base64,[A-Za-z0-9+/=]+$')
+                              && request.resource.data.width is int && request.resource.data.width > 0 && request.resource.data.width <= 600
+                              && request.resource.data.height is int && request.resource.data.height > 0 && request.resource.data.height <= 600
+                              && request.resource.data.updatedBy == request.auth.uid
+                              && request.resource.data.updatedAt == request.time;
+      }
+
       // === 규정 (설계 04 §5) ===
       // 편집 권한 = 기관관리자 또는 이 규정의 편집자(editorUids)
       function canEdit(regId) {

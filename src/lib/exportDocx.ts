@@ -15,6 +15,32 @@ import {
 import type { CommitMeta } from './regulationData';
 import type { DisplayArticle } from '../components/regulation/articleView';
 import { articleHead } from '../components/regulation/articleView';
+import { dataUrlBytes, printSize, type OrgLogo } from './orgLogo';
+
+/** 출력 머리 — 설정의 출력 로고와 기관명. 기관명이 없으면 머리글을 넣지 않는다 */
+export interface Branding {
+    orgName: string;
+    logo: OrgLogo | null;
+}
+
+type Docx = typeof import('docx');
+
+function brandingHeaders(d: Docx, b: Branding | undefined) {
+    if (!b?.orgName) return undefined;
+    const runs: InstanceType<typeof d.ImageRun | typeof d.TextRun>[] = [];
+    if (b.logo) {
+        const { bytes, type } = dataUrlBytes(b.logo.dataUrl);
+        // 머리글은 본문보다 작게 — 높이 32px 안팎
+        runs.push(new d.ImageRun({ type, data: bytes, transformation: printSize(b.logo, 32, 140), altText: { name: '기관 로고', description: `${b.orgName} 로고`, title: '기관 로고' } }));
+        runs.push(new d.TextRun({ text: '  ' }));
+    }
+    runs.push(new d.TextRun({ text: b.orgName, bold: true, size: 20, font: FONT }));
+    return {
+        default: new d.Header({
+            children: [new d.Paragraph({ children: runs, border: { bottom: { style: d.BorderStyle.SINGLE, size: 4, color: 'BBBBBB', space: 4 } } })],
+        }),
+    };
+}
 
 const INDENT_TWIP: Record<string, number> = { 항: 400, 호: 800, 목: 1200 };
 const FONT = '맑은 고딕';
@@ -49,7 +75,13 @@ async function tableFrom(t: RichTable) {
     });
 }
 
-export async function downloadRegulationDocx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[]) {
+export async function downloadRegulationDocx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[], branding?: Branding) {
+    const { blob, name } = await buildRegulationDocx(regulationName, commit, rows, branding);
+    save(blob, name);
+}
+
+/** 확정본 DOCX 만들기 — 내려받기와 Google 문서로 열기가 같은 파일을 쓴다 */
+export async function buildRegulationDocx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[], branding?: Branding): Promise<{ blob: Blob; name: string }> {
     const d = await import('docx');
     const children: (InstanceType<typeof d.Paragraph> | InstanceType<typeof d.Table>)[] = [
         new d.Paragraph({ heading: d.HeadingLevel.TITLE, alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ text: regulationName, font: FONT })] }),
@@ -91,8 +123,8 @@ export async function downloadRegulationDocx(regulationName: string, commit: Com
             }
         }
     }
-    const doc = new d.Document({ sections: [{ children }] });
-    save(await d.Packer.toBlob(doc), regulationFileName(regulationName, commit.version, commit.effective));
+    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, branding), children }] });
+    return { blob: await d.Packer.toBlob(doc), name: regulationFileName(regulationName, commit.version, commit.effective) };
 }
 
 export async function downloadComparisonDocx(opts: {
@@ -102,6 +134,7 @@ export async function downloadComparisonDocx(opts: {
     reason: string;
     warning: string | null;
     groups: CompareGroup[];
+    branding?: Branding;
 }) {
     const d = await import('docx');
     const cellText = (lines: { text: string; indent: number }[]) =>
@@ -132,7 +165,7 @@ export async function downloadComparisonDocx(opts: {
         new d.Paragraph({ text: '' }),
         table,
     ];
-    const doc = new d.Document({ sections: [{ properties: { page: { size: { orientation: d.PageOrientation.LANDSCAPE } } }, children }] });
+    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, opts.branding), properties: { page: { size: { orientation: d.PageOrientation.LANDSCAPE } } }, children }] });
     save(await d.Packer.toBlob(doc), comparisonFileName(opts.regulationName, opts.baseLabel, opts.targetLabel));
 }
 

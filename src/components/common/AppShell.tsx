@@ -16,6 +16,19 @@ import { useRegulationList } from '../../lib/regulationData';
 import { ThemeSwitch } from './ThemeSwitch';
 import { FeedbackDialog } from './FeedbackDialog';
 import { BroadcastBanner } from './BroadcastBanner';
+import { printSize, useOrgLogo } from '../../lib/orgLogo';
+
+/** 출력할 때만 보이는 머리 — 설정의 출력 로고와 기관명 (규정 보기·신구대비·통계 인쇄에 공통) */
+function PrintHeader({ orgId, orgName }: { orgId: string; orgName: string }) {
+    const logo = useOrgLogo(orgId);
+    const size = logo ? printSize(logo) : null;
+    return (
+        <div className="mb-4 hidden items-center gap-3 border-b border-surface-300 pb-2 print:flex" aria-hidden>
+            {logo && size && <img src={logo.dataUrl} alt="" width={size.width} height={size.height} />}
+            <span className="text-base font-semibold text-black">{orgName}</span>
+        </div>
+    );
+}
 
 /**
  * 기관관리자 메뉴의 직원 수 배지 (차량운행일지 useAdminBadges의 직원 수).
@@ -263,6 +276,7 @@ export function AppShell() {
                     {orgName && <span className="badge-neutral truncate">{orgName}</span>}
                 </header>
                 <main className="mx-auto w-full max-w-6xl px-4 py-6">
+                    {orgId && <PrintHeader orgId={orgId} orgName={orgName} />}
                     {orgId && <BroadcastBanner />}
                     <Outlet />
                 </main>

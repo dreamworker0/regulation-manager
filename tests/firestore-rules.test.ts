@@ -10,7 +10,7 @@ import {
     initializeTestEnvironment,
     type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, collection, query, where, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, deleteDoc, collection, query, where, serverTimestamp } from 'firebase/firestore';
 
 let env: RulesTestEnvironment;
 const ORG = 'org-a';
@@ -154,3 +154,42 @@ describe('의견·전체 공지 (시스템관리자 메뉴)', () => {
         await assertSucceeds(setDoc(doc(superAdmin(), 'broadcasts/n1'), { endedAt: serverTimestamp(), endedBy: 'super-1' }, { merge: true }));
     });
 });
+
+describe('출력 로고 (organizations/{orgId}/branding/logo)', () => {
+    const LOGO = `organizations/${ORG}/branding/logo`;
+    const as2 = (uid: string, role: string, orgId = ORG) => env.authenticatedContext(uid, { role, orgId }).firestore();
+    const logo = (over: Record<string, unknown> = {}) => ({
+        dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+        width: 600,
+        height: 200,
+        updatedAt: serverTimestamp(),
+        updatedBy: 'admin-1',
+        ...over,
+    });
+
+    it('기관관리자만 저장하고, 같은 기관 직원은 읽기만, 다른 기관은 읽지 못한다', async () => {
+        await assertSucceeds(setDoc(doc(admin(), LOGO), logo()));
+        await assertSucceeds(getDoc(doc(employee(), LOGO)));
+        await assertFails(setDoc(doc(employee(), LOGO), logo({ updatedBy: 'emp-1' })));
+        await assertFails(getDoc(doc(otherOrg(), LOGO)));
+    });
+    it('실제 크기(약 30만 자)의 로고도 저장되고, 그보다 크거나 그림이 아니면 거부한다', async () => {
+        const big = 'data:image/png;base64,' + 'A'.repeat(380_000);
+        await assertSucceeds(setDoc(doc(admin(), LOGO), logo({ dataUrl: big })));
+        await assertFails(setDoc(doc(admin(), LOGO), logo({ dataUrl: 'data:image/png;base64,' + 'A'.repeat(400_001) })));
+        await assertFails(setDoc(doc(admin(), LOGO), logo({ dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' })));
+        await assertFails(setDoc(doc(admin(), LOGO), logo({ dataUrl: 'javascript:alert(1)' })));
+        await assertFails(setDoc(doc(admin(), LOGO), logo({ width: 601 })));
+        await assertFails(setDoc(doc(admin(), LOGO), logo({ extra: 'x' })));
+        await assertFails(setDoc(doc(admin(), `organizations/${ORG}/branding/other`), logo()));
+    });
+    it('남의 이름으로 저장할 수 없고, 지우기는 기관관리자만', async () => {
+        await assertFails(setDoc(doc(admin(), LOGO), logo({ updatedBy: 'someone' })));
+        await env.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), LOGO), { dataUrl: 'data:image/png;base64,AA==', width: 1, height: 1 });
+        });
+        await assertFails(deleteDoc(doc(employee(), LOGO)));
+        await assertSucceeds(deleteDoc(doc(as2('admin-1', 'admin'), LOGO)));
+    });
+});
+
