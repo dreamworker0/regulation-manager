@@ -210,7 +210,7 @@ export default function ImportTab() {
                             </button>
                         )}
                         <label className="btn-secondary btn-sm cursor-pointer">
-                            TXT·HWP·HWPX·DOCX 파일 열기
+                            파일 열기
                             <input
                                 type="file"
                                 accept=".txt,.hwpx,.hwp,.docx,.doc,text/plain"
