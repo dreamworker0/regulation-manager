@@ -35,6 +35,7 @@ export default function HistoryTab() {
         setRecord(null);
         setArticleTrail(null);
         setRestoreMsg(null);
+        setError(null); // 다른 버전을 고르면 이전 버전의 오류는 지운다
         loadCommitRecord(orgId, reg.id, selected).then(setRecord).catch((e) => setError(errorMessage(e)));
     }, [orgId, reg.id, selected]);
 
@@ -88,7 +89,7 @@ export default function HistoryTab() {
                 {!selected ? (
                     <Notice tone="info">왼쪽에서 버전을 고르면 변경 내용을 보여줍니다.</Notice>
                 ) : !record ? (
-                    <Spinner />
+                    error ? null : <Spinner />
                 ) : (
                     <>
                         <Card>

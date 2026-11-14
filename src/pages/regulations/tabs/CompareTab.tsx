@@ -106,7 +106,7 @@ export default function CompareTab() {
 
             {(error || srcError) && <Notice tone="error">{error || srcError}</Notice>}
             {!result ? (
-                <Spinner />
+                error || srcError ? null : <Spinner />
             ) : !result.ok ? (
                 <Notice tone={result.code === 'NO_CHANGES' ? 'info' : 'warning'}>{result.message}</Notice>
             ) : (
