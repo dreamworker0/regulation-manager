@@ -30,7 +30,7 @@ interface OrgDoc {
     createdAt?: Timestamp | null;
     approvedAt?: Timestamp | null;
     /** 기능 사용 — 일부 기관만 쓰는 기능은 기관관리자가 켠다(기본 꺼짐) */
-    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean };
+    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean; aiImportCleanup?: boolean };
 }
 
 const REASONS = [
@@ -63,7 +63,7 @@ function FeatureToggle({
     setFlash,
 }: {
     orgId: string;
-    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa';
+    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup';
     initial: boolean;
     title: string;
     children: React.ReactNode;
@@ -368,6 +368,18 @@ export default function AdminSettingsPage() {
                         >
                             검토·확정과 신구대비 화면에 [AI로 초안 쓰기]가 생겨, 바뀐 조문을 보고 &lsquo;개정 사유&rsquo;와 &lsquo;주요 개정 내용&rsquo; 초안을
                             써 줍니다. 누르면 바뀐 조문 부분이 Google Gemini로 전송되며 저장하지 않습니다. 초안은 담당자가 확인해 고쳐 쓰세요.
+                        </FeatureToggle>
+                        <FeatureToggle
+                            orgId={orgId}
+                            field="aiImportCleanup"
+                            initial={org.features?.aiImportCleanup === true}
+                            title="AI 원문 정리"
+                            onText="AI 원문 정리를 켰습니다. 규정의 가져오기 화면에서 [AI로 줄 정리]를 쓸 수 있습니다."
+                            offText="AI 원문 정리를 껐습니다."
+                            setFlash={setFlash}
+                        >
+                            가져오기 화면에 [AI로 줄 정리]가 생겨, 한글·PDF에서 복사해 줄이 어긋난 원문을 장·조·항·호가 줄마다 시작하도록 정리합니다. 글자는
+                            바꾸지 않고 줄바꿈·띄어쓰기만 고치며, 글자가 달라진 부분은 원문 그대로 둡니다. 원문이 Google Gemini로 전송되고 저장하지 않습니다.
                         </FeatureToggle>
                         {isGoogleDocsExportEnabled() && (
                             <FeatureToggle

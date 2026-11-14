@@ -1,0 +1,63 @@
+/**
+ * 가져오기 표 붙이기 — HWPX에서 읽은 표를 원문 속 "[표 n]" 표시 줄 자리의 조문에 붙인다(2026-11-14, TABLE-01).
+ *
+ * HWPX를 읽으면 본문 글과 표가 따로 나온다. 본문 글에는 표가 있던 자리에 "[표 1] (3행×4열)" 같은 줄을 넣어 두고,
+ * 기존 텍스트 분석기(parseRegulationText)가 조·항·호를 나눈 뒤 이 함수가 그 줄을 본문에서 빼고 해당 조문의
+ * 리치 비고(note)에 표를 붙인다. 사용자가 입력 칸에서 표시 줄을 지우면 그 표는 붙지 않는다.
+ */
+import type { Article } from './types';
+import { parseRichNote, serializeRichNote, type RichTable } from './richNote';
+
+/** 표시 줄 — "[표 3]" 뒤에 설명이 붙어도 된다 */
+export const TABLE_MARK = /^\s*\[표\s*(\d+)\](?:\s.*)?$/;
+
+export function tableMarker(index: number, t: RichTable): string {
+    const cols = Math.max(0, ...t.rows.map((r) => r.reduce((n, c) => n + c.colspan, 0)));
+    return `[표 ${index + 1}] (${t.rows.length}행×${cols}열${t.caption ? ` · ${t.caption}` : ''})`;
+}
+
+export interface AttachIssue {
+    level: 'error' | 'warning';
+    code: 'TABLE_UNKNOWN' | 'TABLE_DUPLICATE' | 'TABLE_UNUSED' | 'TABLE_ORPHAN';
+    message: string;
+    articleId?: string;
+}
+
+/**
+ * rows의 본문에서 표시 줄을 찾아 표를 붙인 새 목록을 돌려준다(입력은 바꾸지 않는다).
+ * 표가 없으면 그대로. 없는 번호·같은 번호 두 번·쓰이지 않은 표는 알린다.
+ */
+export function attachTables(rows: readonly Article[], tables: readonly RichTable[]): { rows: Article[]; issues: AttachIssue[] } {
+    const issues: AttachIssue[] = [];
+    if (tables.length === 0) return { rows: [...rows], issues };
+    const used = new Set<number>();
+    const out = rows.map((a) => {
+        const lines = a.body.split('\n');
+        const found: number[] = [];
+        const kept = lines.filter((line) => {
+            const m = line.match(TABLE_MARK);
+            if (!m) return true;
+            const n = Number(m[1]) - 1;
+            if (!tables[n]) {
+                issues.push({ level: 'warning', code: 'TABLE_UNKNOWN', message: `"[표 ${n + 1}]"에 해당하는 표가 없어 그 줄을 본문에 그대로 둡니다.`, articleId: a.id });
+                return true;
+            }
+            if (used.has(n)) {
+                issues.push({ level: 'warning', code: 'TABLE_DUPLICATE', message: `[표 ${n + 1}]이(가) 두 번 나옵니다. 처음 자리에만 붙입니다.`, articleId: a.id });
+                return false;
+            }
+            used.add(n);
+            found.push(n);
+            return false;
+        });
+        if (found.length === 0) return a;
+        const r = parseRichNote(a.note, a.id);
+        const base = r.ok ? r.value : { version: 1 as const, tables: [], plainNote: a.note, originalHistory: [] };
+        const note = serializeRichNote({ ...base, tables: [...base.tables, ...found.map((n) => tables[n]!)] });
+        return { ...a, body: kept.join('\n').trim(), note };
+    });
+    tables.forEach((_, n) => {
+        if (!used.has(n)) issues.push({ level: 'warning', code: 'TABLE_UNUSED', message: `[표 ${n + 1}] 표시 줄이 원문에 없어 그 표는 넣지 않습니다.` });
+    });
+    return { rows: out, issues };
+}

@@ -1,7 +1,8 @@
 /**
  * 조문 일괄 가져오기 (IMPORT-01~03).
  *
- * 1. 붙여넣기·TXT → 브라우저에서 분석(외부 AI 없음, 저장 안 함)
+ * 1. 붙여넣기·TXT·HWPX → 브라우저에서 분석(외부 AI 없음, 저장 안 함)
+ *    HWPX는 본문 글과 표를 따로 읽어, 표 자리에 "[표 n]" 줄을 두고 분석 뒤 그 자리의 조문 비고에 표를 붙인다(2026-11-14)
  * 2. 방식(병합·범위 대체)과 붙일 위치를 골라 서버에 계획 요청 — 서버가 같은 엔진으로 다시 계산한다
  * 3. 계획을 확인하고 반영 — 서버는 계획을 한 번 더 계산해 미리보기와 같을 때만 저장한다(TX-05)
  * 확정본과 이력은 바뀌지 않는다. 초안만 바뀐다.
@@ -9,7 +10,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
-import { parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue } from '../../../../shared/regulation';
+import { attachTables, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
+import { HwpxReadError, readHwpx } from '../../../lib/importHwpx';
+import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
@@ -31,6 +34,12 @@ interface PlanResponse {
 export default function ImportTab() {
     const { orgId, reg, commits } = useReg();
     const [text, setText] = useState('');
+    // HWPX에서 읽은 표 — 원문의 "[표 n]" 줄 자리에 붙는다. 원문을 비우거나 다른 파일을 열면 바뀐다
+    const [tables, setTables] = useState<RichTable[]>([]);
+    // AI 원문 정리 — 기관이 켰을 때만. 정리 전 글을 기억해 [되돌리기]를 둔다
+    const aiCleanup = useOrgFeature(orgId, 'aiImportCleanup');
+    const [beforeClean, setBeforeClean] = useState<string | null>(null);
+    const [cleanMsg, setCleanMsg] = useState<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null);
     const [preamble, setPreamble] = useState<NonNullable<ParseOptions['preamble']>>('error');
     const [mode, setMode] = useState<ImportMode>('MERGE');
     const [anchorId, setAnchorId] = useState('');
@@ -45,7 +54,20 @@ export default function ImportTab() {
         loadDraft(orgId, reg).then(setDraft).catch(() => setDraft([]));
     }, [orgId, reg]);
 
-    const parsed = useMemo(() => (text.trim() ? parseRegulationText(text, { preamble }) : null), [text, preamble]);
+    useEffect(() => {
+        if (!text.trim()) setTables([]);
+    }, [text]);
+
+    // 분석 + 표 붙이기. 표가 붙은 조문에는 '표 모양이 남지 않는다'는 경고가 맞지 않으므로 뺀다
+    const parsed = useMemo(() => {
+        if (!text.trim()) return null;
+        const base = parseRegulationText(text, { preamble });
+        if (tables.length === 0) return base;
+        const { rows, issues } = attachTables(base.rows, tables);
+        const withTable = new Set(rows.filter((a, i) => a.note !== base.rows[i]!.note).map((a) => a.id));
+        const kept = base.issues.filter((i) => !(i.articleId && withTable.has(i.articleId) && (i.code === 'ANNEX_TABLE_NOT_PRESERVED' || i.code === 'TABLE_LIKE_TEXT')));
+        return { ...base, rows, issues: [...kept, ...issues] };
+    }, [text, preamble, tables]);
     // 입력·방식·위치가 바뀌면 이전 계획은 무효
     useEffect(() => setPlan(null), [text, preamble, mode, anchorId, reg.draftHash]);
 
@@ -56,7 +78,49 @@ export default function ImportTab() {
     }, [parsed]);
 
     async function readFile(f: File) {
+        setMsg(null);
+        const name = f.name.toLowerCase();
+        if (name.endsWith('.hwp')) {
+            setMsg({ tone: 'warning', text: '옛 한글 형식(.hwp)은 읽을 수 없습니다. 한글에서 [파일 › 다른 이름으로 저장]을 눌러 파일 형식을 HWPX로 바꿔 저장한 뒤 그 파일을 여세요.' });
+            return;
+        }
+        if (name.endsWith('.hwpx')) {
+            try {
+                const r = readHwpx(new Uint8Array(await f.arrayBuffer()));
+                setText(r.text);
+                setTables(r.tables);
+            } catch (e) {
+                setMsg({ tone: 'error', text: e instanceof HwpxReadError ? e.message : `HWPX를 읽지 못했습니다. (${errorMessage(e)})` });
+            }
+            return;
+        }
+        setTables([]);
         setText(await f.text());
+    }
+
+    async function cleanWithAi() {
+        setBusy(true);
+        setCleanMsg(null);
+        try {
+            const r = await callFn<unknown, { text: string; cleaned: number; kept: number; failed: number; chunks: number }>('cleanImportText', { orgId, regId: reg.id, text });
+            if (r.text === text.trim()) {
+                setCleanMsg({ tone: 'success', text: '고칠 줄바꿈이 없었습니다. 원문 그대로입니다.' });
+                return;
+            }
+            setBeforeClean(text);
+            setText(r.text);
+            const notes = [
+                `${r.chunks}개 부분 중 ${r.cleaned}개를 정리했습니다.`,
+                r.kept ? `${r.kept}개는 AI가 글자를 바꿔 원문 그대로 두었습니다.` : '',
+                r.failed ? `${r.failed}개는 정리하지 못해 원문 그대로 두었습니다.` : '',
+                '아래 분석 결과로 조·항·호가 맞게 나뉘었는지 확인하세요.',
+            ].filter(Boolean);
+            setCleanMsg({ tone: r.kept || r.failed ? 'warning' : 'success', text: notes.join(' ') });
+        } catch (e) {
+            setCleanMsg({ tone: 'error', text: errorMessage(e) });
+        } finally {
+            setBusy(false);
+        }
     }
 
     async function requestPlan() {
@@ -101,7 +165,10 @@ export default function ImportTab() {
             )}
             <Card>
                 <h2 className="font-semibold">1. 원문 입력</h2>
-                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">규정 전문을 붙여 넣거나 TXT 파일을 고르세요. 분석은 이 브라우저에서만 하며 저장하지 않습니다.</p>
+                <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
+                    규정 전문을 붙여 넣거나 TXT·HWPX 파일을 고르세요. HWPX(한글)는 별표의 표를 표 그대로 가져옵니다(옛 .hwp는 한글에서 HWPX로 저장해 여세요). 분석은 이
+                    브라우저에서만 하며 저장하지 않습니다.
+                </p>
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
                     <textarea id="imp-text" className="input min-h-56 font-[inherit]" value={text} onChange={(e) => setText(e.target.value)} placeholder={'제1장 총칙\n제1조(목적) 이 규정은 …'} />
@@ -112,11 +179,44 @@ export default function ImportTab() {
                             </button>
                         )}
                         <label className="btn-secondary btn-sm cursor-pointer">
-                            TXT 파일 열기
-                            <input type="file" accept=".txt,text/plain" className="sr-only" onChange={(e) => e.target.files?.[0] && void readFile(e.target.files[0])} />
+                            TXT·HWPX 파일 열기
+                            <input
+                                type="file"
+                                accept=".txt,.hwpx,.hwp,text/plain"
+                                className="sr-only"
+                                onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    e.target.value = ''; // 같은 파일을 다시 골라도 읽게
+                                    if (f) void readFile(f);
+                                }}
+                            />
                         </label>
+                        {aiCleanup && text.trim() && (
+                            <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void cleanWithAi()}>
+                                {busy && !plan ? 'AI가 정리하는 중…' : 'AI로 줄 정리'}
+                            </button>
+                        )}
+                        {tables.length > 0 && <span className="badge-primary">표 {tables.length}개 읽음 — 원문의 [표 n] 줄 자리에 붙습니다</span>}
                         <span className="text-surface-400 dark:text-surface-500">{text.length.toLocaleString()} / 300,000자</span>
                     </div>
+                    {cleanMsg && (
+                        <Notice tone={cleanMsg.tone}>
+                            {cleanMsg.text}
+                            {beforeClean !== null && cleanMsg.tone !== 'error' && (
+                                <button
+                                    type="button"
+                                    className="ml-2 underline"
+                                    onClick={() => {
+                                        setText(beforeClean);
+                                        setBeforeClean(null);
+                                        setCleanMsg(null);
+                                    }}
+                                >
+                                    되돌리기
+                                </button>
+                            )}
+                        </Notice>
+                    )}
                 </div>
             </Card>
 
@@ -141,7 +241,7 @@ export default function ImportTab() {
                             {parsed.issues.map((i, k) => (
                                 <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
                                     {i.level === 'error' ? '오류' : '경고'}
-                                    {i.line ? ` ${i.line}행` : ''}: {i.message}
+                                    {'line' in i && i.line ? ` ${i.line}행` : ''}: {i.message}
                                 </li>
                             ))}
                         </ul>

@@ -2,8 +2,8 @@
  * 조문 표시 — 현행·과거 버전 조회, 초안 목록, 미리보기에서 함께 쓴다.
  * 들여쓰기: 항 1단계, 호 2단계, 목 3단계. 연혁은 본문 끝(<신설> <개정>)과 별도 줄([전문개정] [제목개정]).
  */
-import type { Article } from '../../../shared/regulation';
-import { noteToLines } from '../../../shared/regulation';
+import type { Article, RichTable } from '../../../shared/regulation';
+import { noteToLines, parseRichNote } from '../../../shared/regulation';
 import { termsPattern } from '../../lib/regulationSearch';
 
 export const INDENT: Record<string, string> = { 항: 'pl-4', 호: 'pl-8', 목: 'pl-12' };
@@ -45,16 +45,73 @@ export function ArticleBlock({ a, highlight, headOnly }: { a: DisplayArticle; hi
                 {a.inlineHistory && <span className="ml-1 text-sm text-primary-700 dark:text-primary-300">{a.inlineHistory}</span>}
             </p>
             {a.blockHistory && <p className="text-sm text-primary-700 dark:text-primary-300">{a.blockHistory}</p>}
-            {note.length > 0 && (
-                <div className="my-2 rounded-lg bg-surface-50 dark:bg-surface-950 px-3 py-2 text-sm text-surface-600 dark:text-surface-300">
-                    {note.map((l, i) => (
-                        <p key={i} className="whitespace-pre-wrap">
-                            {l}
-                        </p>
-                    ))}
-                </div>
-            )}
+            <NoteView note={a.note} fallback={note} />
         </div>
+    );
+}
+
+/**
+ * 비고 — 일반 글은 글로, 별표·별지의 표(리치 비고)는 실제 표로 그린다(2026-11-14, TABLE-01).
+ * 예전에는 표도 '셀 | 셀' 글줄로 보였다. 원문 연혁은 본문 끝 연혁 표기로 이미 보이므로 여기서는 쓰지 않는다.
+ * 깨진 리치 비고는 숨기지 않고 원문 글줄(fallback)로 보여 준다.
+ */
+function NoteView({ note, fallback }: { note: string; fallback: string[] }) {
+    const r = parseRichNote(note);
+    if (!r.ok) return fallback.length ? <PlainNote lines={fallback} /> : null;
+    const plain = r.value.plainNote ? r.value.plainNote.split('\n') : [];
+    if (plain.length === 0 && r.value.tables.length === 0) return null;
+    return (
+        <>
+            {plain.length > 0 && <PlainNote lines={plain} />}
+            {r.value.tables.map((t, i) => (
+                <RichTableView key={i} table={t} />
+            ))}
+        </>
+    );
+}
+
+function PlainNote({ lines }: { lines: string[] }) {
+    return (
+        <div className="my-2 rounded-lg bg-surface-50 dark:bg-surface-950 px-3 py-2 text-sm text-surface-600 dark:text-surface-300">
+            {lines.map((l, i) => (
+                <p key={i} className="whitespace-pre-wrap">
+                    {l}
+                </p>
+            ))}
+        </div>
+    );
+}
+
+export function RichTableView({ table }: { table: RichTable }) {
+    return (
+        <figure className="my-3">
+            {table.caption && <figcaption className="mb-1 text-sm font-semibold">{table.caption}</figcaption>}
+            {/* 넓은 표는 이 상자 안에서만 가로로 밀린다(화면 전체가 밀리지 않게). 인쇄할 때는 다 보이게 */}
+            <div className="overflow-x-auto print:overflow-visible">
+                <table className="min-w-full border-collapse text-sm print:text-xs">
+                    <tbody>
+                        {table.rows.map((row, ri) => (
+                            <tr key={ri} className="align-top">
+                                {row.map((c, ci) => {
+                                    const Cell = c.header ? 'th' : 'td';
+                                    return (
+                                        <Cell
+                                            key={ci}
+                                            rowSpan={c.rowspan > 1 ? c.rowspan : undefined}
+                                            colSpan={c.colspan > 1 ? c.colspan : undefined}
+                                            scope={c.header ? 'col' : undefined}
+                                            className={`whitespace-pre-wrap break-keep border border-surface-300 px-2 py-1.5 text-left dark:border-surface-600 ${c.header ? 'bg-surface-100 font-semibold dark:bg-surface-800' : ''}`}
+                                        >
+                                            {c.text}
+                                        </Cell>
+                                    );
+                                })}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </figure>
     );
 }
 

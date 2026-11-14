@@ -111,7 +111,8 @@ export default function CompareTab() {
                     </div>
                 </div>
                 {/* 최신 확정본 → 작업 초안일 때만 — 서버가 요약하는 범위(최신 확정본 대비 초안)와 화면의 비교 범위가 같아야 한다 */}
-                {canEdit && target === DRAFT && last && base === last.id && (
+                {/* 바뀐 조문이 있을 때만 — 없으면 아래에 '바뀐 조문이 없습니다'가 나오는데 버튼만 남아 눌러 보게 했다 */}
+                {canEdit && target === DRAFT && last && base === last.id && result?.ok && (
                     <div className="mt-3">
                         <AiSummaryButton orgId={orgId} regId={reg.id} current={reason} onApply={setReason} singleLine />
                     </div>
