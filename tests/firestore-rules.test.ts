@@ -121,6 +121,32 @@ describe('백업·기타', () => {
     });
 });
 
+describe('기관 문서 읽기 — 신청 정보는 기관관리자·시스템관리자만, 직원은 공개 정보만 (2026-11-14)', () => {
+    const ORG_DOC = `organizations/${ORG}`;
+    const PUBLIC = `${ORG_DOC}/public/info`;
+    beforeEach(() =>
+        env.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), ORG_DOC), { name: '행복복지관', status: 'approved', applicantPhone: '010-1234-5678', uniqueNumber: '123-82-00000' });
+            await setDoc(doc(ctx.firestore(), PUBLIC), { name: '행복복지관', status: 'approved', deletedBy: null, features: {} });
+        }),
+    );
+    it('직원은 기관 문서(신청자 연락처·고유번호)를 읽지 못하고 공개 정보는 읽는다', async () => {
+        await assertFails(getDoc(doc(employee(), ORG_DOC)));
+        await assertSucceeds(getDoc(doc(employee(), PUBLIC)));
+    });
+    it('기관관리자·시스템관리자는 기관 문서를 읽는다, 다른 기관은 둘 다 못 읽는다', async () => {
+        await assertSucceeds(getDoc(doc(admin(), ORG_DOC)));
+        await assertSucceeds(getDoc(doc(as('sup-1', 'superAdmin', ''), ORG_DOC)));
+        await assertFails(getDoc(doc(otherOrg(), ORG_DOC)));
+        await assertFails(getDoc(doc(otherOrg(), PUBLIC)));
+        await assertFails(getDoc(doc(anon(), PUBLIC)));
+    });
+    it('공개 정보는 누구도 직접 쓰지 못한다(서버 트리거만)', async () => {
+        await assertFails(setDoc(doc(admin(), PUBLIC), { name: '바꿈' }, { merge: true }));
+        await assertFails(setDoc(doc(as('sup-1', 'superAdmin', ''), PUBLIC), { name: '바꿈' }, { merge: true }));
+    });
+});
+
 describe('기관 문서 — 기관관리자는 설정 화면 필드만 (2026-11-14)', () => {
     const ORG_DOC = `organizations/${ORG}`;
     const seedOrg = (data: Record<string, unknown>) =>

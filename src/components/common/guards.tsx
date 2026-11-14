@@ -2,8 +2,8 @@
  * 라우트 가드 — 클레임(role, orgId) 기준.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../../lib/firebase';
+import { onSnapshot } from 'firebase/firestore';
+import { orgPublicRef } from '../../lib/orgPublic';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { FullPageSpinner, Notice } from './ui';
@@ -16,13 +16,15 @@ function useOrgStatus(orgId: string | null): { status: string | null; deletedBy:
     const [state, setState] = useState<{ status: string | null; deletedBy: string | null } | undefined>(undefined);
     useEffect(() => {
         if (!orgId) return setState({ status: null, deletedBy: null });
+        // 직원용 공개 정보에서 읽는다(기관 문서는 관리자만 읽음). 공개 정보가 아직 없으면(만들어지기 전) 막지 않는다 —
+        // 기관이 실제로 지워지면 공개 정보도 'deleted' 상태를 거쳐 지워진다
         return onSnapshot(
-            doc(db, 'organizations', orgId),
+            orgPublicRef(orgId),
             (s) =>
                 setState(
                     s.exists()
                         ? { status: (s.data().status as string) ?? null, deletedBy: (s.data().deletedBy as string) ?? null }
-                        : { status: 'deleted', deletedBy: null },
+                        : { status: null, deletedBy: null },
                 ),
             () => setState({ status: null, deletedBy: null }),
         );

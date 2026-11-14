@@ -94,7 +94,9 @@ service cloud.firestore {
     match /organizations/{orgId} {
       // 신청자는 로그인하지 않고(submitOrgApplication, applicantUid는 늘 'anonymous-app') 신청하므로
       // 예전의 '신청자 본인 읽기·수정' 규칙은 쓰이지 않아 2026-11-14에 지웠다.
-      allow read: if isSuperAdmin() || isOrgMember(orgId);
+      // 기관 문서에는 신청자 연락처·고유번호·증빙서류 경로 같은 신청 정보가 함께 있어 기관관리자·시스템관리자만 읽는다.
+      // 직원 화면에 필요한 이름·상태·기능 토글은 아래 public/info에서 읽는다(2026-11-14 민감 항목 분리).
+      allow read: if isSuperAdmin() || isOrgAdmin(orgId);
       // 생성은 서버(submitOrgApplication) 또는 superAdmin. consent는 어떤 클라이언트도 심을 수 없다.
       allow create: if isSuperAdmin() && !('consent' in request.resource.data);
       // 기관관리자는 설정 화면에서 쓰는 필드만 바꾼다(허용 목록, 2026-11-14 검토):
@@ -111,6 +113,12 @@ service cloud.firestore {
                               || request.resource.data.features.diff(resource.data.get('features', {})).affectedKeys().hasOnly(['googleDocsExport'])))
                     );
       allow delete: if isSuperAdmin();
+
+      // 직원용 공개 정보(이름·상태·삭제한 쪽·기능 토글) — 서버 트리거 syncOrgPublicInfo만 쓴다
+      match /public/{docId} {
+        allow read: if isOrgMember(orgId) || isSuperAdmin();
+        allow write: if false;
+      }
 
       // 직원 사전 등록 — joinOrganization이 이메일로 대조해 이름을 채운다
       match /preRegistered/{preRegId} {

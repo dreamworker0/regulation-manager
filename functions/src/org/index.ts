@@ -22,6 +22,7 @@ export { sendManualRejectionAlimtalk } from "../handlers/callable/sendManualReje
 export { sendInactiveOrgAlimtalkScheduled } from "../handlers/scheduled/sendInactiveOrgAlimtalkScheduled";
 export { purgeDeletedOrgsScheduled } from "../handlers/scheduled/purgeDeletedOrgsScheduled";
 export { cleanupOrgFilesOnDelete } from "../handlers/triggers/cleanupOrgFilesOnDelete";
+export { syncOrgPublicInfo } from "../handlers/triggers/syncOrgPublicInfo";
 
 // ── 구성원 ──
 export { joinOrganization } from "../handlers/callable/joinOrganization";

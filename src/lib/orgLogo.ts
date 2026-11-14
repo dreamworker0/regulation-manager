@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { orgPublicRef } from './orgPublic';
 
 export interface OrgLogo {
     dataUrl: string;
@@ -138,7 +139,8 @@ export function useBranding(orgId: string | null): { orgName: string; logo: OrgL
     useEffect(() => {
         if (!orgId) return;
         let alive = true;
-        getDoc(doc(db, 'organizations', orgId))
+        // 직원용 공개 정보(이름·기능 토글)에서 읽는다 — 기관 문서는 관리자만 읽는다
+        getDoc(orgPublicRef(orgId))
             .then((s) => {
                 if (!alive) return;
                 setOrgName((s.data()?.name as string) ?? '');

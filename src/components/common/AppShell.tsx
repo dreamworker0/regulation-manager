@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { collection, doc, getCountFromServer, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { orgPublicRef } from '../../lib/orgPublic';
 import { useAuth } from '../../hooks/useAuth';
 import { useSessionRecord } from '../../hooks/useSessionRecord';
 import { canViewRegulation, isOthersPractice, useRegulationList } from '../../lib/regulationData';
@@ -86,8 +87,9 @@ function useOrgName(orgId: string | null) {
     const [name, setName] = useState('');
     useEffect(() => {
         if (!orgId) return;
+        // 기관 문서가 아니라 직원용 공개 정보에서 읽는다(기관 문서는 관리자만 읽음)
         return onSnapshot(
-            doc(db, 'organizations', orgId),
+            orgPublicRef(orgId),
             (s) => setName((s.data()?.name as string) ?? ''),
             () => setName(''),
         );
