@@ -198,12 +198,23 @@ service cloud.firestore {
 
     // === 의견 (차량운행일지에서 이식) ===
     // 기관 사용자가 자기 이름으로 쓰고, 시스템관리자만 본다. 답변(reply·repliedAt·repliedBy)은 서버(sendFeedbackReply)만 쓴다.
+    // 사진 경로 — 3개 이하, 모두 작성자 본인 폴더(feedbacks/{uid}/파일)의 파일 (외부 주소·남의 파일 금지)
+    function feedbackImagesValid(d) {
+      let pat = '^feedbacks/' + request.auth.uid + '/[^/]+$';
+      return !('imagePaths' in d)
+             || (d.imagePaths is list
+                 && d.imagePaths.size() <= 3
+                 && (d.imagePaths.size() < 1 || (d.imagePaths[0] is string && d.imagePaths[0].matches(pat)))
+                 && (d.imagePaths.size() < 2 || (d.imagePaths[1] is string && d.imagePaths[1].matches(pat)))
+                 && (d.imagePaths.size() < 3 || (d.imagePaths[2] is string && d.imagePaths[2].matches(pat))));
+    }
     match /feedbacks/{feedbackId} {
       allow read, delete: if isSuperAdmin();
       allow update: if isSuperAdmin()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
       allow create: if isSignedIn()
-                    && request.resource.data.keys().hasOnly(['message', 'userName', 'userEmail', 'organizationId', 'organizationName', 'authorUid', 'status', 'createdAt'])
+                    && request.resource.data.keys().hasOnly(['message', 'userName', 'userEmail', 'organizationId', 'organizationName', 'authorUid', 'imagePaths', 'status', 'createdAt'])
+                    && feedbackImagesValid(request.resource.data)
                     && request.resource.data.authorUid == request.auth.uid
                     && request.resource.data.userEmail == request.auth.token.email
                     && request.resource.data.organizationId == request.auth.token.get('orgId', null)

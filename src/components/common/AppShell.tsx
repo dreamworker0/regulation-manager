@@ -5,7 +5,7 @@
  * - 모바일: 상단 바의 ☰ 버튼으로 메뉴를 연다(바깥을 누르거나 Esc로 닫힘)
  * - 메뉴: 규정 목록과 각 규정 바로가기 / 직원 관리(기관관리자) /
  *   시스템관리자 메뉴 7개(차량운행일지 SuperAdminLayout과 같은 순서·배지)
- * - 기관 사용자: 아래쪽 '의견 보내기', 본문 위 전체 공지 배너
+ * - 직원: 아래쪽 '의견 보내기'(기관관리자는 설정에서), 기관 사용자: 본문 위 전체 공지 배너
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -252,7 +252,8 @@ export function AppShell() {
 
                 <div className="space-y-1 border-t border-surface-100 dark:border-surface-800 p-3">
                     <ThemeSwitch className="mb-2" />
-                    {orgId && !isSuperAdmin && user && (
+                    {/* 직원 전용 입구 — 기관관리자는 설정 › 앱 정보에서 보낸다(같은 메뉴가 두 군데 있지 않게) */}
+                    {orgId && !isSuperAdmin && !isAdmin && user && (
                         <button type="button" onClick={() => setFeedbackOpen(true)} className="sidebar-link min-h-[44px] w-full">
                             <Icon d={ICON.chat} />
                             의견 보내기

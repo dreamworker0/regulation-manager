@@ -14,7 +14,7 @@
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "preview": "vite preview",
     "dev:emulator": "vite --mode emulator",
-    "emulators": "firebase emulators:start --only auth,firestore,functions --project demo-regulation",
+    "emulators": "firebase emulators:start --only auth,firestore,functions,storage --project demo-regulation",
     "seed:emulator": "node scripts/seed-emulator.mjs"
   },
   "devDependencies": {

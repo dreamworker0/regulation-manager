@@ -1,7 +1,48 @@
 /**
  * 공용 UI 조각 — 버튼·입력 스타일은 index.css의 컴포넌트 클래스(btn-primary, input, badge-*)를 쓴다.
  */
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+
+/**
+ * 대화창 — 브라우저 기본 <dialog>를 showModal()로 연다.
+ * 창 밖 화면 잠금·포커스 가두기·Esc 닫기를 브라우저가 하고, 닫히면 창을 연 요소로 포커스를 돌려준다.
+ * (직접 만든 role="dialog"는 Tab으로 창 밖에 나가고 닫은 뒤 위치를 잃었다 — 2026-11-14 화면 점검)
+ * 바깥(배경)을 누르거나 Esc를 누르면 onClose. 열고 닫는 상태는 부모가 정한다(그릴 때 열림).
+ */
+export function Modal({ labelledBy, onClose, children, className = '' }: { labelledBy: string; onClose: () => void; children: ReactNode; className?: string }) {
+    const ref = useRef<HTMLDialogElement>(null);
+    const closeRef = useRef(onClose);
+    closeRef.current = onClose;
+
+    useEffect(() => {
+        const dialog = ref.current;
+        if (!dialog) return;
+        const opener = document.activeElement as HTMLElement | null;
+        dialog.showModal();
+        const onCancel = (e: Event) => {
+            e.preventDefault(); // 닫는 것은 부모 상태로 — Esc도 onClose를 거친다
+            closeRef.current();
+        };
+        dialog.addEventListener('cancel', onCancel);
+        return () => {
+            dialog.removeEventListener('cancel', onCancel);
+            if (dialog.open) dialog.close();
+            opener?.focus?.();
+        };
+    }, []);
+
+    return (
+        <dialog
+            ref={ref}
+            aria-labelledby={labelledBy}
+            // 배경(dialog 자신)을 누르면 닫는다 — 안쪽 내용 클릭은 target이 다르다
+            onClick={(e) => e.target === e.currentTarget && closeRef.current()}
+            className={`m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-white p-0 text-surface-900 shadow-xl backdrop:bg-black/40 dark:bg-surface-900 dark:text-surface-100 ${className}`}
+        >
+            {children}
+        </dialog>
+    );
+}
 
 export function Spinner({ label = '불러오는 중…' }: { label?: string }) {
     return (

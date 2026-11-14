@@ -13,6 +13,20 @@ service firebase.storage {
       allow write: if false;
     }
 
+    // 의견 첨부 사진 — 본인 폴더에만, 2MB 미만 그림 파일만 올린다(화면이 긴 변 1600px JPEG로 줄여 올림).
+    // 보기는 본인·시스템관리자, 지우기는 시스템관리자(의견 삭제 시). 덮어쓰기는 막는다.
+    match /feedbacks/{uid}/{fileName} {
+      // resource == null: 같은 경로에 파일이 없을 때만 — 이미 있는 파일에 다시 올리면 create로 판정돼 덮어써졌다
+      allow create: if request.auth != null
+                    && request.auth.uid == uid
+                    && resource == null
+                    && request.resource.size < 2 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow read: if isSuperAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow delete: if isSuperAdmin();
+      allow update: if false;
+    }
+
     // 규정 백업 파일 — 서버만 쓰고, 다운로드는 서명 URL로만 (설계 04 §3.7)
     match /backups/{allPaths=**} {
       allow read, write: if false;

@@ -4,12 +4,12 @@
  * 보관된 규정은 아래에 따로 보여준다.
  * 맨 위 검색창은 모든 규정의 오늘 시행 중인 확정본 조문을 찾는다(useRegulationSearch·lib/regulationSearch).
  */
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useDeferredValue, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { canViewRegulation, useRegulationList, type RegulationMeta } from '../../lib/regulationData';
 import { callFn, errorMessage } from '../../lib/callables';
-import { EmptyState, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { EmptyState, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
 import { searchRegulations, termsPattern, type SearchGroup } from '../../lib/regulationSearch';
 import { useRegulationSearchSources } from './useRegulationSearch';
 
@@ -108,14 +108,6 @@ function NewRegulationDialog({ orgId, onClose }: { orgId: string; onClose: () =>
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const navigate = useNavigate();
-    const input = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        input.current?.focus();
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
 
     async function create(e: FormEvent) {
         e.preventDefault();
@@ -131,15 +123,9 @@ function NewRegulationDialog({ orgId, onClose }: { orgId: string; onClose: () =>
     }
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="presentation" onClick={onClose}>
-            <form
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="new-reg-title"
-                onSubmit={create}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-surface-900"
-            >
+        // 열리면 브라우저가 첫 입력칸(규정 이름)에 포커스를 둔다
+        <Modal labelledBy="new-reg-title" onClose={onClose} className="max-w-md">
+            <form onSubmit={create} className="space-y-4 p-5">
                 <div>
                     <h2 id="new-reg-title" className="text-lg font-semibold text-surface-900 dark:text-surface-100">새 규정 만들기</h2>
                     <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">이름을 정하면 다음 화면에서 지금 쓰는 규정 원문을 가져올 수 있습니다.</p>
@@ -147,7 +133,6 @@ function NewRegulationDialog({ orgId, onClose }: { orgId: string; onClose: () =>
                 <label className="block text-sm font-medium text-surface-700 dark:text-surface-300">
                     규정 이름
                     <input
-                        ref={input}
                         className="input mt-1"
                         placeholder="예: 운영규정, 인사규정"
                         maxLength={140}
@@ -166,7 +151,7 @@ function NewRegulationDialog({ orgId, onClose }: { orgId: string; onClose: () =>
                     </button>
                 </div>
             </form>
-        </div>
+        </Modal>
     );
 }
 
@@ -202,14 +187,14 @@ export default function RegulationListPage() {
             />
             {active.some((r) => r.headCommitId) && (
                 <div>
-                    <label className="sr-only" htmlFor="reg-search">
+                    <label className="label" htmlFor="reg-search">
                         규정 전체에서 찾기
                     </label>
                     <input
                         id="reg-search"
                         type="search"
                         className="input"
-                        placeholder="규정 전체에서 찾기 (예: 출장비, 육아휴직, 제12조)"
+                        placeholder="예: 출장비, 육아휴직, 제12조"
                         value={q}
                         onFocus={search.ensure}
                         onChange={(e) => {

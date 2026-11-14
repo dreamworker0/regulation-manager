@@ -3,8 +3,11 @@
  *
  * 각 형식의 run()이 파일을 만들어 내려받는다. Google 문서처럼 주소를 돌려주면 "열기" 링크를 보여 준다
  * (새 탭을 자동으로 열지 않는 이유는 lib/exportGoogleDocs 참고).
+ *
+ * 메뉴(role="menu")가 아니라 펼침 버튼 + 버튼 목록이다. 메뉴 역할은 화살표 키 이동을 약속하는데
+ * 여기서는 Tab으로 오가므로 역할을 쓰지 않는다(2026-11-14 화면 점검).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { errorMessage } from '../../lib/callables';
 
 export interface FormatItem {
@@ -20,6 +23,7 @@ export function FormatMenu({ items, primaryLabel, disabled, onError }: { items: 
     const [busy, setBusy] = useState(false);
     const [link, setLink] = useState<{ url: string; label: string } | null>(null);
     const box = useRef<HTMLDivElement>(null);
+    const listId = useId();
 
     useEffect(() => {
         if (!open) return;
@@ -55,28 +59,30 @@ export function FormatMenu({ items, primaryLabel, disabled, onError }: { items: 
                 type="button"
                 className="btn-secondary rounded-l-none border-l border-surface-300 px-2.5 dark:border-surface-600"
                 disabled={off}
-                aria-haspopup="menu"
                 aria-expanded={open}
+                aria-controls={listId}
                 aria-label="다른 형식으로 저장"
                 onClick={() => setOpen(!open)}
             >
                 ▾
             </button>
-            {link && (
-                <div role="status" className="absolute right-0 top-full z-30 mt-1 flex w-64 items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm dark:border-emerald-800 dark:bg-emerald-900/30">
-                    <span className="text-emerald-800 dark:text-emerald-200">{link.label}: 만들었습니다</span>
-                    <a href={link.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 underline dark:text-emerald-300" onClick={() => setTimeout(() => setLink(null), 0)}>
-                        열기
-                    </a>
-                </div>
-            )}
+            {/* 알림 영역은 처음부터 두고 글만 바꾼다 — 나중에 생긴 영역은 화면 읽기 프로그램이 놓칠 수 있다 */}
+            <div role="status" className={link ? 'absolute right-0 top-full z-30 mt-1 flex w-64 items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm dark:border-emerald-800 dark:bg-emerald-900/30' : 'sr-only'}>
+                {link && (
+                    <>
+                        <span className="text-emerald-800 dark:text-emerald-200">{link.label}: 만들었습니다</span>
+                        <a href={link.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-emerald-700 underline dark:text-emerald-300" onClick={() => setTimeout(() => setLink(null), 0)}>
+                            열기
+                        </a>
+                    </>
+                )}
+            </div>
             {open && (
-                <ul role="menu" className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">
+                <ul id={listId} className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">
                     {items.map((i) => (
-                        <li key={i.key} role="none">
+                        <li key={i.key}>
                             <button
                                 type="button"
-                                role="menuitem"
                                 className="flex w-full items-baseline justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-surface-50 dark:hover:bg-surface-800"
                                 onClick={() => run(i)}
                             >

@@ -134,6 +134,15 @@ describe('의견·전체 공지 (시스템관리자 메뉴)', () => {
         await assertFails(setDoc(doc(withEmail('emp-1', 'e@test'), 'feedbacks/f4'), feedback({ reply: '스스로 답변' })));
         await assertFails(setDoc(doc(withEmail('emp-1', 'e@test'), 'feedbacks/f5'), feedback({ status: 'resolved' })));
     });
+    it('사진 경로는 3개 이하, 모두 작성자 본인 폴더의 파일만', async () => {
+        const me = withEmail('emp-1', 'e@test');
+        await assertSucceeds(setDoc(doc(me, 'feedbacks/p1'), feedback({ imagePaths: ['feedbacks/emp-1/1_1.jpg', 'feedbacks/emp-1/1_2.jpg', 'feedbacks/emp-1/1_3.jpg'] })));
+        await assertFails(setDoc(doc(me, 'feedbacks/p2'), feedback({ imagePaths: ['feedbacks/emp-1/a.jpg', 'feedbacks/emp-1/b.jpg', 'feedbacks/emp-1/c.jpg', 'feedbacks/emp-1/d.jpg'] })));
+        await assertFails(setDoc(doc(me, 'feedbacks/p3'), feedback({ imagePaths: ['feedbacks/someone/a.jpg'] })));
+        await assertFails(setDoc(doc(me, 'feedbacks/p4'), feedback({ imagePaths: ['https://evil.example/track.png'] })));
+        await assertFails(setDoc(doc(me, 'feedbacks/p5'), feedback({ imagePaths: ['feedbacks/emp-1/sub/a.jpg'] })));
+        await assertFails(setDoc(doc(me, 'feedbacks/p6'), feedback({ imagePaths: 'feedbacks/emp-1/a.jpg' })));
+    });
     it('의견은 시스템관리자만 읽고, 상태만 바꿀 수 있다', async () => {
         await env.withSecurityRulesDisabled(async (ctx) => {
             await setDoc(doc(ctx.firestore(), 'feedbacks/f1'), { message: 'x', status: 'unread', authorUid: 'emp-1' });

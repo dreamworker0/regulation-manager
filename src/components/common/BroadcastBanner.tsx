@@ -56,7 +56,7 @@ export function BroadcastBanner() {
                     {open && <p className="mt-2 whitespace-pre-wrap text-surface-700 dark:text-surface-200">{notice.message}</p>}
                 </div>
                 <button type="button" className="shrink-0 text-xs font-medium text-primary-700 hover:underline dark:text-primary-300" onClick={dismiss}>
-                    닫기
+                    공지 닫기
                 </button>
             </div>
         </div>

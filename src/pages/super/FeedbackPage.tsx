@@ -9,7 +9,7 @@ import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, updateDoc }
 import { db } from '../../lib/firebase';
 import { callFn, errorMessage } from '../../lib/callables';
 import { copyText, formatDateTime } from '../../lib/orgTypes';
-import { isResolved, type Feedback } from '../../lib/feedback';
+import { deleteFeedbackImages, feedbackImageUrls, isResolved, safeImagePaths, type Feedback } from '../../lib/feedback';
 import { EmptyState, Notice, PageHeader, SegmentTabs, Spinner, TrashButton } from '../../components/common/ui';
 
 type Filter = 'unread' | 'resolved' | 'all';
@@ -18,6 +18,53 @@ type Flash = { tone: 'success' | 'error'; text: string } | null;
 
 const LIST_LIMIT = 300;
 const REPLY_MAX = 3000;
+
+/** 첨부 사진 — 경로를 볼 수 있는 주소로 바꿔 작은 그림으로 보이고, 누르면 새 탭에서 원본 크기로 */
+function FeedbackImages({ paths }: { paths: string[] }) {
+    const [urls, setUrls] = useState<(string | null)[] | null>(null);
+    const [failed, setFailed] = useState(false);
+    // 주소는 받았지만 그림으로 열리지 않은 사진 (지워졌거나 깨진 파일)
+    const [broken, setBroken] = useState<Set<number>>(new Set());
+    useEffect(() => {
+        let alive = true;
+        setBroken(new Set());
+        feedbackImageUrls(paths)
+            .then((u) => alive && setUrls(u))
+            .catch(() => alive && setFailed(true));
+        return () => {
+            alive = false;
+        };
+        // 부모가 다시 그려도 같은 경로면 다시 받지 않는다
+    }, [paths.join('|')]);
+    if (failed) return <p className="mt-2 text-xs text-red-600 dark:text-red-400">첨부 사진 {paths.length}장을 불러오지 못했습니다. [새로고침]으로 다시 시도해 주세요.</p>;
+    return (
+        <ul className="mt-3 flex flex-wrap gap-2" aria-label={`첨부 사진 ${paths.length}장`}>
+            {paths.map((p, i) => {
+                const url = urls?.[i];
+                return (
+                    <li key={p}>
+                        {!urls ? (
+                            <span className="block h-24 w-24 animate-pulse rounded-lg bg-surface-100 dark:bg-surface-800" aria-hidden />
+                        ) : url && !broken.has(i) ? (
+                            <a href={url} target="_blank" rel="noopener noreferrer" className="block rounded-lg" aria-label={`첨부 사진 ${i + 1} 크게 보기 (새 탭)`}>
+                                <img
+                                    src={url}
+                                    alt=""
+                                    className="h-24 w-24 rounded-lg object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+                                    onError={() => setBroken((b) => new Set(b).add(i))}
+                                />
+                            </a>
+                        ) : (
+                            <span className="flex h-24 w-24 items-center justify-center rounded-lg border border-dashed border-surface-300 p-2 text-center text-xs text-surface-500 dark:border-surface-600 dark:text-surface-400">
+                                사진 {i + 1}을 열 수 없습니다
+                            </span>
+                        )}
+                    </li>
+                );
+            })}
+        </ul>
+    );
+}
 
 function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (next: Feedback | null) => void; setFlash: (x: Flash) => void }) {
     const [open, setOpen] = useState(false);
@@ -49,6 +96,7 @@ function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (nex
             </div>
 
             <p className="mt-3 whitespace-pre-wrap break-words text-surface-800 dark:text-surface-200">{f.message}</p>
+            {safeImagePaths(f).length > 0 && <FeedbackImages paths={safeImagePaths(f)} />}
 
             {f.reply && (
                 <div className="mt-3 rounded-xl bg-primary-50 p-3 text-sm dark:bg-primary-900/20">
@@ -93,6 +141,7 @@ function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (nex
                             if (!window.confirm('이 의견을 삭제할까요? 되돌릴 수 없습니다.')) return;
                             void run('delete', async () => {
                                 await deleteDoc(doc(db, 'feedbacks', f.id));
+                                await deleteFeedbackImages(safeImagePaths(f)); // 사진도 지운다(실패해도 의견 삭제는 끝난 것으로)
                                 onChanged(null);
                             }, '의견을 삭제했습니다.');
                         }}

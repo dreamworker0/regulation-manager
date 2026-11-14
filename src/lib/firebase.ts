@@ -1,7 +1,7 @@
 /**
  * Firebase 초기화.
  *
- * - VITE_USE_EMULATOR=true면 Auth·Firestore·Functions 에뮬레이터에 연결한다(로컬 개발·E2E).
+ * - VITE_USE_EMULATOR=true면 Auth·Firestore·Functions 에뮬레이터에 연결한다(로컬 개발·E2E). Storage는 쓰는 곳(lib/feedback)에서 연결한다.
  * - VITE_RECAPTCHA_SITE_KEY가 있으면 App Check(reCAPTCHA Enterprise)를 켠다. joinOrganization·ocrDocument 등
  *   기관 관련 함수가 App Check를 강제하므로 운영에서는 이 키가 없으면 직원 합류가 안 된다.
  *   키는 gcloud로 만들고 App Check에 등록했다(배포 안내 docs/DEPLOY.md). 사이트 키는 공개값이다.
@@ -15,7 +15,7 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-ch
 
 export const USE_EMULATOR = import.meta.env.VITE_USE_EMULATOR === 'true';
 
-const app = initializeApp({
+export const app = initializeApp({
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
     projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,

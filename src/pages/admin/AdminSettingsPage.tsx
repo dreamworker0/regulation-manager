@@ -17,7 +17,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/orgTypes';
 import { FeedbackDialog } from '../../components/common/FeedbackDialog';
 import { prepareLogo, printSize, removeOrgLogo, saveOrgLogo, useOrgLogo } from '../../lib/orgLogo';
-import { Card, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { Card, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
 
 interface OrgDoc {
     name?: string;
@@ -110,10 +110,11 @@ function LogoCard({ orgId, orgName, uid, setFlash }: { orgId: string; orgName: s
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                    <input ref={file} type="file" accept="image/png,image/jpeg" className="sr-only" id="logo-file" onChange={(e) => void pick(e.target.files?.[0])} />
-                    <label htmlFor="logo-file" className={`btn-secondary cursor-pointer ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+                    {/* 파일 칸은 숨기고 진짜 버튼이 연다 — 키보드 포커스가 보이는 버튼에 머물게 */}
+                    <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+                    <button type="button" className="btn-secondary" disabled={busy} onClick={() => file.current?.click()}>
                         {logo ? '로고 바꾸기' : '로고 올리기'}
-                    </label>
+                    </button>
                     {logo && (
                         <button type="button" className="btn-secondary" disabled={busy} onClick={() => void remove()}>
                             지우기
@@ -149,15 +150,8 @@ function WithdrawDialog({ orgId, orgName, onClose }: { orgId: string; orgName: s
     }
 
     return (
-        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="presentation" onClick={onClose}>
-            <form
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="wd-title"
-                onSubmit={submit}
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-surface-900"
-            >
+        <Modal labelledBy="wd-title" onClose={onClose}>
+            <form onSubmit={submit} className="space-y-4 p-5">
                 <h2 id="wd-title" className="text-lg font-semibold text-red-600 dark:text-red-400">서비스 해지</h2>
                 <Notice tone="warning">
                     해지하면 이 기관의 모든 직원이 규정 화면을 쓸 수 없습니다. 규정과 개정 이력은 30일 동안 보관되고, 그 안에 운영자에게 요청하면 복구할 수 있습니다.
@@ -191,7 +185,7 @@ function WithdrawDialog({ orgId, orgName, onClose }: { orgId: string; orgName: s
                     <button type="submit" className="btn-soft-red" disabled={!ready || busy}>{busy ? '처리 중…' : '해지하기'}</button>
                 </div>
             </form>
-        </div>
+        </Modal>
     );
 }
 
