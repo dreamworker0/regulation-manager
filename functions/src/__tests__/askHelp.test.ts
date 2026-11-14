@@ -19,7 +19,7 @@ jest.mock("firebase-functions/v2/https", () => {
     return { onCall: (_o: unknown, h: unknown) => h, HttpsError };
 });
 
-import { askHelp, buildPrompt, cleanHistory, parseAnswer, QUESTION_MAX } from "../handlers/callable/askHelp";
+import { askHelp, buildPrompt, cleanHistory, formatAnswer, parseAnswer, QUESTION_MAX } from "../handlers/callable/askHelp";
 
 const handler = askHelp as unknown as (req: Record<string, unknown>) => Promise<{ answer: string; sections: string[] }>;
 
@@ -53,6 +53,25 @@ describe("parseAnswer", () => {
     it("JSON이 아니면 글 그대로, 답이 비면 안내", () => {
         expect(parseAnswer("그냥 글")).toEqual({ answer: "그냥 글", sections: [] });
         expect(parseAnswer('{"answer":""}').answer).toContain("다시 물어봐");
+    });
+});
+
+describe("formatAnswer — 한 덩어리로 온 답을 줄 나누기 (2026-11-14)", () => {
+    it("문장 끝 다음의 단계 번호 앞에서 줄을 바꾼다", () => {
+        const one = "기존 규정을 처음 등록하는 방법은 다음과 같습니다. 1. 규정 목록에서 [새 규정]을 누릅니다. 2. 가져오기 화면에서 원문을 붙여넣습니다. 3. [초안에 반영]합니다.";
+        expect(formatAnswer(one)).toBe(
+            "기존 규정을 처음 등록하는 방법은 다음과 같습니다.\n1. 규정 목록에서 [새 규정]을 누릅니다.\n2. 가져오기 화면에서 원문을 붙여넣습니다.\n3. [초안에 반영]합니다.",
+        );
+    });
+
+    it("숫자 뒤 마침표(버전·날짜)와 이미 나뉜 줄은 그대로 둔다", () => {
+        expect(formatAnswer("v1.0에서 v1.1로 바뀝니다. 시행일은 2026. 11. 5.입니다.")).toBe("v1.0에서 v1.1로 바뀝니다. 시행일은 2026. 11. 5.입니다.");
+        expect(formatAnswer("요약입니다.\n\n\n\n1. 첫째\n2. 둘째")).toBe("요약입니다.\n\n1. 첫째\n2. 둘째");
+    });
+
+    it("글머리표도 나누고, JSON 답에도 적용된다", () => {
+        expect(formatAnswer("방법은 두 가지입니다. - 가져오기 - 직접 입력")).toBe("방법은 두 가지입니다.\n- 가져오기 - 직접 입력");
+        expect(parseAnswer('{"answer":"순서입니다. 1. 하나 2. 둘","sections":[]}').answer).toBe("순서입니다.\n1. 하나 2. 둘");
     });
 });
 
