@@ -34,3 +34,6 @@ export { withdrawOrganization } from "../handlers/callable/withdrawOrganization"
 // ── 접속기록 (고시 제16조) ──
 export { recordSession } from "../handlers/callable/recordSession";
 export { recordExport } from "../handlers/callable/recordExport";
+
+// ── 사용법 도우미 (설명서 기반, Gemini) ──
+export { askHelp } from "../handlers/callable/askHelp";

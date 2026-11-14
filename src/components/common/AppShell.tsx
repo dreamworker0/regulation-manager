@@ -7,7 +7,7 @@
  *   시스템관리자 메뉴 7개(차량운행일지 SuperAdminLayout과 같은 순서·배지)
  * - 직원: 아래쪽 '의견 보내기'(기관관리자는 설정에서), 기관 사용자: 본문 위 전체 공지 배너
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { collection, doc, getCountFromServer, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
@@ -16,6 +16,7 @@ import { useSessionRecord } from '../../hooks/useSessionRecord';
 import { canViewRegulation, isOthersPractice, useRegulationList } from '../../lib/regulationData';
 import { ThemeSwitch } from './ThemeSwitch';
 import { FeedbackDialog } from './FeedbackDialog';
+import { HelpChat, useHelpChatOpener, type ChatTurn } from '../help/HelpChat';
 import { BroadcastBanner } from './BroadcastBanner';
 import { printSize, useOrgLogo } from '../../lib/orgLogo';
 
@@ -163,6 +164,10 @@ export function AppShell() {
     const orgName = useOrgName(orgId);
     const [open, setOpen] = useState(false);
     const [feedbackOpen, setFeedbackOpen] = useState(false);
+    // 사용법 도우미 — 대화는 여기서 들고 있어 창을 닫았다 열어도 이어진다(이 탭에만)
+    const [chatOpen, setChatOpen] = useState(false);
+    const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+    useHelpChatOpener(useCallback(() => setChatOpen(true), []));
     const location = useLocation();
     const badges = useSuperBadges(isSuperAdmin, location.pathname);
     // 로그인 세션을 접속기록에 남긴다(IP·브라우저) — 실패해도 화면을 막지 않는다
@@ -232,9 +237,15 @@ export function AppShell() {
                         </>
                     )}
                     {orgId && (
-                        <MenuLink to="/app/help" icon={ICON.help}>
-                            사용 안내
-                        </MenuLink>
+                        <>
+                            <MenuLink to="/app/help" icon={ICON.help}>
+                                사용 안내
+                            </MenuLink>
+                            <button type="button" onClick={() => setChatOpen(true)} className="sidebar-link min-h-[44px] w-full">
+                                <Icon d={ICON.chat} />
+                                사용법 묻기
+                            </button>
+                        </>
                     )}
                     {isSuperAdmin && (
                         <>
@@ -299,6 +310,7 @@ export function AppShell() {
                     <Outlet />
                 </main>
             </div>
+            {chatOpen && orgId && <HelpChat turns={chatTurns} setTurns={setChatTurns} onClose={() => setChatOpen(false)} />}
             {feedbackOpen && user && orgId && (
                 <FeedbackDialog
                     onClose={() => setFeedbackOpen(false)}

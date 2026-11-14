@@ -43,8 +43,8 @@ const PROCESSORS: {
     {
         name: 'Google LLC (Gemini API)',
         country: '미국',
-        task: '기관 신청 시 비영리 증빙서류의 문서 유형 판별 및 기관 정보 추출(OCR)',
-        items: '비영리 증빙서류 이미지(서류에 적힌 대표자명·주소 등 포함), 신청 기관명',
+        task: '기관 신청 시 비영리 증빙서류의 문서 유형 판별 및 기관 정보 추출(OCR), 사용법 도우미 답변 생성',
+        items: '비영리 증빙서류 이미지(서류에 적힌 대표자명·주소 등 포함), 신청 기관명, 사용법 도우미에 입력한 질문과 최근 대화(저장하지 않음)',
         contact: 'https://support.google.com/policies/troubleshooter/7575787',
     },
     {
@@ -187,7 +187,7 @@ export default function PrivacyPage() {
                 </div>
                 <p className="text-xs">
                     Google Gemini API는 미국에 소재한 Google LLC가 운영하므로, 위 정보는 처리 과정에서 국외로 이전됩니다. 자세한 내용은{' '}
-                    <strong>제6조(위탁)</strong> 및 <strong>제7조(국외 이전)</strong>를 참고해 주십시오. 규정 본문은 AI 처리 대상이 아닙니다.
+                    <strong>제6조(위탁)</strong> 및 <strong>제7조(국외 이전)</strong>를 참고해 주십시오. 규정 본문은 AI 처리 대상이 아닙니다. 사용법 도우미에 입력한 질문은 답을 만들기 위해 Gemini API로 보내며, 서비스에는 저장하지 않습니다(질문에 개인정보를 적지 마십시오).
                 </p>
             </Article>
 
@@ -274,7 +274,7 @@ export default function PrivacyPage() {
                         데이터베이스(Firestore)·파일 저장소(Cloud Storage)·서버 기능(Cloud Functions)은 Google Cloud의{' '}
                         <strong>서울(asia-northeast3) 리전</strong>에서 운영되나, 운영 주체가 미국 법인이므로 국외 이전에 해당합니다.
                     </li>
-                    <li>Gemini API를 통한 증빙서류 판별은 Google의 해외 처리 시설에서 이루어질 수 있습니다.</li>
+                    <li>Gemini API를 통한 증빙서류 판별과 사용법 도우미 답변 생성은 Google의 해외 처리 시설에서 이루어질 수 있습니다.</li>
                 </ul>
                 <p className="font-medium text-surface-700 dark:text-surface-200">보유 및 이용 기간</p>
                 <p className="text-xs">위탁 목적 달성 시까지 보유하며, 회원 탈퇴 또는 기관 삭제 시 제8조에 따라 파기합니다.</p>
