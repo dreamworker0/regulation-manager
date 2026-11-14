@@ -22,10 +22,12 @@ const FeedbackPage = lazy(() => import('./pages/super/FeedbackPage'));
 const SuperAdminsPage = lazy(() => import('./pages/super/SuperAdminsPage'));
 const HealthPage = lazy(() => import('./pages/super/HealthPage'));
 const BroadcastPage = lazy(() => import('./pages/super/BroadcastPage'));
+const AccessLogPage = lazy(() => import('./pages/super/AccessLogPage'));
 const EmployeesPage = lazy(() => import('./pages/admin/EmployeesPage'));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
 const AdminStatsPage = lazy(() => import('./pages/admin/AdminStatsPage'));
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
+const AdminAccessLogPage = lazy(() => import('./pages/admin/AdminAccessLogPage'));
 // 규정
 const RegulationListPage = lazy(() => import('./pages/regulations/RegulationListPage'));
 const RegulationPage = lazy(() => import('./pages/regulations/RegulationPage'));
@@ -68,6 +70,7 @@ export default function App() {
                             <Route path="admins" element={<SuperAdminsPage />} />
                             <Route path="health" element={<HealthPage />} />
                             <Route path="notices" element={<BroadcastPage />} />
+                            <Route path="access-logs" element={<AccessLogPage />} />
                         </Route>
 
                         <Route
@@ -91,6 +94,7 @@ export default function App() {
                             <Route path="admin/dashboard" element={<RequireOrgAdmin><AdminDashboardPage /></RequireOrgAdmin>} />
                             <Route path="admin/stats" element={<RequireOrgAdmin><AdminStatsPage /></RequireOrgAdmin>} />
                             <Route path="admin/settings" element={<RequireOrgAdmin><AdminSettingsPage /></RequireOrgAdmin>} />
+                            <Route path="admin/access-logs" element={<RequireOrgAdmin><AdminAccessLogPage /></RequireOrgAdmin>} />
                         </Route>
 
                         {/* 알림톡·이메일의 기관 신청 심사 링크 */}

@@ -15,6 +15,11 @@ import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 /** 보관 기간 — 변경 로그(auditLog 트리거)와 같은 1년 */
 export const RETENTION_DAYS = 365;
 
+/** 보관 만료 시각 — Firestore TTL(firestore.indexes.json fieldOverrides)이 이 값이 지나면 지운다 */
+export function auditExpiresAt(): Timestamp {
+    return Timestamp.fromMillis(Date.now() + RETENTION_DAYS * 24 * 60 * 60 * 1000);
+}
+
 /** 기관에 속하지 않는 계정(주로 superAdmin) — auditLog 트리거와 같은 규약 */
 export const SYSTEM_ORG_ID = "__system__";
 

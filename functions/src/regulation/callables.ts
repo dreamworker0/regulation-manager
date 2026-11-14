@@ -13,6 +13,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { randomUUID } from "crypto";
 import { db } from "../core/firebase";
 import { wrapCallableHandler } from "../utils/helpers";
+import { auditExpiresAt } from "../services/audit/writeAuditEntry";
 import { actorOf, canViewSync, requireEditor, requireOrgAdmin, type Actor } from "./access";
 import {
     getRegulation,
@@ -204,9 +205,14 @@ export const setRegulationEditors = onCall(
                     action: "regulation.setEditors",
                     organizationId: orgId,
                     regId,
+                    // 접속기록 화면이 제목을 바로 보여 주도록 — 규정이 나중에 지워져도 무엇이었는지 남는다
+                    regTitle: snap.get("name") ?? null,
                     actorUid: actor.uid,
                     editorUids: uids,
                     createdAt: FieldValue.serverTimestamp(),
+                    // 접속기록 공통 규약(writeAuditEntry)과 같은 시각·보관 필드
+                    at: FieldValue.serverTimestamp(),
+                    expiresAt: auditExpiresAt(),
                 });
             });
             return { ok: true };
@@ -257,10 +263,15 @@ export const setRegulationViewers = onCall(
                     action: "regulation.setViewers",
                     organizationId: orgId,
                     regId,
+                    // 접속기록 화면이 제목을 바로 보여 주도록 — 규정이 나중에 지워져도 무엇이었는지 남는다
+                    regTitle: snap.get("name") ?? null,
                     actorUid: actor.uid,
                     visibility,
                     viewerUids: uids,
                     createdAt: FieldValue.serverTimestamp(),
+                    // 접속기록 공통 규약(writeAuditEntry)과 같은 시각·보관 필드
+                    at: FieldValue.serverTimestamp(),
+                    expiresAt: auditExpiresAt(),
                 });
             });
             return { ok: true };

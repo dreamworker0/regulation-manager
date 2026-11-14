@@ -29,3 +29,6 @@ export { onUserDelete } from "../handlers/triggers/onUserDelete";
 
 // ── 기관관리자 설정 ──
 export { withdrawOrganization } from "../handlers/callable/withdrawOrganization";
+
+// ── 접속기록 (고시 제16조) ──
+export { recordSession } from "../handlers/callable/recordSession";

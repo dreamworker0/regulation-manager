@@ -243,3 +243,30 @@ describe('규정 공개 범위 (지정한 직원만)', () => {
         await assertSucceeds(getDocs(query(collection(employee(), `${REG}/commits`), where('status', '==', 'COMMITTED'))));
     });
 });
+
+describe('접속기록 (auditLogs) — 서버만 쓰고, 기관관리자는 자기 기관 것만 읽는다', () => {
+    const seed = () =>
+        env.withSecurityRulesDisabled(async (ctx) => {
+            const db = ctx.firestore();
+            await setDoc(doc(db, 'auditLogs/session_emp-1_aaaaaaaa'), { organizationId: ORG, action: 'login', actorUid: 'emp-1', at: new Date() });
+            await setDoc(doc(db, 'auditLogs/session_x_bbbbbbbb'), { organizationId: 'org-b', action: 'login', actorUid: 'x', at: new Date() });
+        });
+    it('기관관리자는 자기 기관 기록을 기관으로 걸러 조회한다', async () => {
+        await seed();
+        await assertSucceeds(getDocs(query(collection(admin(), 'auditLogs'), where('organizationId', '==', ORG))));
+        await assertSucceeds(getDoc(doc(admin(), 'auditLogs/session_emp-1_aaaaaaaa')));
+    });
+    it('다른 기관 기록·거르지 않은 조회·직원·비로그인은 거부', async () => {
+        await seed();
+        await assertFails(getDoc(doc(admin(), 'auditLogs/session_x_bbbbbbbb')));
+        await assertFails(getDocs(collection(admin(), 'auditLogs')));
+        await assertFails(getDocs(query(collection(employee(), 'auditLogs'), where('organizationId', '==', ORG))));
+        await assertFails(getDoc(doc(anon(), 'auditLogs/session_emp-1_aaaaaaaa')));
+    });
+    it('시스템관리자는 전체를 읽고, 누구도 직접 쓰지 못한다', async () => {
+        await seed();
+        await assertSucceeds(getDocs(collection(as('super-1', 'superAdmin', ''), 'auditLogs')));
+        await assertFails(setDoc(doc(admin(), 'auditLogs/fake'), { organizationId: ORG, action: 'login' }));
+        await assertFails(deleteDoc(doc(admin(), 'auditLogs/session_emp-1_aaaaaaaa')));
+    });
+});
