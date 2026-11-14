@@ -10,6 +10,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { PageHeader } from '../components/common/ui';
 import { PracticeStartButton } from '../components/regulation/Practice';
+import { FlowDiagram, Shot, TimelineDiagram } from '../components/help/HelpVisuals';
 
 const SECTIONS = [
     { id: 'concepts', title: '처음 알아 둘 개념' },
@@ -103,12 +104,10 @@ export default function HelpPage() {
                         <dt className="font-semibold text-surface-900 dark:text-surface-100">단순 정정</dt>
                         <dd>확정본의 오탈자·띄어쓰기만, 새 버전 없이 고칩니다. 뜻이 바뀌는 수정은 개정으로 합니다.</dd>
                     </dl>
-                    <div className="rounded-xl bg-surface-50 p-4 text-sm dark:bg-surface-800/60">
-                        <p className="mb-1 font-semibold text-surface-900 dark:text-surface-100">일의 흐름</p>
-                        <p>
-                            ① 초안 작성(<B>규정 편집</B>·<B>가져오기</B>) → <B>신구대비</B>로 대비표를 만들어 결재·의결 → ② <B>검토·확정</B> → <B>규정 보기</B>에서 확인
-                        </p>
-                    </div>
+                    <H3>일의 흐름</H3>
+                    <FlowDiagram />
+                    <H3>버전과 조회 기준일</H3>
+                    <TimelineDiagram />
                 </Section>
 
                 <Section id="staff" title="직원: 규정 찾아보기">
@@ -132,6 +131,27 @@ export default function HelpPage() {
                             Google 문서로도 엽니다.
                         </li>
                     </Ul>
+                    <Shot
+                        src="/help/view.jpg"
+                        alt="규정 보기 화면"
+                        items={[
+                            <>
+                                <B>조회 기준일</B> — 이 날짜에 시행 중인 버전이 보입니다.
+                            </>,
+                            <>
+                                <B>목차</B> — 누르면 그 조문으로 이동합니다.
+                            </>,
+                            <>
+                                <B>검색</B> — 이 규정 안에서 번호·제목·본문을 찾습니다.
+                            </>,
+                            <>
+                                <B>HWPX 저장</B> — 한글 파일로 받습니다. 옆 ▾에서 다른 형식을 고릅니다.
+                            </>,
+                            <>
+                                <B>개정 작업</B> — 편집 권한이 있는 사람에게만 보입니다.
+                            </>,
+                        ]}
+                    />
                     <H3>바뀐 내용 보기</H3>
                     <Ul>
                         <li>
@@ -141,6 +161,16 @@ export default function HelpPage() {
                             <B>신구대비</B>: 두 버전을 골라 현행·개정안을 나란히 비교합니다.
                         </li>
                     </Ul>
+                    <Shot
+                        src="/help/history.jpg"
+                        alt="개정이력 화면"
+                        items={[
+                            <>버전을 고르면 오른쪽에 승인일·시행일·사유와 바뀐 조문이 나옵니다.</>,
+                            <>
+                                <B>이 버전으로 초안 복원</B> — 예전 버전 내용으로 되돌리는 개정을 준비할 때(편집 권한자).
+                            </>,
+                        ]}
+                    />
                     <p className="text-sm text-surface-500 dark:text-surface-400">
                         불편한 점이나 오류는 왼쪽 아래 <B>의견 보내기</B>(기관관리자는 <B>설정</B>)로 운영자에게 알려 주세요. 화면 캡처를 3장까지 붙일 수 있습니다.
                     </p>
@@ -169,6 +199,20 @@ export default function HelpPage() {
                             <B>검토·확정</B>에서 <B>기준본 이관</B>을 고르고, 승인일·시행일·원본 출처를 넣은 뒤 원본과 대조했다고 체크하고 <B>기준본 등록</B>.
                         </li>
                     </Ol>
+                    <Shot
+                        src="/help/import.jpg"
+                        alt="가져오기 화면"
+                        items={[
+                            <>한글 파일의 규정 본문을 복사해 붙여넣습니다.</>,
+                            <>장·조·항·부칙이 자동으로 나뉜 결과를 확인합니다.</>,
+                            <>
+                                <B>기존 초안과 비교하기</B>로 무엇이 들어갈지 봅니다.
+                            </>,
+                            <>
+                                <B>초안에 반영</B>을 누르면 작업 초안에 들어갑니다.
+                            </>,
+                        ]}
+                    />
                     <H3>개정하기</H3>
                     <Ol>
                         <li>
@@ -183,6 +227,52 @@ export default function HelpPage() {
                             <B>개정 확정</B>.
                         </li>
                     </Ol>
+                    <Shot
+                        src="/help/edit.jpg"
+                        alt="규정 편집 화면"
+                        items={[
+                            <>고칠 조문을 고릅니다.</>,
+                            <>
+                                <B>새 조항</B>으로 조문을 추가합니다.
+                            </>,
+                            <>본문을 고칩니다.</>,
+                            <>
+                                <B>초안 저장</B> — 메뉴에 &lsquo;확정 대기&rsquo;가 표시됩니다.
+                            </>,
+                        ]}
+                    />
+                    <Shot
+                        src="/help/compare.jpg"
+                        alt="신구대비 화면"
+                        items={[
+                            <>
+                                <B>현행</B>: 비교 기준 버전
+                            </>,
+                            <>
+                                <B>개정안</B>: 확정 전이면 &lsquo;작업 초안&rsquo;을 고릅니다.
+                            </>,
+                            <>
+                                <B>HWPX 저장</B> — 결재·이사회에 붙일 가로 표로 받습니다.
+                            </>,
+                            <>바뀐 줄이 붉은색(현행)·초록색(개정안)으로 표시됩니다.</>,
+                        ]}
+                    />
+                    <Shot
+                        src="/help/commit.jpg"
+                        alt="검토·확정 화면"
+                        items={[
+                            <>
+                                <B>변경사항 비교하기</B>로 바뀐 것만 확인합니다.
+                            </>,
+                            <>수정·신설·삭제된 조문 목록</>,
+                            <>
+                                <B>시행일</B> — 직전 버전의 시행일보다 뒤여야 합니다.
+                            </>,
+                            <>
+                                사유·승인 근거를 넣고 <B>개정 확정</B>.
+                            </>,
+                        ]}
+                    />
                     <H3>오탈자만 고칠 때</H3>
                     <p>
                         <B>단순 정정</B>에서 제목·본문·비고의 오탈자를 고칩니다. 버전·시행일은 그대로입니다.
@@ -218,6 +308,21 @@ export default function HelpPage() {
                             <B>보관</B>: 더 쓰지 않는 규정은 보관합니다(읽기 전용, 되돌릴 수 있음). <B>삭제</B>는 확정본이 없는 규정만 이름을 입력해 할 수 있습니다.
                         </li>
                     </Ul>
+                    <Shot
+                        src="/help/settings.jpg"
+                        alt="관리·설정 화면"
+                        items={[
+                            <>
+                                <B>편집자</B> — 이 규정을 고치고 확정할 직원
+                            </>,
+                            <>
+                                <B>공개 범위</B> — 전체 직원 또는 지정한 직원만
+                            </>,
+                            <>
+                                <B>보관</B> — 더 쓰지 않는 규정 정리(되돌릴 수 있음)
+                            </>,
+                        ]}
+                    />
                     <H3>정기 점검</H3>
                     <Ul>
                         <li>
