@@ -26,3 +26,6 @@ export { joinOrganization } from "../handlers/callable/joinOrganization";
 export { regenerateInviteCode } from "../handlers/callable/regenerateInviteCode";
 export { setCustomClaims } from "../handlers/triggers/setCustomClaims";
 export { onUserDelete } from "../handlers/triggers/onUserDelete";
+
+// ── 기관관리자 설정 ──
+export { withdrawOrganization } from "../handlers/callable/withdrawOrganization";

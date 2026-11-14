@@ -9,7 +9,8 @@
  * 기관을 펼치면 소속 사용자(역할 변경·기관에서 제거)와 규정 수를 보여준다.
  * 쓰기 경로 (Rules: superAdmin은 organizations·users update 허용)
  * - 기관 정보 수정: organizations/{id} {name, address}
- * - 삭제: {status:'deleted', deletedAt, deletedBy:'superAdmin'} / 복구: {status:'approved', deletedAt:null}
+ * - 삭제: {status:'deleted', deletedAt, deletedBy:'superAdmin'} / 복구: {status:'approved'} + 삭제·해지 표시 필드 제거
+ * - 기관관리자의 서비스 해지(withdrawOrganization)도 같은 모양(deletedBy:'admin' + withdrawReason)이라 여기서 같이 복구한다
  * - 역할 변경: users/{uid} {role} / 기관에서 제거: users/{uid} {organizationId:null, role:'employee'}
  *   → setCustomClaims 트리거가 클레임을 맞추고, 규정 편집자 목록에서도 뺀다.
  * - 안내 재발송: sendApprovalEmail, sendManualApprovalAlimtalk / 초대 코드 재발급: regenerateInviteCode
@@ -39,7 +40,17 @@ type Tab = 'active' | 'inactive' | 'deleted';
 interface OrgRow extends Organization {
     deletedAt?: Timestamp | null;
     deletedBy?: string;
+    /** 기관관리자가 설정 › 서비스 해지로 지운 경우 (withdrawOrganization) */
+    withdrawReason?: string;
+    withdrawReasonDetail?: string;
 }
+
+const WITHDRAW_REASON_LABEL: Record<string, string> = {
+    no_longer_needed: '더 이상 필요하지 않음',
+    too_difficult: '사용하기 어려움',
+    missing_features: '필요한 기능이 없음',
+    other: '기타',
+};
 
 const RESTORE_DAYS = 30;
 const LIST_LIMIT = 500;
@@ -126,6 +137,11 @@ function OrgCard({
                 <span className="badge-neutral">{formatDateTime(org.approvedAt ?? org.createdAt)}</span>
                 {org.inviteCode && tab !== 'deleted' && <span className="badge-primary font-mono">{org.inviteCode}</span>}
                 {tab === 'deleted' && <span className="badge-danger">복구 가능 {left}일 남음</span>}
+                {tab === 'deleted' && org.deletedBy === 'admin' && (
+                    <span className="badge-warning" title={org.withdrawReasonDetail || undefined}>
+                        기관이 해지 · {WITHDRAW_REASON_LABEL[org.withdrawReason ?? ''] ?? '사유 없음'}
+                    </span>
+                )}
             </div>
 
             {open && (
@@ -287,7 +303,7 @@ function OrgCard({
                                 disabled={busy !== null}
                                 onClick={() => {
                                     if (!window.confirm(`${org.name} 기관을 복구할까요?`)) return;
-                                    void act('restore', () => updateDoc(doc(db, 'organizations', org.id), { status: 'approved', deletedAt: deleteField(), deletedBy: deleteField() }), '기관을 복구했습니다.', true);
+                                    void act('restore', () => updateDoc(doc(db, 'organizations', org.id), { status: 'approved', deletedAt: deleteField(), deletedBy: deleteField(), withdrawnBy: deleteField(), withdrawReason: deleteField(), withdrawReasonDetail: deleteField() }), '기관을 복구했습니다.', true);
                                 }}
                             >
                                 기관 복구

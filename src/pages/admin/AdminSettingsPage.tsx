@@ -1,0 +1,274 @@
+/**
+ * 설정 — 기관관리자 (차량운행일지 Settings에서 규정 서비스에 맞는 항목만 이식)
+ *
+ * [기관 관리] 기관 정보: 기관명(바꿀 수 없음), 주소(비어 있을 때만), 관리자 이메일·전화번호
+ * [앱 정보]   의견 보내기 (기관명·주소 변경 요청도 여기로)
+ * [내 계정]   이름·이메일, 로그아웃
+ * [기관 정보·해지] 기관 ID·상태·등록일, 서비스 해지(withdrawOrganization — 30일 안 복구 가능)
+ *
+ * 차량 전용(출발지·공휴일·기능 토글·결재 라인)은 뺐다. 이 서비스에는 아직 기관별로 켜고 끌 기능이 없다.
+ */
+import { useEffect, useState } from 'react';
+import { doc, getDoc, updateDoc, type Timestamp } from 'firebase/firestore';
+import { db } from '../../lib/firebase';
+import { callFn, errorMessage } from '../../lib/callables';
+import { useAuth } from '../../hooks/useAuth';
+import { formatDateTime } from '../../lib/orgTypes';
+import { FeedbackDialog } from '../../components/common/FeedbackDialog';
+import { Card, Notice, PageHeader, Spinner } from '../../components/common/ui';
+
+interface OrgDoc {
+    name?: string;
+    address?: string;
+    adminEmail?: string;
+    phone?: string;
+    status?: string;
+    createdAt?: Timestamp | null;
+    approvedAt?: Timestamp | null;
+}
+
+const REASONS = [
+    { key: 'no_longer_needed', label: '더 이상 필요하지 않음' },
+    { key: 'too_difficult', label: '사용하기 어려움' },
+    { key: 'missing_features', label: '필요한 기능이 없음' },
+    { key: 'other', label: '기타' },
+] as const;
+
+/** 010-1234-5678 형태로 */
+function formatPhone(v: string) {
+    const d = v.replace(/\D/g, '').slice(0, 11);
+    if (d.length < 4) return d;
+    if (d.startsWith('02')) return d.length <= 5 ? `${d.slice(0, 2)}-${d.slice(2)}` : d.length <= 9 ? `${d.slice(0, 2)}-${d.slice(2, 5)}-${d.slice(5)}` : `${d.slice(0, 2)}-${d.slice(2, 6)}-${d.slice(6)}`;
+    if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
+    return d.length <= 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+    return (
+        <section className="space-y-3">
+            <h2 className="text-sm font-semibold text-surface-500 dark:text-surface-400">{title}</h2>
+            {children}
+        </section>
+    );
+}
+
+function WithdrawDialog({ orgId, orgName, onClose }: { orgId: string; orgName: string; onClose: () => void }) {
+    const [reason, setReason] = useState<(typeof REASONS)[number]['key'] | ''>('');
+    const [detail, setDetail] = useState('');
+    const [confirm, setConfirm] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const ready = reason && (reason !== 'other' || detail.trim()) && confirm.trim() === orgName.trim();
+
+    async function submit(e: React.FormEvent) {
+        e.preventDefault();
+        setBusy(true);
+        setError('');
+        try {
+            await callFn('withdrawOrganization', { organizationId: orgId, reason, reasonDetail: detail.trim(), confirmName: confirm.trim() });
+            // 기관 상태가 바뀌면 가드가 "소속 기관이 삭제되었습니다" 화면으로 바꾼다
+            window.location.assign('/app');
+        } catch (err) {
+            setError(errorMessage(err));
+            setBusy(false);
+        }
+    }
+
+    return (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 p-4 sm:items-center" role="presentation" onClick={onClose}>
+            <form
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="wd-title"
+                onSubmit={submit}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-surface-900"
+            >
+                <h2 id="wd-title" className="text-lg font-semibold text-red-600 dark:text-red-400">서비스 해지</h2>
+                <Notice tone="warning">
+                    해지하면 이 기관의 모든 직원이 규정 화면을 쓸 수 없습니다. 규정과 개정 이력은 30일 동안 보관되고, 그 안에 운영자에게 요청하면 복구할 수 있습니다.
+                </Notice>
+                <fieldset className="space-y-2">
+                    <legend className="mb-1 text-sm font-semibold text-surface-800 dark:text-surface-200">해지 사유</legend>
+                    {REASONS.map((r) => (
+                        <label key={r.key} className="flex items-center gap-2 text-sm text-surface-700 dark:text-surface-300">
+                            <input type="radio" name="reason" value={r.key} checked={reason === r.key} onChange={() => setReason(r.key)} />
+                            {r.label}
+                        </label>
+                    ))}
+                    {reason && (
+                        <textarea
+                            className="input min-h-[80px]"
+                            maxLength={500}
+                            placeholder={reason === 'other' ? '사유를 적어 주세요 (필수)' : '더 알려 주실 내용이 있으면 적어 주세요 (선택)'}
+                            value={detail}
+                            onChange={(e) => setDetail(e.target.value)}
+                            aria-label="상세 사유"
+                        />
+                    )}
+                </fieldset>
+                <label className="block text-sm text-surface-700 dark:text-surface-300">
+                    확인을 위해 기관명 <strong>{orgName}</strong>을(를) 그대로 입력하세요.
+                    <input className="input mt-1" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />
+                </label>
+                {error && <Notice tone="error">{error}</Notice>}
+                <div className="flex justify-end gap-2">
+                    <button type="button" className="btn-secondary" onClick={onClose}>취소</button>
+                    <button type="submit" className="btn-soft-red" disabled={!ready || busy}>{busy ? '처리 중…' : '해지하기'}</button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+export default function AdminSettingsPage() {
+    const { orgId, user, userDoc, signOut } = useAuth();
+    const [org, setOrg] = useState<OrgDoc | null>(null);
+    const [form, setForm] = useState({ address: '', adminEmail: '', phone: '' });
+    const [saving, setSaving] = useState(false);
+    const [flash, setFlash] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+    const [feedbackOpen, setFeedbackOpen] = useState(false);
+    const [withdrawOpen, setWithdrawOpen] = useState(false);
+
+    useEffect(() => {
+        if (!orgId) return;
+        getDoc(doc(db, 'organizations', orgId))
+            .then((s) => {
+                const d = (s.data() ?? {}) as OrgDoc;
+                setOrg(d);
+                setForm({ address: d.address ?? '', adminEmail: d.adminEmail ?? '', phone: d.phone ?? '' });
+            })
+            .catch((e) => setFlash({ tone: 'error', text: errorMessage(e) }));
+    }, [orgId]);
+
+    useEffect(() => {
+        if (flash?.tone !== 'success') return;
+        const t = setTimeout(() => setFlash(null), 3000);
+        return () => clearTimeout(t);
+    }, [flash]);
+
+    if (!org || !orgId) return <Spinner />;
+
+    const addressLocked = !!org.address;
+    const dirty = (!addressLocked && form.address.trim() !== (org.address ?? '')) || form.adminEmail.trim() !== (org.adminEmail ?? '') || form.phone !== (org.phone ?? '');
+
+    async function save(e: React.FormEvent) {
+        e.preventDefault();
+        const email = form.adminEmail.trim();
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setFlash({ tone: 'error', text: '관리자 이메일 형식이 올바르지 않습니다.' });
+            return;
+        }
+        setSaving(true);
+        try {
+            const patch: Record<string, string> = { adminEmail: email, phone: form.phone };
+            if (!addressLocked) patch.address = form.address.trim();
+            await updateDoc(doc(db, 'organizations', orgId!), patch);
+            setOrg((o) => ({ ...o!, ...patch }));
+            setFlash({ tone: 'success', text: '저장되었습니다.' });
+        } catch (err) {
+            setFlash({ tone: 'error', text: errorMessage(err) });
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    const statusLabel = org.status === 'approved' ? '승인됨' : org.status === 'deleted' ? '해지됨' : org.status ?? '-';
+
+    return (
+        <div className="max-w-3xl">
+            <PageHeader title="설정" subtitle="기관 정보와 계정을 관리합니다." />
+            {flash && <div className="mb-4"><Notice tone={flash.tone}>{flash.text}</Notice></div>}
+
+            <div className="space-y-8">
+                <Section title="기관 관리">
+                    <Card>
+                        <form onSubmit={save} className="space-y-4">
+                            <h3 className="font-semibold text-surface-900 dark:text-surface-100">🏢 기관 정보</h3>
+                            <label className="block text-sm text-surface-700 dark:text-surface-300">
+                                기관명
+                                <input className="input mt-1" value={org.name ?? ''} disabled />
+                            </label>
+                            <label className="block text-sm text-surface-700 dark:text-surface-300">
+                                주소
+                                <input className="input mt-1" value={addressLocked ? org.address : form.address} disabled={addressLocked} placeholder="기관 주소" onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                            </label>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <label className="block text-sm text-surface-700 dark:text-surface-300">
+                                    관리자 이메일
+                                    <input type="email" className="input mt-1" value={form.adminEmail} placeholder="안내를 받을 이메일" onChange={(e) => setForm({ ...form, adminEmail: e.target.value })} />
+                                </label>
+                                <label className="block text-sm text-surface-700 dark:text-surface-300">
+                                    전화번호
+                                    <input type="tel" className="input mt-1" value={form.phone} placeholder="010-0000-0000" onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })} />
+                                </label>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <button type="button" className="text-sm text-primary-600 underline underline-offset-2 dark:text-primary-400" onClick={() => setFeedbackOpen(true)}>
+                                    기관명·주소를 바꾸려면 운영자에게 요청하세요
+                                </button>
+                                <button type="submit" className="btn-primary" disabled={!dirty || saving}>
+                                    {saving ? '저장 중…' : '변경사항 저장'}
+                                </button>
+                            </div>
+                        </form>
+                    </Card>
+                </Section>
+
+                <Section title="앱 정보">
+                    <Card>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="min-w-0 flex-1">
+                                <h3 className="font-semibold text-surface-900 dark:text-surface-100">💬 운영자에게 의견 보내기</h3>
+                                <p className="text-sm text-surface-500 dark:text-surface-400">불편한 점, 바라는 기능, 오류를 알려 주세요. 답변은 메일로 받습니다.</p>
+                            </div>
+                            <button type="button" className="btn-secondary" onClick={() => setFeedbackOpen(true)}>의견 보내기</button>
+                        </div>
+                    </Card>
+                </Section>
+
+                <Section title="내 계정">
+                    <Card>
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="min-w-0 flex-1">
+                                <p className="font-semibold text-surface-900 dark:text-surface-100">{userDoc?.name || user?.displayName || '이름 없음'}</p>
+                                <p className="text-sm text-surface-500 dark:text-surface-400">{user?.email} · Google 계정으로 로그인</p>
+                            </div>
+                            <button type="button" className="btn-secondary" onClick={() => void signOut()}>로그아웃</button>
+                        </div>
+                    </Card>
+                </Section>
+
+                <Section title="기관 정보 · 해지">
+                    <Card>
+                        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+                            <dt className="text-surface-500 dark:text-surface-400">기관 ID</dt>
+                            <dd className="select-all font-mono text-surface-800 dark:text-surface-200">{orgId}</dd>
+                            <dt className="text-surface-500 dark:text-surface-400">상태</dt>
+                            <dd className="text-surface-800 dark:text-surface-200">{statusLabel}</dd>
+                            <dt className="text-surface-500 dark:text-surface-400">등록일</dt>
+                            <dd className="text-surface-800 dark:text-surface-200">{formatDateTime(org.approvedAt ?? org.createdAt)}</dd>
+                        </dl>
+                    </Card>
+                    <Card className="border-red-200 dark:border-red-900/60">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="min-w-0 flex-1">
+                                <h3 className="font-semibold text-red-600 dark:text-red-400">서비스 해지</h3>
+                                <p className="text-sm text-surface-500 dark:text-surface-400">기관의 서비스 이용을 끝냅니다. 30일 안에는 운영자에게 요청해 복구할 수 있습니다.</p>
+                            </div>
+                            <button type="button" className="btn-soft-red" onClick={() => setWithdrawOpen(true)}>해지하기</button>
+                        </div>
+                    </Card>
+                </Section>
+            </div>
+
+            {feedbackOpen && user && (
+                <FeedbackDialog
+                    onClose={() => setFeedbackOpen(false)}
+                    who={{ uid: user.uid, email: user.email ?? '', name: userDoc?.name || user.displayName || '', orgId, orgName: org.name ?? '' }}
+                />
+            )}
+            {withdrawOpen && <WithdrawDialog orgId={orgId} orgName={org.name ?? ''} onClose={() => setWithdrawOpen(false)} />}
+        </div>
+    );
+}
