@@ -20,6 +20,7 @@ import { prepareLogo, printSize, removeOrgLogo, saveOrgLogo, useOrgLogo } from '
 import { isGoogleDocsExportEnabled } from '../../lib/exportGoogleDocs';
 import { formatPhoneNumber } from '../../lib/imageFile';
 import { Card, Modal, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 interface OrgDoc {
     name?: string;
@@ -118,7 +119,7 @@ function LogoCard({ orgId, orgName, uid, setFlash }: { orgId: string; orgName: s
     }
 
     async function remove() {
-        if (!window.confirm('출력 로고를 지울까요? 이후 출력물에는 기관명만 들어갑니다.')) return;
+        if (!await confirmDialog({ title: '출력 로고를 지울까요?', body: '이후 출력물에는 기관명만 들어갑니다.', confirmLabel: '지우기', danger: true })) return;
         setBusy(true);
         try {
             await removeOrgLogo(orgId);

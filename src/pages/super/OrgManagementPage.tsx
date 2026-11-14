@@ -35,6 +35,7 @@ import { callFn, errorMessage } from '../../lib/callables';
 import { useAuth } from '../../hooks/useAuth';
 import { copyText, formatDateTime, type MemberDoc, type Organization } from '../../lib/orgTypes';
 import { EmptyState, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 type Tab = 'active' | 'inactive' | 'deleted';
 interface OrgRow extends Organization {
@@ -204,9 +205,9 @@ function OrgCard({
                                             className="input w-auto py-1.5"
                                             value={m.role === 'admin' ? 'admin' : 'employee'}
                                             disabled={busy !== null || m.id === user?.uid || m.role === 'superAdmin'}
-                                            onChange={(e) => {
+                                            onChange={async (e) => {
                                                 const role = e.target.value as 'admin' | 'employee';
-                                                if (!window.confirm(`${m.name || m.email}의 역할을 ${role === 'admin' ? '기관관리자' : '직원'}(으)로 바꿀까요?`)) return;
+                                                if (!await confirmDialog({ title: `${m.name || m.email}의 역할을 ${role === 'admin' ? '기관관리자' : '직원'}(으)로 바꿀까요?`, confirmLabel: '역할 변경' })) return;
                                                 void act(`role-${m.id}`, async () => {
                                                     await updateDoc(doc(db, 'users', m.id), { role, lastEditedByUid: user!.uid, lastEditedAt: serverTimestamp() });
                                                     setMembers((prev) => prev!.map((x) => (x.id === m.id ? { ...x, role } : x)));
@@ -222,8 +223,8 @@ function OrgCard({
                                             aria-label={`${m.name || m.email} 기관에서 제거`}
                                             title="기관에서 제거"
                                             disabled={busy !== null || m.role === 'superAdmin'}
-                                            onClick={() => {
-                                                if (!window.confirm(`${m.name || m.email}을(를) 이 기관에서 제거할까요?\n초대 코드로 다시 가입할 수 있습니다.`)) return;
+                                            onClick={async () => {
+                                                if (!await confirmDialog({ title: `${m.name || m.email}을(를) 이 기관에서 제거할까요?`, body: '초대 코드로 다시 가입할 수 있습니다.', confirmLabel: '제거', danger: true })) return;
                                                 void act(`rm-${m.id}`, async () => {
                                                     await updateDoc(doc(db, 'users', m.id), { organizationId: null, role: 'employee', lastEditedByUid: user!.uid, lastEditedAt: serverTimestamp() });
                                                     setMembers((prev) => prev!.filter((x) => x.id !== m.id));
@@ -274,8 +275,8 @@ function OrgCard({
                                     type="button"
                                     className="btn-secondary btn-sm"
                                     disabled={busy !== null}
-                                    onClick={() => {
-                                        if (!window.confirm('초대 코드를 새로 발급할까요? 이전 코드는 더 이상 쓸 수 없습니다.')) return;
+                                    onClick={async () => {
+                                        if (!await confirmDialog({ title: '초대 코드를 새로 발급할까요?', body: '이전 코드는 더 이상 쓸 수 없습니다.', confirmLabel: '새로 발급' })) return;
                                         void act('regen', () => callFn('regenerateInviteCode', { organizationId: org.id }), '초대 코드를 새로 발급했습니다.', true);
                                     }}
                                 >
@@ -288,8 +289,8 @@ function OrgCard({
                                     type="button"
                                     className="btn-soft-red btn-sm ml-auto"
                                     disabled={busy !== null}
-                                    onClick={() => {
-                                        if (!window.confirm(`${org.name} 기관을 삭제할까요?\n\n• ${RESTORE_DAYS}일 안에는 복구할 수 있습니다.\n• ${RESTORE_DAYS}일이 지나면 규정·사용자 정보·신청 서류가 모두 파기되어 되돌릴 수 없습니다.\n• 소속 사용자는 지금부터 규정 화면에 접근할 수 없습니다.`)) return;
+                                    onClick={async () => {
+                                        if (!await confirmDialog({ title: `${org.name} 기관을 삭제할까요?`, body: `• ${RESTORE_DAYS}일 안에는 복구할 수 있습니다.\n• ${RESTORE_DAYS}일이 지나면 규정·사용자 정보·신청 서류가 모두 파기되어 되돌릴 수 없습니다.\n• 소속 사용자는 지금부터 규정 화면에 접근할 수 없습니다.`, confirmLabel: '기관 삭제', danger: true })) return;
                                         void act('del', () => updateDoc(doc(db, 'organizations', org.id), { status: 'deleted', deletedAt: serverTimestamp(), deletedBy: 'superAdmin' }), '기관을 삭제했습니다. 30일 안에 복구할 수 있습니다.', true);
                                     }}
                                 >
@@ -301,8 +302,8 @@ function OrgCard({
                                 type="button"
                                 className="btn-primary btn-sm"
                                 disabled={busy !== null}
-                                onClick={() => {
-                                    if (!window.confirm(`${org.name} 기관을 복구할까요?`)) return;
+                                onClick={async () => {
+                                    if (!await confirmDialog({ title: `${org.name} 기관을 복구할까요?`, confirmLabel: '복구' })) return;
                                     void act('restore', () => updateDoc(doc(db, 'organizations', org.id), { status: 'approved', deletedAt: deleteField(), deletedBy: deleteField(), withdrawnBy: deleteField(), withdrawReason: deleteField(), withdrawReasonDetail: deleteField() }), '기관을 복구했습니다.', true);
                                 }}
                             >

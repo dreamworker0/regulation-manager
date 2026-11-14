@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ConfirmHost } from './components/common/ConfirmDialog';
 import { AuthProvider } from './hooks/useAuth';
 import { AppShell } from './components/common/AppShell';
 import { RequireAuth, RequireOrg, RequireOrgAdmin, RequireSuperAdmin } from './components/common/guards';
@@ -104,6 +105,7 @@ export default function App() {
                         <Route path="*" element={<Navigate to="/" replace />} />
                     </Routes>
                 </Suspense>
+                <ConfirmHost />
             </BrowserRouter>
         </AuthProvider>
     );

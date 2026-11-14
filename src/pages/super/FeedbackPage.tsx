@@ -11,6 +11,7 @@ import { callFn, errorMessage } from '../../lib/callables';
 import { copyText, formatDateTime } from '../../lib/orgTypes';
 import { deleteFeedbackImages, feedbackImageUrls, isResolved, safeImagePaths, type Feedback } from '../../lib/feedback';
 import { EmptyState, Notice, PageHeader, SegmentTabs, Spinner, TrashButton } from '../../components/common/ui';
+import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 type Filter = 'unread' | 'resolved' | 'all';
 type View = 'person' | 'time';
@@ -137,8 +138,8 @@ function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (nex
                     <TrashButton
                         label="의견 삭제"
                         disabled={busy !== null}
-                        onClick={() => {
-                            if (!window.confirm('이 의견을 삭제할까요? 되돌릴 수 없습니다.')) return;
+                        onClick={async () => {
+                            if (!await confirmDialog({ title: '이 의견을 삭제할까요?', body: '되돌릴 수 없습니다.', confirmLabel: '삭제', danger: true })) return;
                             void run('delete', async () => {
                                 await deleteDoc(doc(db, 'feedbacks', f.id));
                                 await deleteFeedbackImages(safeImagePaths(f)); // 사진도 지운다(실패해도 의견 삭제는 끝난 것으로)

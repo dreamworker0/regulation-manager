@@ -11,6 +11,7 @@ import { callFn, errorMessage } from '../../lib/callables';
 import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/orgTypes';
 import { Card, EmptyState, Notice, PageHeader, Spinner, TrashButton } from '../../components/common/ui';
+import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 interface AdminRow {
     id: string;
@@ -63,7 +64,7 @@ export default function SuperAdminsPage() {
     }
 
     async function revoke(a: AdminRow) {
-        if (!window.confirm(`${a.name || a.email}님의 시스템관리자 권한을 해제할까요?\n해제하면 일반 계정이 되어 관리자 메뉴를 쓸 수 없습니다.`)) return;
+        if (!await confirmDialog({ title: `${a.name || a.email}님의 시스템관리자 권한을 해제할까요?`, body: '해제하면 일반 계정이 되어 관리자 메뉴를 쓸 수 없습니다.', confirmLabel: '권한 해제', danger: true })) return;
         setBusy(a.id);
         setFlash(null);
         try {

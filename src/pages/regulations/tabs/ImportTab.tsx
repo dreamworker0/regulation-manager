@@ -21,6 +21,7 @@ import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
 import { Card, Notice } from '../../../components/common/ui';
 import { PRACTICE_SAMPLE } from '../../../lib/practice';
+import { confirmDialog } from '../../../components/common/ConfirmDialog';
 
 interface PlanResponse {
     ok: boolean;
@@ -169,7 +170,7 @@ export default function ImportTab() {
 
     async function apply() {
         if (!plan?.ok || !parsed) return;
-        if (plan.summary.deleted > 0 && !window.confirm(`기존 하위 항목 ${plan.summary.deleted}개가 초안에서 삭제됩니다. 계속할까요?`)) return;
+        if (plan.summary.deleted > 0 && !await confirmDialog({ title: '가져온 내용을 초안에 반영할까요?', body: `기존 하위 항목 ${plan.summary.deleted}개가 초안에서 삭제됩니다.`, confirmLabel: '반영' })) return;
         setBusy(true);
         setMsg(null);
         try {

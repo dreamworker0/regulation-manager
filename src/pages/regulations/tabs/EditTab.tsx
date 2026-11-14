@@ -15,6 +15,7 @@ import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead } from '../../../components/regulation/articleView';
 import { EmptyState, Notice, Spinner } from '../../../components/common/ui';
 import { markPractice } from '../../../lib/practice';
+import { confirmDialog } from '../../../components/common/ConfirmDialog';
 
 interface FormState {
     id?: string;
@@ -83,7 +84,8 @@ export default function EditTab() {
     useUnsavedWarning(dirty);
 
     /** 저장하지 않은 수정이 있으면 버릴지 묻는다 — 다른 조문을 눌러 조용히 사라지던 문제(2026-11-14) */
-    const discardOk = () => !dirty || window.confirm('저장하지 않은 수정 내용이 있습니다. 버리고 계속할까요?');
+    const discardOk = async () =>
+        !dirty || (await confirmDialog({ title: '저장하지 않은 수정 내용을 버릴까요?', confirmLabel: '버리기', danger: true }));
 
     function show(next: FormState) {
         setResult(null);
@@ -141,7 +143,7 @@ export default function EditTab() {
 
     async function remove() {
         if (!form?.id) return;
-        if (!window.confirm(`'${articleHead(form) || form.type}'을(를) 초안에서 삭제할까요? 확정본에는 영향이 없습니다.`)) return;
+        if (!await confirmDialog({ title: `'${articleHead(form) || form.type}'을(를) 초안에서 삭제할까요?`, body: '확정본에는 영향이 없습니다.', confirmLabel: '삭제', danger: true })) return;
         setBusy(true);
         setResult(null);
         try {
@@ -168,7 +170,7 @@ export default function EditTab() {
                         초안 검색
                     </label>
                     <input id="draft-q" className="input" placeholder="초안 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-                    <button type="button" className="btn-primary shrink-0" onClick={() => discardOk() && show(emptyForm(loadedHash!))}>
+                    <button type="button" className="btn-primary shrink-0" onClick={async () => (await discardOk()) && show(emptyForm(loadedHash!))}>
                         새 조항
                     </button>
                 </div>
@@ -181,7 +183,7 @@ export default function EditTab() {
                             <li key={a.id}>
                                 <button
                                     type="button"
-                                    onClick={() => form?.id !== a.id && discardOk() && open(a)}
+                                    onClick={async () => form?.id !== a.id && (await discardOk()) && open(a)}
                                     className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-900/30 ${form?.id === a.id ? 'bg-primary-100 dark:bg-primary-900/50 font-medium' : ''}`}
                                     style={{ paddingLeft: `${0.5 + depth(a) * 0.9}rem` }}
                                 >
@@ -269,7 +271,7 @@ export default function EditTab() {
                         <div className="flex flex-wrap justify-between gap-2">
                             <div className="flex gap-2">
                                 <button className="btn-primary" disabled={busy}>{busy ? '저장 중…' : '초안 저장'}</button>
-                                <button type="button" className="btn-ghost" onClick={() => discardOk() && setForm(null)} disabled={busy}>취소</button>
+                                <button type="button" className="btn-ghost" onClick={async () => (await discardOk()) && setForm(null)} disabled={busy}>취소</button>
                             </div>
                             {form.id && (
                                 <button type="button" className="btn-soft-red" onClick={() => void remove()} disabled={busy}>

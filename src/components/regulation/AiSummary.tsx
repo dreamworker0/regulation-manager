@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useOrgFeature } from '../../lib/orgPublic';
+import { confirmDialog } from '../common/ConfirmDialog';
 
 interface Summary {
     reason: string;
@@ -40,9 +41,9 @@ export function AiSummaryButton({ orgId, regId, current, onApply, singleLine = f
             setBusy(false);
         }
     }
-    function apply(withPoints: boolean) {
+    async function apply(withPoints: boolean) {
         if (!result) return;
-        if (current.trim() && !window.confirm('지금 적어 둔 개정 사유를 AI 초안으로 바꿀까요?')) return;
+        if (current.trim() && !await confirmDialog({ title: '지금 적어 둔 개정 사유를 AI 초안으로 바꿀까요?', body: '적어 둔 내용은 사라집니다.', confirmLabel: '바꾸기' })) return;
         onApply(summaryText(result, withPoints));
         setResult(null);
     }

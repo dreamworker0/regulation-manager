@@ -33,6 +33,7 @@ import { db } from '../lib/firebase';
 import { callFn, errorMessage } from '../lib/callables';
 import { useAuth } from './useAuth';
 import type { MemberDoc, PreRegistered } from '../lib/orgTypes';
+import { confirmDialog } from '../components/common/ConfirmDialog';
 
 export type MemberStatus = 'active' | 'pending' | 'disabled';
 
@@ -174,7 +175,7 @@ export default function useEmployeeManager() {
             return;
         }
         const label = role === 'admin' ? '관리자' : '직원';
-        if (!window.confirm(`${m.name || m.email}의 역할을 ${label}(으)로 바꿀까요?`)) return;
+        if (!await confirmDialog({ title: `${m.name || m.email}의 역할을 ${label}(으)로 바꿀까요?`, confirmLabel: '역할 변경' })) return;
         await runRow(
             m.id,
             async () => {
@@ -208,7 +209,7 @@ export default function useEmployeeManager() {
             setFlash({ tone: 'warning', text: '마지막 관리자는 비활성화할 수 없습니다.' });
             return;
         }
-        if (!window.confirm(`${m.name || m.email} 직원을 비활성화할까요?\n비활성 직원은 서비스를 이용할 수 없습니다.`)) return;
+        if (!await confirmDialog({ title: `${m.name || m.email} 직원을 비활성화할까요?`, body: '비활성 직원은 서비스를 이용할 수 없습니다.', confirmLabel: '비활성화', danger: true })) return;
         await runRow(
             m.id,
             async () => {
@@ -221,7 +222,7 @@ export default function useEmployeeManager() {
     };
 
     const restore = async (m: UnifiedMember) => {
-        if (!window.confirm(`${m.name || m.email} 직원을 다시 활성화할까요?`)) return;
+        if (!await confirmDialog({ title: `${m.name || m.email} 직원을 다시 활성화할까요?`, confirmLabel: '활성화' })) return;
         await runRow(
             m.id,
             async () => {
@@ -263,7 +264,7 @@ export default function useEmployeeManager() {
 
     const removePreRegistered = async (m: UnifiedMember) => {
         if (!orgId) return;
-        if (!window.confirm(`${m.name || m.email}의 사전 등록을 취소할까요?`)) return;
+        if (!await confirmDialog({ title: `${m.name || m.email}의 사전 등록을 취소할까요?`, confirmLabel: '등록 취소', danger: true })) return;
         await runRow(
             `pre-${m.id}`,
             async () => {
@@ -276,7 +277,7 @@ export default function useEmployeeManager() {
 
     const regenerateCode = async () => {
         if (!orgId) return;
-        if (!window.confirm('초대 코드를 재발급할까요?\n기존 코드와 링크는 더 이상 쓸 수 없습니다.')) return;
+        if (!await confirmDialog({ title: '초대 코드를 재발급할까요?', body: '기존 코드와 링크는 더 이상 쓸 수 없습니다.', confirmLabel: '재발급' })) return;
         setRegenerating(true);
         try {
             const r = await callFn<{ organizationId: string }, { inviteCode: string }>('regenerateInviteCode', { organizationId: orgId });

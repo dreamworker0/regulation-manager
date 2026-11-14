@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { callFn, errorMessage } from '../../lib/callables';
 import { clearPracticeFlags, startPractice, usePracticeFlags } from '../../lib/practice';
 import type { CommitMeta, RegulationMeta } from '../../lib/regulationData';
+import { confirmDialog } from '../common/ConfirmDialog';
 
 /** [연습용 규정으로 해 보기] — 누구나. 이미 있으면 그 연습용 규정을 연다 */
 export function PracticeStartButton({ orgId, className = 'btn-secondary', label = '연습용 규정으로 해 보기' }: { orgId: string; className?: string; label?: string }) {
@@ -80,7 +81,7 @@ export function PracticeGuide({ orgId, reg, commits }: { orgId: string; reg: Reg
     const next = steps.find((s) => !s.done);
 
     async function finish() {
-        if (!window.confirm('연습용 규정을 지울까요? 연습한 내용이 모두 사라집니다. (언제든 다시 만들 수 있습니다)')) return;
+        if (!await confirmDialog({ title: '연습용 규정을 지울까요?', body: '연습한 내용이 모두 사라집니다. 언제든 다시 만들 수 있습니다.', confirmLabel: '지우기', danger: true })) return;
         setBusy(true);
         setError('');
         try {

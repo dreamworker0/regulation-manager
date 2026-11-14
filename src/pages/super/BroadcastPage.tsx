@@ -12,6 +12,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { formatDateTime } from '../../lib/orgTypes';
 import { BROADCAST_MESSAGE_MAX, BROADCAST_TITLE_MAX, fetchBroadcasts, isBannerActive, newNoticeId, type Broadcast } from '../../lib/broadcast';
 import { Card, EmptyState, Notice, PageHeader, Spinner } from '../../components/common/ui';
+import { confirmDialog } from '../../components/common/ConfirmDialog';
 
 type Flash = { tone: 'success' | 'error'; text: string } | null;
 
@@ -58,7 +59,7 @@ export default function BroadcastPage() {
 
     async function send() {
         if (checked === null) return;
-        if (!window.confirm(`기관 사용자 ${checked}명에게 이 공지를 보낼까요?\n보낸 뒤에는 고칠 수 없고, 내리기만 할 수 있습니다.`)) return;
+        if (!await confirmDialog({ title: `기관 사용자 ${checked}명에게 이 공지를 보낼까요?`, body: '보낸 뒤에는 고칠 수 없고, 내리기만 할 수 있습니다.', confirmLabel: '보내기' })) return;
         setBusy('send');
         setFlash(null);
         try {
@@ -77,7 +78,7 @@ export default function BroadcastPage() {
     }
 
     async function end(b: Broadcast) {
-        if (!window.confirm(`"${b.title}" 공지를 내릴까요? 사용자 화면에서 더 이상 보이지 않습니다.`)) return;
+        if (!await confirmDialog({ title: `"${b.title}" 공지를 내릴까요?`, body: '사용자 화면에서 더 이상 보이지 않습니다.', confirmLabel: '내리기' })) return;
         setBusy(b.id);
         try {
             await updateDoc(doc(db, 'broadcasts', b.id), { endedAt: serverTimestamp(), endedBy: user!.uid });

@@ -14,6 +14,7 @@ import { callFn, CallError, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
 import { Card, Notice } from '../../../components/common/ui';
 import { AiSummaryButton } from '../../../components/regulation/AiSummary';
+import { confirmDialog } from '../../../components/common/ConfirmDialog';
 
 interface Preview {
     mode: 'AMENDMENT' | 'BASELINE';
@@ -52,7 +53,7 @@ export default function CommitTab() {
         e.preventDefault();
         if (!preview) return;
         const label = mode === 'BASELINE' ? '기준본으로 이관' : `${preview.nextVersion}로 확정`;
-        if (!window.confirm(`${label}합니다. 확정본은 수정·삭제할 수 없습니다. 실제 결재·의결을 마친 내용이 맞습니까?`)) return;
+        if (!await confirmDialog({ title: `${label}할까요?`, body: '확정본은 수정·삭제할 수 없습니다. 실제 결재·의결을 마친 내용인지 확인하세요.' , confirmLabel: mode === 'BASELINE' ? '이관' : '확정' })) return;
         setBusy(true);
         setMsg(null);
         try {

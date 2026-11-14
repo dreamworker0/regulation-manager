@@ -33,6 +33,7 @@ import { db } from '../lib/firebase';
 import { callFn, CallError, errorMessage } from '../lib/callables';
 import { generateInviteCodeLocal } from '../lib/inviteCode';
 import { resolveOrgDocumentPath, type AiVerifyDetail, type Organization, type OrgStatus } from '../lib/orgTypes';
+import { confirmDialog } from '../components/common/ConfirmDialog';
 
 export type AppTab = 'pending' | 'approved' | 'rejected';
 
@@ -254,7 +255,7 @@ export default function useOrgApplications() {
         });
 
     const moveToPending = async (app: Organization) => {
-        if (!window.confirm(`${app.name} 기관의 신청을 대기 중으로 되돌릴까요?`)) return;
+        if (!await confirmDialog({ title: `${app.name} 기관의 신청을 대기 중으로 되돌릴까요?`, confirmLabel: '되돌리기' })) return;
         await run(app.id, 'moveToPending', async () => {
             try {
                 await updateDoc(doc(db, 'organizations', app.id), { status: 'pending', rejectedAt: null });
@@ -267,7 +268,7 @@ export default function useOrgApplications() {
     };
 
     const remove = async (app: Organization) => {
-        if (!window.confirm(`${app.name} 기관의 신청 기록을 완전히 삭제할까요?\n되돌릴 수 없습니다.`)) return;
+        if (!await confirmDialog({ title: `${app.name} 기관의 신청 기록을 완전히 삭제할까요?`, body: '되돌릴 수 없습니다.', confirmLabel: '삭제', danger: true })) return;
         await run(app.id, 'delete', async () => {
             try {
                 await deleteDoc(doc(db, 'organizations', app.id));
@@ -335,7 +336,7 @@ export default function useOrgApplications() {
         });
 
     const regenerateCode = async (app: Organization) => {
-        if (app.inviteCode && !window.confirm(`${app.name}의 초대 코드를 재발급할까요?\n기존 코드(${app.inviteCode})는 더 이상 쓸 수 없습니다.`)) {
+        if (app.inviteCode && !(await confirmDialog({ title: `${app.name}의 초대 코드를 재발급할까요?`, body: `기존 코드(${app.inviteCode})는 더 이상 쓸 수 없습니다.`, confirmLabel: '재발급' }))) {
             return;
         }
         await run(app.id, 'regen', async () => {
