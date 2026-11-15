@@ -165,6 +165,7 @@ export function LawReviewPanel({
     canEdit,
     rows,
     onClose,
+    onResult,
 }: {
     orgId: string;
     regId: string;
@@ -177,6 +178,8 @@ export function LawReviewPanel({
     rows?: readonly Article[];
     /** 규정 보기의 [법령 대조]로 연 상자를 닫는다(2026-11-15) */
     onClose?: () => void;
+    /** 점검 결과(지금 조건)가 바뀔 때 — 규정 보기가 본문에 표시한다. 조건이 바뀌거나 결과가 없으면 null */
+    onResult?: (result: Result | null) => void;
 }) {
     const enabled = useOrgFeature(orgId, 'lawReview');
     const key = reviewKey({ orgId, regId, date, commitId, correctionSeq });
@@ -186,11 +189,17 @@ export function LawReviewPanel({
     const [state, setState] = useState<{ key: string; result: Result | null; error: string | null } | null>(null);
     // 조건이 바뀌면 이전 조건의 결과·오류를 지운다
     useEffect(() => setState((s) => (s && s.key !== key ? null : s)), [key]);
+    // 지금 조건의 결과를 규정 보기에 알린다 — 본문 조문 옆 표시에 쓴다(2026-11-15). 조건이 바뀌면 null로 지운다
+    const current = state?.key === key ? state.result : null;
+    const onResultRef = useRef(onResult);
+    onResultRef.current = onResult;
+    useEffect(() => onResultRef.current?.(current), [current]);
     if (!enabled || !canEdit) return null;
 
     const busy = busyKey === key;
-    const result = state?.key === key ? state.result : null;
+    const result = current;
     const error = state?.key === key ? state.error : null;
+    const markedCount = result ? new Set([...result.checked, ...result.findings].flatMap((x) => x.items.map((p) => p.articleId))).size : 0;
 
     async function run() {
         const asked = key;
@@ -243,6 +252,7 @@ export function LawReviewPanel({
                     <p className={`text-xs ${muted}`}>
                         점검 기준일 {result.date ?? date} · {result.version ?? '시행 중인 판 없음'}
                         {result.correctionSeq ? ` · 정정 ${result.correctionSeq}회 반영` : ''}
+                        {onResult && markedCount > 0 && ` · 아래 본문에 ${markedCount}곳 표시함`}
                     </p>
                     {result.version === null ? (
                         <p className={`text-sm ${muted}`}>이 날짜에 확정된 버전이 없어 점검하지 못했습니다.</p>

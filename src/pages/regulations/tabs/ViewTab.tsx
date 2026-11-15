@@ -4,6 +4,7 @@
  *
  * 2026-11-15 화면 정리: 본문이 첫 화면에 보이도록 위쪽을 줄였다 — 도구는 한 줄(조회일·조문 찾기·[법령 대조]·[저장·인쇄 ▾]),
  * 시행 대기 안내는 한 줄 글, 법령 대조 점검은 [법령 대조]를 누를 때만 펼친다(닫아도 결과는 남는다).
+ * 점검 결과는 본문 조문 옆에도 표시한다(AI가 비교한 조문 — 누르면 그 자리에서 짚은 내용·법령 원문, lib/lawMarks).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -24,6 +25,8 @@ import { recordExport } from '../../../lib/accessLog';
 import { markPractice } from '../../../lib/practice';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { ICON, Icon } from '../../../components/common/icons';
+import { LawMarkedArticle } from '../../../components/regulation/LawMark';
+import { buildLawMarks, type LawReviewLike } from '../../../lib/lawMarks';
 
 export default function ViewTab() {
     const { orgId, reg, commits, canEdit } = useReg();
@@ -49,6 +52,8 @@ export default function ViewTab() {
     const lawReview = useOrgFeature(orgId, 'lawReview') && canEdit;
     const [lawOpen, setLawOpen] = useState(false);
     const lawButton = useRef<HTMLButtonElement>(null);
+    const [lawResult, setLawResult] = useState<LawReviewLike | null>(null);
+    const lawMarks = useMemo(() => buildLawMarks(lawReview ? lawResult : null), [lawReview, lawResult]);
 
     // 검색 결과 — matched는 실제로 일치한 항목, context는 문맥으로 함께 보여 줄 상위 조(제목 줄만)
     const { rows, matchedCount, context } = useMemo(() => {
@@ -216,6 +221,7 @@ export default function ViewTab() {
                             setLawOpen(false);
                             lawButton.current?.focus();
                         }}
+                        onResult={setLawResult}
                     />
                 </div>
             )}
@@ -244,9 +250,17 @@ export default function ViewTab() {
                     </header>
                     {q && <p className="mb-3 text-sm text-surface-500 dark:text-surface-400 print:hidden">검색 결과 {matchedCount}건</p>}
                     <div className="space-y-1">
-                        {rows.map((r) => (
-                            <ArticleBlock key={r.id + (r.deleted ? '-d' : '')} a={r} highlight={q.trim()} headOnly={context.has(r.id)} />
-                        ))}
+                        {rows.map((r) => {
+                            const block = <ArticleBlock key={r.id + (r.deleted ? '-d' : '')} a={r} highlight={q.trim()} headOnly={context.has(r.id)} />;
+                            const m = context.has(r.id) ? undefined : lawMarks.get(r.id);
+                            return m ? (
+                                <LawMarkedArticle key={`m-${r.id}`} mark={m}>
+                                    {block}
+                                </LawMarkedArticle>
+                            ) : (
+                                block
+                            );
+                        })}
                     </div>
                 </article>
                 </div>

@@ -227,22 +227,51 @@ export default function EditTab() {
         }
     }
 
-    async function remove() {
-        if (!form?.id) return;
-        if (!await confirmDialog({ title: `'${articleHead(form) || form.type}'을(를) 초안에서 삭제할까요?`, body: '확정본에는 영향이 없습니다.', confirmLabel: '삭제', danger: true })) return;
+    /** 초안에서 삭제 — 열린 조문, 또는 목록 줄 메뉴에서 고른 조문(target, 2026-11-15) */
+    async function remove(target?: Article) {
+        const id = target ? target.id : form?.id;
+        const expectedHash = target ? loadedHash : form?.baseHash;
+        if (!id || !expectedHash) return;
+        const head = target ? articleHead(target) || target.type : articleHead(form!) || form!.type;
+        if (!await confirmDialog({ title: `'${head}'을(를) 초안에서 삭제할까요?`, body: '확정본에는 영향이 없습니다.', confirmLabel: '삭제', danger: true })) return;
         setBusy(true);
         setResult(null);
         try {
-            await callFn('deleteDraftArticle', { orgId, regId: reg.id, articleId: form.id, expectedHash: form.baseHash });
-            writeBackup(backupKey(orgId, reg.id, form.id), null);
+            await callFn('deleteDraftArticle', { orgId, regId: reg.id, articleId: id, expectedHash });
+            writeBackup(backupKey(orgId, reg.id, id), null);
             setResult({ tone: 'success', text: '초안에서 삭제했습니다.' });
-            setForm(null);
+            if (!target || form?.id === id) setForm(null);
         } catch (err) {
             setResult({ tone: err instanceof CallError && err.isConflict ? 'warning' : 'error', text: errorMessage(err) });
         } finally {
             setBusy(false);
         }
     }
+
+    // 목록 줄 메뉴(⋯ 또는 마우스 오른쪽 버튼) — 하위 추가·다음 추가·삭제를 그 줄에서 바로(2026-11-15).
+    // 목록이 스크롤 상자라 떠 있는 메뉴는 아래쪽 줄에서 잘린다 — 그 줄 바로 아래에 버튼 줄로 펼친다
+    const [menuFor, setMenuFor] = useState<string | null>(null);
+    const menuRow = useRef<HTMLLIElement>(null);
+    useEffect(() => {
+        if (!menuFor) return;
+        const onDown = (e: MouseEvent) => menuRow.current && !menuRow.current.contains(e.target as Node) && setMenuFor(null);
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            const id = menuFor;
+            setMenuFor(null);
+            document.getElementById(`row-menu-btn-${id}`)?.focus();
+        };
+        document.addEventListener('mousedown', onDown);
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('mousedown', onDown);
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [menuFor]);
+    const rowAction = (fn: () => unknown) => () => {
+        setMenuFor(null);
+        void fn();
+    };
 
     // 단축키 — Ctrl/⌘+S 저장, Alt+↑/↓ 이전·다음 조문(버릴 수정이 있으면 먼저 묻는다)
     useEffect(() => {
@@ -284,21 +313,66 @@ export default function EditTab() {
                     <EmptyState title="초안이 비어 있습니다">‘가져오기’로 기존 규정 원문을 한 번에 등록하거나, ‘새 조항’으로 하나씩 추가하세요.</EmptyState>
                 ) : (
                     <ul className="max-h-[65vh] space-y-0.5 overflow-y-auto pr-1">
-                        {visible.map((a) => (
-                            <li key={a.id}>
-                                <button
-                                    type="button"
-                                    onClick={async () => form?.id !== a.id && (await discardOk()) && open(a)}
-                                    className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-900/30 ${form?.id === a.id ? 'bg-primary-100 dark:bg-primary-900/50 font-medium' : ''}`}
-                                    style={{ paddingLeft: `${0.5 + depth(a) * 0.9}rem` }}
-                                    aria-current={form?.id === a.id ? 'true' : undefined}
-                                    aria-label={`${depth(a) + 1}단계 ${a.type} ${articleHead(a) || a.body.slice(0, 30)}`}
+                        {visible.map((a) => {
+                            const label = articleHead(a) || a.body.slice(0, 30);
+                            const menuOpen = menuFor === a.id;
+                            const child = childTypeOf(a.type);
+                            return (
+                                <li
+                                    key={a.id}
+                                    ref={menuOpen ? menuRow : undefined}
+                                    className="group"
+                                    onContextMenu={(e) => {
+                                        // 마우스 오른쪽 버튼·메뉴 키 — ⋯와 같은 메뉴를 연다
+                                        e.preventDefault();
+                                        setMenuFor(a.id);
+                                    }}
                                 >
-                                    <span className="mr-1 text-xs text-surface-500 dark:text-surface-400">{a.type}</span>
-                                    {articleHead(a) || a.body.slice(0, 30)}
-                                </button>
-                            </li>
-                        ))}
+                                    <div className="flex items-center">
+                                        <button
+                                            type="button"
+                                            onClick={async () => form?.id !== a.id && (await discardOk()) && open(a)}
+                                            className={`min-w-0 flex-1 truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-900/30 ${form?.id === a.id ? 'bg-primary-100 dark:bg-primary-900/50 font-medium' : ''}`}
+                                            style={{ paddingLeft: `${0.5 + depth(a) * 0.9}rem` }}
+                                            aria-current={form?.id === a.id ? 'true' : undefined}
+                                            aria-label={`${depth(a) + 1}단계 ${a.type} ${label}`}
+                                        >
+                                            <span className="mr-1 text-xs text-surface-500 dark:text-surface-400">{a.type}</span>
+                                            {label}
+                                        </button>
+                                        {/* 마우스를 올리거나 고른 줄·키보드 초점에서 보이고, 터치 화면에서는 늘 보인다 */}
+                                        <button
+                                            id={`row-menu-btn-${a.id}`}
+                                            type="button"
+                                            aria-label={`${label} 메뉴`}
+                                            aria-expanded={menuOpen}
+                                            aria-controls={`row-menu-${a.id}`}
+                                            onClick={() => setMenuFor(menuOpen ? null : a.id)}
+                                            className={`ml-0.5 shrink-0 rounded-md px-2 py-1 text-sm leading-none text-surface-500 hover:bg-surface-100 hover:text-surface-900 focus-visible:opacity-100 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-100 ${
+                                                menuOpen || form?.id === a.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+                                            }`}
+                                        >
+                                            ⋯
+                                        </button>
+                                    </div>
+                                    {menuOpen && (
+                                        <div id={`row-menu-${a.id}`} className="mb-1 mt-0.5 flex flex-wrap gap-1" style={{ paddingLeft: `${0.5 + depth(a) * 0.9}rem` }}>
+                                            {child && (
+                                                <button type="button" className="btn-soft-primary btn-sm px-2.5 py-1 text-xs" onClick={rowAction(() => addRelative(a, 'child'))}>
+                                                    + 하위 {child} 추가
+                                                </button>
+                                            )}
+                                            <button type="button" className="btn-soft-primary btn-sm px-2.5 py-1 text-xs" onClick={rowAction(() => addRelative(a, 'sibling'))}>
+                                                + 다음 {a.type} 추가
+                                            </button>
+                                            <button type="button" className="btn-soft-red btn-sm px-2.5 py-1 text-xs" disabled={busy} onClick={rowAction(() => remove(a))}>
+                                                초안에서 삭제
+                                            </button>
+                                        </div>
+                                    )}
+                                </li>
+                            );
+                        })}
                     </ul>
                 )}
             </section>

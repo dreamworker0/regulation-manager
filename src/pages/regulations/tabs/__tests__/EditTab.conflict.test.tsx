@@ -110,3 +110,37 @@ describe('EditTab 충돌', () => {
         expect((screen.getByLabelText('본문') as HTMLTextAreaElement).value).toBe('내가 고친 본문');
     });
 });
+
+// 2026-11-15 목록 줄 메뉴 — ⋯ 또는 마우스 오른쪽 버튼으로 그 줄에서 바로 하위 추가·다음 추가·삭제
+describe('EditTab 목록 줄 메뉴', () => {
+    it('오른쪽 버튼으로 메뉴를 열어 다음 조 추가, ⋯로 열어 Esc로 닫기', async () => {
+        ctx = { ...ctx, reg: { ...ctx.reg, draftHash: 'h1' } };
+        setup();
+        const rowBtn = await screen.findByText('제1조(목적)');
+        fireEvent.contextMenu(rowBtn);
+        const menuBtn = screen.getByRole('button', { name: '제1조(목적) 메뉴' });
+        expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
+        // 조는 하위 항을 둘 수 있다
+        expect(screen.getByRole('button', { name: '+ 하위 항 추가' })).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: '+ 다음 조 추가' }));
+        await screen.findByRole('heading', { name: '새 조항' });
+        expect((screen.getByLabelText('구분') as HTMLSelectElement).value).toBe('조');
+        expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+
+        fireEvent.click(menuBtn);
+        expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
+        fireEvent.keyDown(window, { key: 'Escape' });
+        await waitFor(() => expect(menuBtn.getAttribute('aria-expanded')).toBe('false'));
+    });
+
+    it('메뉴의 초안에서 삭제는 그 줄의 조문을 지운다(묻고 나서)', async () => {
+        ctx = { ...ctx, reg: { ...ctx.reg, draftHash: 'h1' } };
+        callFn.mockResolvedValue({});
+        setup();
+        fireEvent.click(await screen.findByRole('button', { name: '제1조(목적) 메뉴' }));
+        fireEvent.click(screen.getByRole('button', { name: '초안에서 삭제' }));
+        expect(await screen.findByRole('heading', { name: "'제1조(목적)'을(를) 초안에서 삭제할까요?" })).toBeTruthy();
+        await act(async () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '삭제' })));
+        await waitFor(() => expect(callFn).toHaveBeenCalledWith('deleteDraftArticle', { orgId: 'o1', regId: 'r1', articleId: 'a1', expectedHash: 'h1' }));
+    });
+});

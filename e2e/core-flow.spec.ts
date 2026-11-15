@@ -61,7 +61,8 @@ test('편집 → 제정 확정 → 규정 보기 → 개정 → 신구대비', a
 
     // 5. 개정 — 제2조를 고쳐 내일 시행으로 확정
     await page.goto(`${regPath}/edit`);
-    await page.getByRole('button', { name: /제2조\(근무시간\)/ }).click();
+    // 목록 줄 버튼('2단계 조 제2조(근무시간)')만 — 옆의 '제2조(근무시간) 메뉴'(⋯) 버튼과 구분한다(2026-11-15)
+    await page.getByRole('button', { name: /단계 조 제2조\(근무시간\)$/ }).click();
     await page.locator('#f-body').fill('근무시간은 1일 7시간으로 한다.');
     await page.getByRole('button', { name: '초안 저장' }).click();
     await expect(page.getByText('초안에 저장했습니다')).toBeVisible();
