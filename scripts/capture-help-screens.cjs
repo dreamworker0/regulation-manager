@@ -5,6 +5,7 @@
 // 실행: node scripts/capture-help-screens.cjs
 //       예시 규정('복무규정' v1.0 시행 2026-11-01 → v1.1 시행 2026-11-10, 제4조 초안 수정 1건, 편집자 지정, 빈 '인사규정')은
 //       인자가 없으면 이 스크립트가 직접 만든다(2026-11-15). 이미 만든 규정을 쓰려면 규정 ID 두 개를 인자로 준다.
+// 다시 찍은 뒤: src/components/help/HelpVisuals.tsx의 HELP_SHOTS_VERSION을 바꾼다(그림을 1년 캐시해 주소가 같으면 옛 그림이 남는다).
 // Playwright는 이 프로젝트에 없어 다른 프로젝트(차량운행일지)에 설치된 것을 빌려 쓴다 — PLAYWRIGHT_FROM으로 바꿀 수 있다.
 const path = require('path');
 const req = require('module').createRequire(process.env.PLAYWRIGHT_FROM || 'D:/apps/차량운행일지/package.json');

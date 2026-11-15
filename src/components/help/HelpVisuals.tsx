@@ -7,7 +7,14 @@
 import type { ReactNode } from 'react';
 
 /** 실제 화면 캡처 + 번호 설명. 누르면 원래 크기로 연다 */
-export function Shot({ src, alt, items }: { src: string; alt: string; items: ReactNode[] }) {
+/**
+ * 사용 안내 캡처(public/help/*.jpg)를 다시 찍으면 이 값을 바꾼다 — 호스팅이 그림을 1년·immutable로 캐시해서,
+ * 주소가 같으면 예전에 본 사람의 브라우저에는 옛 그림이 남는다(2026-11-15). scripts/capture-help-screens.cjs 참고.
+ */
+const HELP_SHOTS_VERSION = '2026-11-15';
+
+export function Shot({ src: path, alt, items }: { src: string; alt: string; items: ReactNode[] }) {
+    const src = `${path}?v=${HELP_SHOTS_VERSION}`;
     return (
         <figure className="space-y-2">
             <a href={src} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl border border-surface-200 dark:border-surface-700" aria-label={`${alt} (원래 크기로 보기, 새 탭)`}>
