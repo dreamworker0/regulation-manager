@@ -19,7 +19,7 @@ import { FeedbackDialog } from '../../components/common/FeedbackDialog';
 import { prepareLogo, printSize, removeOrgLogo, saveOrgLogo, useOrgLogo } from '../../lib/orgLogo';
 import { isGoogleDocsExportEnabled } from '../../lib/exportGoogleDocs';
 import { formatPhoneNumber } from '../../lib/imageFile';
-import { Card, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
+import { Modal, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
 import { confirmDialog } from '../../components/common/ConfirmDialog';
 import { useUnsavedWarning } from '../../hooks/useUnsavedWarning';
 
@@ -42,14 +42,27 @@ const REASONS = [
     { key: 'other', label: '기타' },
 ] as const;
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/**
+ * 2026-11-15 화면 정리(규정 보기·편집·대시보드와 같은 원칙): 상자 9개 → 4개(기관 · 기능 사용 · 내 계정 · 서비스 해지).
+ * 한 구역은 상자 하나 안에 줄을 나눠 담고, 기능 설명은 한 줄 요약 + [자세히]로 접는다. 이모지 제목은 뺐다.
+ */
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
     return (
-        <section className="space-y-3">
-            <h2 className="text-sm font-semibold text-surface-500 dark:text-surface-400">{title}</h2>
+        <section className="space-y-2">
+            <div>
+                <h2 className="text-sm font-semibold text-surface-700 dark:text-surface-300">{title}</h2>
+                {hint && <p className="text-xs text-surface-500 dark:text-surface-400">{hint}</p>}
+            </div>
             {children}
         </section>
     );
 }
+
+/** 구역 상자 — 안의 줄을 선으로 나눈다 */
+const panel = 'divide-y divide-surface-100 overflow-hidden rounded-2xl border border-surface-200 bg-white shadow-sm dark:divide-surface-800 dark:border-surface-700 dark:bg-surface-900';
+const row = 'p-5';
+const rowTitle = 'font-semibold text-surface-900 dark:text-surface-100';
+const muted = 'text-surface-500 dark:text-surface-400';
 
 /**
  * 기능 사용 — 일부 기관만 쓰는 기능의 켜고 끄기(features.*, 모두 기본 꺼짐). 서버도 같은 값을 보고 막는다.
@@ -59,6 +72,7 @@ function FeatureToggle({
     field,
     initial,
     title,
+    summary,
     children,
     onText,
     offText,
@@ -68,6 +82,9 @@ function FeatureToggle({
     field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup' | 'lawReview';
     initial: boolean;
     title: string;
+    /** 한 줄 요약 — AI 기능은 '전송되며 저장하지 않음'을 여기에 꼭 둔다(처리방침 안내와 같게) */
+    summary: React.ReactNode;
+    /** [자세히]에 접어 두는 설명 */
     children: React.ReactNode;
     onText: string;
     offText: string;
@@ -88,15 +105,22 @@ function FeatureToggle({
         }
     }
     return (
-        <Card>
+        <div className={`${row} py-4`}>
             <label className="flex cursor-pointer items-start gap-3">
                 <input type="checkbox" role="switch" className="mt-1 h-5 w-5 shrink-0 accent-primary-600" checked={on} disabled={busy} onChange={(e) => void toggle(e.target.checked)} />
                 <span className="min-w-0">
-                    <span className="block font-semibold text-surface-900 dark:text-surface-100">{title}</span>
-                    <span className="mt-1 block text-sm text-surface-500 dark:text-surface-400">{children}</span>
+                    <span className={`block ${rowTitle}`}>
+                        {title}
+                        <span className={`ml-2 text-xs font-medium ${on ? 'text-emerald-700 dark:text-emerald-300' : muted}`}>{on ? '켜짐' : '꺼짐'}</span>
+                    </span>
+                    <span className={`mt-0.5 block text-sm ${muted}`}>{summary}</span>
                 </span>
             </label>
-        </Card>
+            <details className="ml-8 mt-1">
+                <summary className="cursor-pointer text-xs font-medium text-primary-700 dark:text-primary-300">자세히</summary>
+                <p className={`mt-1 text-sm leading-relaxed ${muted}`}>{children}</p>
+            </details>
+        </div>
     );
 }
 
@@ -134,10 +158,10 @@ function LogoCard({ orgId, orgName, uid, setFlash }: { orgId: string; orgName: s
 
     const size = logo ? printSize(logo) : null;
     return (
-        <Card>
+        <div className={row}>
             <div className="space-y-3">
                 <div>
-                    <h3 className="font-semibold text-surface-900 dark:text-surface-100">🖼️ 출력 로고</h3>
+                    <h3 className={rowTitle}>출력 로고</h3>
                     <p className="text-sm text-surface-500 dark:text-surface-400">
                         규정을 인쇄·PDF·DOCX·HWPX로 내보낼 때 맨 위에 기관명과 함께 들어갑니다. 화면에는 보이지 않습니다.
                     </p>
@@ -169,7 +193,7 @@ function LogoCard({ orgId, orgName, uid, setFlash }: { orgId: string; orgName: s
                     <span className="text-xs text-surface-500 dark:text-surface-400">PNG·JPG, 5MB 이하. 가로가 긴 로고가 잘 어울리고, 배경이 투명한 PNG를 권합니다.</span>
                 </div>
             </div>
-        </Card>
+        </div>
     );
 }
 
@@ -310,7 +334,7 @@ export default function AdminSettingsPage() {
 
     return (
         <div className="max-w-3xl">
-            <PageHeader title="설정" subtitle="기관 정보와 계정을 관리합니다." />
+            <PageHeader title="설정" subtitle="기관 정보, 기능 사용, 내 계정" />
             {/* 알림은 화면 아래에 떠 있게 — 아래쪽 설정(로고·기능 토글)을 바꿔도 보인다(2026-11-15) */}
             <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-6 z-50 flex justify-center print:hidden">
                 {flash && (
@@ -328,10 +352,15 @@ export default function AdminSettingsPage() {
             </div>
 
             <div className="space-y-8">
-                <Section title="기관 관리">
-                    <Card>
-                        <form onSubmit={save} className="space-y-4">
-                            <h3 className="font-semibold text-surface-900 dark:text-surface-100">🏢 기관 정보</h3>
+                <Section title="기관">
+                    <div className={panel}>
+                        <form onSubmit={save} className={`${row} space-y-4`}>
+                            <div>
+                                <h3 className={rowTitle}>기관 정보</h3>
+                                <p className={`mt-0.5 text-xs ${muted}`}>
+                                    {statusLabel} · 등록 {formatDateTime(org.approvedAt ?? org.createdAt)} · 기관 ID <span className="select-all font-mono">{orgId}</span>
+                                </p>
+                            </div>
                             <label className="block text-sm text-surface-700 dark:text-surface-300">
                                 기관명
                                 <input className="input mt-1" value={org.name ?? ''} disabled />
@@ -359,31 +388,33 @@ export default function AdminSettingsPage() {
                                 </button>
                             </div>
                         </form>
-                    </Card>
-                    {user && <LogoCard orgId={orgId} orgName={org.name ?? ''} uid={user.uid} setFlash={setFlash} />}
+                        {user && <LogoCard orgId={orgId} orgName={org.name ?? ''} uid={user.uid} setFlash={setFlash} />}
+                    </div>
                 </Section>
 
-                <Section title="기능 사용">
-                    <div className="space-y-3">
+                <Section title="기능 사용" hint="일부 기관만 쓰는 기능입니다. 모두 처음에는 꺼져 있고, 켜면 바로 적용됩니다.">
+                    <div className={panel}>
                         <FeatureToggle
                             orgId={orgId}
                             field="lawReview"
                             initial={org.features?.lawReview === true}
                             title="법령 대조 점검 (AI)"
-                            onText="법령 대조 점검을 켰습니다. 규정 보기의 '법령 대조 점검'에서 쓸 수 있습니다(편집자·기관관리자)."
+                            summary="규정을 관련 법령의 현행 조문과 비교해 어긋날 수 있는 곳을 짚습니다(편집자·기관관리자). 규정 조문이 Google Gemini로 전송되며 저장하지 않습니다. 참고용입니다."
+                            onText="법령 대조 점검을 켰습니다. 규정 보기의 [법령 대조]에서 쓸 수 있습니다(편집자·기관관리자)."
                             offText="법령 대조 점검을 껐습니다."
                             setFlash={setFlash}
                         >
-                            규정 보기에 &lsquo;법령 대조 점검&rsquo; 상자가 생깁니다. 법령 이름을 적지 않은 조항도 AI가 관련 법령 조문을 찾고, 법제처의 현행
-                            조문과 비교해 법 기준에 어긋날 수 있는 곳을 짚어 줍니다. 규정에 적힌 「법령」 제N조가 현행 법령에 없거나 규정 승인 뒤 개정된
-                            경우도 알려 줍니다. 규정의 편집자와 기관관리자만 쓸 수 있으며, 누르면 규정 조문이 Google Gemini로 전송되고 저장하지 않습니다(법제처에는
-                            법령 이름과 조문 번호만 보냅니다). 결과는 검토 참고용이며 법률 자문이 아닙니다.
+                            규정 보기에 [법령 대조] 버튼이 생깁니다. 법령 이름을 적지 않은 조항도 AI가 관련 법령 조문을 찾고, 법제처의 현행 조문과 비교해 법
+                            기준에 어긋날 수 있는 곳을 짚어 줍니다. 결과는 본문 조문 옆에도 표시됩니다. 규정에 적힌 「법령」 제N조가 현행 법령에 없거나 규정 승인
+                            뒤 개정된 경우도 알려 줍니다. 규정의 편집자와 기관관리자만 쓸 수 있으며, 누르면 규정 조문이 Google Gemini로 전송되고 저장하지
+                            않습니다(법제처에는 법령 이름과 조문 번호만 보냅니다). 결과는 검토 참고용이며 법률 자문이 아닙니다.
                         </FeatureToggle>
                         <FeatureToggle
                             orgId={orgId}
                             field="aiRegulationQa"
                             initial={org.features?.aiRegulationQa === true}
                             title="규정 질문 답변 (AI)"
+                            summary="직원이 [물어보기]에서 규정 내용을 물으면 근거 조문과 함께 답합니다. 질문과 규정 조문이 Google Gemini로 전송되며 저장하지 않습니다. 참고용입니다."
                             onText="규정 질문 답변을 켰습니다. 오른쪽 아래 [물어보기]의 '우리 규정' 탭에서 쓸 수 있습니다."
                             offText="규정 질문 답변을 껐습니다."
                             setFlash={setFlash}
@@ -397,6 +428,7 @@ export default function AdminSettingsPage() {
                             field="aiRevisionSummary"
                             initial={org.features?.aiRevisionSummary === true}
                             title="AI 개정 요약 초안"
+                            summary="검토·확정과 신구대비에서 개정 사유·주요 개정 내용 초안을 써 줍니다. 바뀐 조문이 Google Gemini로 전송되며 저장하지 않습니다."
                             onText="AI 개정 요약 초안을 켰습니다. 검토·확정과 신구대비에서 [AI로 초안 쓰기]를 쓸 수 있습니다."
                             offText="AI 개정 요약 초안을 껐습니다."
                             setFlash={setFlash}
@@ -409,6 +441,7 @@ export default function AdminSettingsPage() {
                             field="aiImportCleanup"
                             initial={org.features?.aiImportCleanup === true}
                             title="AI 원문 정리"
+                            summary="가져오기에서 줄이 어긋난 원문을 장·조·항이 줄마다 시작하도록 정리합니다. 원문이 Google Gemini로 전송되며 저장하지 않습니다."
                             onText="AI 원문 정리를 켰습니다. 규정의 가져오기 화면에서 [AI로 줄 정리]를 쓸 수 있습니다."
                             offText="AI 원문 정리를 껐습니다."
                             setFlash={setFlash}
@@ -422,61 +455,44 @@ export default function AdminSettingsPage() {
                                 field="googleDocsExport"
                                 initial={org.features?.googleDocsExport === true}
                                 title="Google 문서로 열기"
-                                onText="Google 문서로 열기를 켰습니다. 규정 보기의 [HWPX 저장 ▾]에서 쓸 수 있습니다."
+                                summary="규정 보기 [저장·인쇄 ▾]에서 확정본을 누른 직원의 Google 드라이브에 Google 문서로 만듭니다."
+                                onText="Google 문서로 열기를 켰습니다. 규정 보기의 [저장·인쇄 ▾]에서 쓸 수 있습니다."
                                 offText="Google 문서로 열기를 껐습니다."
                                 setFlash={setFlash}
                             >
-                                규정 보기 › [HWPX 저장 ▾]에 &lsquo;Google 문서로 열기&rsquo;가 생깁니다. 누른 직원의 Google 드라이브에 확정본이 Google 문서로
+                                규정 보기 › [저장·인쇄 ▾]에 &lsquo;Google 문서로 열기&rsquo;가 생깁니다. 누른 직원의 Google 드라이브에 확정본이 Google 문서로
                                 만들어집니다. 처음 한 번 Google 권한 창에서 허용하면 되고, 이 앱이 만든 파일에만 접근합니다.
                             </FeatureToggle>
                         )}
                     </div>
                 </Section>
 
-                <Section title="앱 정보">
-                    <Card>
-                        <div className="flex flex-wrap items-center gap-3">
-                            <div className="min-w-0 flex-1">
-                                <h3 className="font-semibold text-surface-900 dark:text-surface-100">💬 운영자에게 의견 보내기</h3>
-                                <p className="text-sm text-surface-500 dark:text-surface-400">불편한 점, 바라는 기능, 오류를 알려 주세요. 답변은 메일로 받습니다.</p>
-                            </div>
-                            <button type="button" className="btn-secondary" onClick={() => setFeedbackOpen(true)}>의견 보내기</button>
-                        </div>
-                    </Card>
-                </Section>
-
                 <Section title="내 계정">
-                    <Card>
-                        <div className="flex flex-wrap items-center gap-3">
+                    <div className={panel}>
+                        <div className={`${row} flex flex-wrap items-center gap-3`}>
                             <div className="min-w-0 flex-1">
-                                <p className="font-semibold text-surface-900 dark:text-surface-100">{userDoc?.name || user?.displayName || '이름 없음'}</p>
-                                <p className="text-sm text-surface-500 dark:text-surface-400">{user?.email} · Google 계정으로 로그인</p>
+                                <p className={rowTitle}>{userDoc?.name || user?.displayName || '이름 없음'}</p>
+                                <p className={`text-sm ${muted}`}>{user?.email} · Google 계정으로 로그인</p>
                             </div>
                             <button type="button" className="btn-secondary" onClick={() => void signOut()}>로그아웃</button>
                         </div>
-                    </Card>
+                        <div className={`${row} flex flex-wrap items-center gap-3`}>
+                            <div className="min-w-0 flex-1">
+                                <h3 className={rowTitle}>운영자에게 의견 보내기</h3>
+                                <p className={`text-sm ${muted}`}>불편한 점, 바라는 기능, 오류를 알려 주세요. 답변은 메일로 받습니다.</p>
+                            </div>
+                            <button type="button" className="btn-secondary" onClick={() => setFeedbackOpen(true)}>의견 보내기</button>
+                        </div>
+                    </div>
                 </Section>
 
-                <Section title="기관 정보 · 해지">
-                    <Card>
-                        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
-                            <dt className="text-surface-500 dark:text-surface-400">기관 ID</dt>
-                            <dd className="select-all font-mono text-surface-800 dark:text-surface-200">{orgId}</dd>
-                            <dt className="text-surface-500 dark:text-surface-400">상태</dt>
-                            <dd className="text-surface-800 dark:text-surface-200">{statusLabel}</dd>
-                            <dt className="text-surface-500 dark:text-surface-400">등록일</dt>
-                            <dd className="text-surface-800 dark:text-surface-200">{formatDateTime(org.approvedAt ?? org.createdAt)}</dd>
-                        </dl>
-                    </Card>
-                    <Card className="border-red-200 dark:border-red-900/60">
+                <Section title="서비스 해지">
+                    <div className="rounded-2xl border border-red-200 bg-white p-5 shadow-sm dark:border-red-900/60 dark:bg-surface-900">
                         <div className="flex flex-wrap items-center gap-3">
-                            <div className="min-w-0 flex-1">
-                                <h3 className="font-semibold text-red-600 dark:text-red-400">서비스 해지</h3>
-                                <p className="text-sm text-surface-500 dark:text-surface-400">기관의 서비스 이용을 끝냅니다. 30일 안에는 운영자에게 요청해 복구할 수 있고, 그 뒤에는 모든 데이터가 파기됩니다.</p>
-                            </div>
+                            <p className={`min-w-0 flex-1 text-sm ${muted}`}>기관의 서비스 이용을 끝냅니다. 30일 안에는 운영자에게 요청해 복구할 수 있고, 그 뒤에는 모든 데이터가 파기됩니다.</p>
                             <button type="button" className="btn-soft-red" onClick={() => setWithdrawOpen(true)}>해지하기</button>
                         </div>
-                    </Card>
+                    </div>
                 </Section>
             </div>
 
