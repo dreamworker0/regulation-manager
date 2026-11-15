@@ -1,7 +1,9 @@
 /**
- * 규정 한 건 — 머리: 규정 이름 + [개정하기] [관리·설정], 탭: 규정 보기 / 개정이력 / 신구대비.
- * '읽기'와 '고치기'를 나눈다(2026-11-15 화면 정리): 개정 작업 줄(① 규정 편집·가져오기 → ② 검토·확정 / 단순 정정)은
- * 편집 화면에 들어갔을 때만 보인다. 예전에는 읽는 화면에도 메뉴 두 줄이 늘 떠 있어 처음 쓰는 사람이 헷갈렸다.
+ * 규정 한 건 — '읽기'와 '고치기'를 나눈다(2026-11-15 화면 정리).
+ *  - 읽기: 머리 [개정하기] [관리·설정] + 탭(규정 보기 / 개정이력 / 신구대비)
+ *  - 고치기: 머리 [← 규정 보기] + 작업 탭 한 줄(① 초안 작성: 규정 편집·가져오기 → ② 결재용 대비표: 신구대비 → ③ 확정: 검토·확정,
+ *    오른쪽에 확정 후 오탈자: 단순 정정). 사용 안내의 개정 순서(초안 → 대비표로 결재 → 확정)와 같다.
+ * 예전에는 보기 탭과 개정 작업 상자가 늘 두 줄로 겹쳐 보여 처음 쓰는 사람이 헷갈렸고, 개정 작업 줄에 신구대비(결재용 대비표)가 빠져 있었다.
  * [개정하기]와 개정 작업은 편집 권한자(기관관리자 + 이 규정의 편집자), 관리·설정은 기관관리자만.
  * 화면 숨김과 별개로 서버가 매 요청 권한을 다시 확인한다(AUTH-02).
  */
@@ -34,12 +36,8 @@ export function useReg(): RegContext {
     return useOutletContext<RegContext>();
 }
 
-/** 개정 작업 줄의 단계 이름 — 작업 순서를 글자로 보여 준다 */
-const step = 'whitespace-nowrap rounded-md bg-white px-1.5 py-0.5 text-xs font-semibold text-surface-600 ring-1 ring-surface-200 dark:bg-surface-800 dark:text-surface-300 dark:ring-surface-700';
-
-/** 개정 작업 줄 안의 이동 버튼 */
-const stepLink = ({ isActive }: { isActive: boolean }) =>
-    `whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-primary-600 text-white' : 'text-surface-600 dark:text-surface-300 hover:bg-surface-100 dark:hover:bg-surface-800'}`;
+/** 작업 탭 줄의 단계 이름 — 누르는 것이 아니라서 버튼처럼 보이지 않게 흐린 글자로(예전 테두리 이름표는 버튼으로 오해했다) */
+const stepLabel = 'whitespace-nowrap pl-1 text-xs font-medium text-surface-500 dark:text-surface-400';
 
 /** 보기 탭 — 밑줄 탭. 고른 탭은 색과 함께 굵은 밑줄로도 구분한다(색만으로 구분하지 않음) */
 const tab = ({ isActive }: { isActive: boolean }) =>
@@ -49,8 +47,9 @@ const tab = ({ isActive }: { isActive: boolean }) =>
             : 'border-transparent text-surface-600 hover:border-surface-300 hover:text-surface-900 dark:text-surface-400 dark:hover:border-surface-600 dark:hover:text-surface-100'
     }`;
 
-/** 편집 화면들 — 여기서만 개정 작업 줄을 보여 준다 */
+/** 편집 화면들 — 여기서는 보기 탭 대신 작업 탭을 보여 준다. 신구대비는 작업 탭에서 열었을 때(state.work)만 편집 화면으로 본다 */
 const EDIT_TABS = new Set(['edit', 'import', 'commit', 'correct']);
+const WORK_STATE = { work: true };
 
 /**
  * 규정마다 새로 그린다(key=regId). 사이드바로 다른 규정으로 옮기면 같은 컴포넌트가 재사용되어 이전 규정의
@@ -88,7 +87,8 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
     const base = `/app/r/${reg.id}`;
     // 확정하지 않은 초안 변경 — 초안 해시가 최신 확정본(정정 반영) 해시와 다르다. 확정본이 없으면 초안에 조문이 있을 때
     const pending = canEdit && (head ? reg.draftHash !== reg.headSnapshotHash : (reg.draftCount ?? 0) > 0);
-    const editMode = EDIT_TABS.has(location.pathname.slice(base.length).replace(/^\//, '').split('/')[0] ?? '');
+    const sub = location.pathname.slice(base.length).replace(/^\//, '').split('/')[0] ?? '';
+    const editMode = canEdit && (EDIT_TABS.has(sub) || (sub === 'compare' && (location.state as { work?: boolean } | null)?.work === true));
 
     return (
         <div>
@@ -100,6 +100,12 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                     {archived && <span className="badge-neutral">보관됨 (읽기 전용)</span>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    {editMode && (
+                        <Link to={base} className="btn-secondary btn-sm">
+                            <span aria-hidden="true">←</span>
+                            규정 보기
+                        </Link>
+                    )}
                     {canEdit && !editMode && (
                         <Link to={`${base}/edit`} className="btn-primary btn-sm">
                             <Icon d={ICON.pencil} />
@@ -119,55 +125,54 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                 </div>
             </div>
             {reg.practice && canEdit && <PracticeGuide orgId={orgId!} reg={reg} commits={commits} />}
-            <nav className="mb-4 flex flex-wrap gap-1 border-b border-surface-200 dark:border-surface-700 print:hidden" aria-label="규정 메뉴">
-                <NavLink to={base} end className={tab}>
-                    규정 보기
-                </NavLink>
-                <NavLink to={`${base}/history`} className={tab}>
-                    개정이력
-                </NavLink>
-                <NavLink to={`${base}/compare`} className={tab}>
-                    신구대비
-                </NavLink>
-            </nav>
-            {/* 개정 작업 줄 — 편집 화면에서만. 작업 순서(초안 → 확정)를 글자로 보여 준다 */}
-            {canEdit && editMode && (
-                <nav
-                    className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl border border-surface-200 bg-surface-50 px-2 py-1.5 dark:border-surface-700 dark:bg-surface-900/60 print:hidden"
-                    aria-label="개정 작업"
-                >
-                    <span className="text-xs font-semibold text-surface-500 dark:text-surface-400">개정 작업</span>
-                    {/* 단계 이름과 버튼을 한 덩어리로 — 좁은 화면에서 줄이 바뀌어도 같이 움직인다 */}
-                    <span className="inline-flex items-center gap-1">
-                        <span className={step}>① 초안 작성</span>
-                        <NavLink to={`${base}/edit`} className={stepLink}>
+            {!editMode ? (
+                <nav className="mb-4 flex flex-wrap gap-1 border-b border-surface-200 dark:border-surface-700 print:hidden" aria-label="규정 메뉴">
+                    <NavLink to={base} end className={tab}>
+                        규정 보기
+                    </NavLink>
+                    <NavLink to={`${base}/history`} className={tab}>
+                        개정이력
+                    </NavLink>
+                    <NavLink to={`${base}/compare`} className={tab}>
+                        신구대비
+                    </NavLink>
+                </nav>
+            ) : (
+                <nav className="mb-4 flex flex-wrap items-end gap-x-1 border-b border-surface-200 dark:border-surface-700 print:hidden" aria-label="개정 작업">
+                    {/* 단계 이름과 탭을 한 덩어리로 — 좁은 화면에서 줄이 바뀌어도 같이 움직인다 */}
+                    <span className="inline-flex items-end">
+                        <span className={`${stepLabel} pb-3`}>① 초안 작성</span>
+                        <NavLink to={`${base}/edit`} className={tab}>
                             규정 편집
                         </NavLink>
-                        <NavLink to={`${base}/import`} className={stepLink}>
+                        <NavLink to={`${base}/import`} className={tab}>
                             가져오기
                         </NavLink>
                     </span>
-                    <span className="hidden text-surface-500 dark:text-surface-400 sm:inline" aria-hidden>
-                        →
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                        <span className={step}>② 확정</span>
-                        <NavLink to={`${base}/commit`} className={stepLink}>
-                            검토·확정
+                    <span className="inline-flex items-end">
+                        <span className={`${stepLabel} pb-3`}>② 결재용 대비표</span>
+                        <NavLink to={`${base}/compare`} state={WORK_STATE} className={tab}>
+                            신구대비
                         </NavLink>
-                        {pending && <span className="badge-warning whitespace-nowrap">확정 대기</span>}
                     </span>
-                    {head && (
-                        <span className="inline-flex items-center gap-1 sm:ml-auto">
-                            <span className={step}>확정 후 오탈자</span>
-                            <NavLink to={`${base}/correct`} className={stepLink} title="확정본의 오탈자·띄어쓰기를 새 버전 없이 고칩니다">
+                    <span className="inline-flex items-end">
+                        <span className={`${stepLabel} pb-3`}>③ 확정</span>
+                        <NavLink to={`${base}/commit`} className={tab}>
+                            검토·확정
+                            {pending && <span className="badge-warning ml-1.5 whitespace-nowrap">확정 대기</span>}
+                        </NavLink>
+                    </span>
+                    <span className="inline-flex items-end sm:ml-auto">
+                        {/* 단계 이름표('확정 후 오탈자')는 줄이 넘쳐 두 줄이 되어 뺐다 — 설명은 마우스를 올리면·사용 안내에 */}
+                        {head && (
+                            <NavLink to={`${base}/correct`} className={tab} title="확정 후 오탈자 — 확정본의 오탈자·띄어쓰기를 새 버전 없이 고칩니다">
                                 단순 정정
                             </NavLink>
-                        </span>
-                    )}
-                    <Link to="/app/help#editor" className={`text-xs font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300 ${head ? '' : 'sm:ml-auto'}`}>
-                        사용법
-                    </Link>
+                        )}
+                        <Link to="/app/help#editor" className="px-3 pb-3 text-xs font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300">
+                            사용법
+                        </Link>
+                    </span>
                 </nav>
             )}
             <Suspense fallback={<Spinner />}>
