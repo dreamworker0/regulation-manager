@@ -27,6 +27,18 @@
         "dev"
       ],
       "port": 5174
+    },
+    {
+      "name": "guide-site",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5190",
+        "--directory",
+        "sites/regulation-guide/dist"
+      ],
+      "port": 5190
     }
   ]
 }
