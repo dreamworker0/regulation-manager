@@ -70,5 +70,8 @@ npm run deploy -- --dry-run    # 할 일만 보여 주기
 
 - 화면 문구·주석·커밋 메시지·사용자 보고는 **한국어**, 쉬운 말로. 주석에는 "왜"와 날짜(예: 2026-11-15)를 남긴다.
 - 화면 변경은 라이트·다크 모드와 휴대폰 폭에서 확인한다. 바뀐 부분 강조는 색만으로 구분하지 않는다(접근성).
+- **설명서는 같은 변경에서 함께 고친다.** 화면·버튼·탭 이름을 바꾸거나 기능을 더하면 끝내기 전에 두 곳을 맞춘다:
+  사용 안내 화면(`src/pages/HelpPage.tsx`, 캡처를 다시 찍으면 `HELP_SHOTS_VERSION`도)과 사용법 도우미(AI)가 읽는 설명서(`shared/help/guide.ts` — 여기 없는 것은 도우미가 답하지 않는다).
+  AI·외부로 보내는 기능이면 설정 토글 문구와 처리방침(`src/pages/public/PrivacyPage.tsx`)도. 기능 토글 이름이 두 설명서에 다 있는지는 `shared/help/__tests__/guide.test.ts`가 확인한다.
 - 줄바꿈은 LF(`.gitattributes`). Windows 셸에서 heredoc 안 백슬래시가 줄어드는 일이 있으니, 정규식이 든 치환은 파일로 쓴 스크립트나 편집 도구로 한다.
 - HWPX 출력을 바꾸면 한컴오피스(PowerShell COM `HWPFrame.HwpObject`)로 실제로 열리는지 확인한다.
