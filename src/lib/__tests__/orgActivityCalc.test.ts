@@ -48,7 +48,7 @@ describe('summarizeOrgActivity', () => {
     const nov = summarizeOrgActivity(data, now, { start: kst('2026-11-01T00:00:00'), end: now });
 
     it('보관한 규정은 빼고, 현행 미확정·확정 뒤 고친 규정을 센다', () => {
-        expect(nov.regulations).toEqual({ active: 3, archived: 1, withDraft: 1, noCommit: 1 });
+        expect(nov.regulations).toEqual({ active: 3, archived: 1, abolished: 0, withDraft: 1, noCommit: 1 });
     });
 
     it('기간 안의 확정만 기간 집계에 넣는다', () => {
@@ -91,5 +91,25 @@ describe('기간 선택', () => {
         const r = previousRange('2026-11-01', '2026-11-30');
         expect(r.end).toBe(kstStartOf('2026-11-01'));
         expect(r.start).toBe(kstStartOf('2026-10-02'));
+    });
+});
+
+// 2026-11-15 폐지된 규정(오늘 기준)은 사용 중 수·규정별 표에서 빼고 따로 센다. 폐지 예정은 아직 사용 중
+describe('폐지된 규정 수치', () => {
+    it('폐지일이 지난 규정은 abolished로, 폐지 예정·보관은 따로', () => {
+        const now = kst('2026-11-15T12:00:00');
+        const data: OrgActivity = {
+            regulations: [
+                reg('r1', { headCommitId: 'c1' }),
+                reg('r2', { headCommitId: 'c2', abolition: { effective: '2026-11-15', approved: '2026-11-10', reason: '통합', basis: '이사회' } }),
+                reg('r3', { headCommitId: 'c3', abolition: { effective: '2027-01-01', approved: '2026-11-10', reason: '통합', basis: '이사회' } }),
+                reg('r4', { status: 'archived' }),
+            ],
+            commits: [],
+            members: [],
+        } as unknown as OrgActivity;
+        const s = summarizeOrgActivity(data, now, { start: kst('2026-11-01T00:00:00'), end: now });
+        expect(s.regulations).toMatchObject({ active: 2, archived: 1, abolished: 1 });
+        expect(s.byRegulation.map((r) => r.regId)).toEqual(['r1', 'r3']);
     });
 });

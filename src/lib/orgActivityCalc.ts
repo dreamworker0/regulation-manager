@@ -4,6 +4,7 @@
  */
 import type { Timestamp } from 'firebase/firestore';
 import type { CommitMeta, RegulationMeta } from './regulationData';
+import { isAbolishedAt } from '../../shared/regulation';
 
 export interface MemberRow {
     id: string;
@@ -46,7 +47,8 @@ export function kstDay(ms: number): string {
 }
 
 export interface OrgSummary {
-    regulations: { active: number; archived: number; withDraft: number; noCommit: number };
+    /** active — 보관·폐지(오늘 기준)를 뺀 사용 중 규정. abolished — 오늘 기준 폐지된 규정(2026-11-15) */
+    regulations: { active: number; archived: number; abolished: number; withDraft: number; noCommit: number };
     members: { total: number; admins: number; employees: number; disabled: number; editors: number };
     commits: { total: number; amendments: number; baselines: number; inPeriod: number; changes: { added: number; modified: number; deleted: number; moved: number } };
     /** 시행일이 오늘 이후인 개정 (예정) */
@@ -65,9 +67,12 @@ export interface OrgSummary {
  * @param months 월별 추이 개월 수 (기간과 상관없이 오늘 기준)
  */
 export function summarizeOrgActivity(a: OrgActivity, now: number, range: { start: number; end: number }, months = 12): OrgSummary {
-    const active = a.regulations.filter((r) => r.status !== 'archived');
-    const activeIds = new Set(active.map((r) => r.id));
     const today = kstDay(now);
+    // 폐지된 규정(오늘 기준)은 사용 중 수·규정별 표·편집자 수에서 뺀다(2026-11-15) — 개정 이력(확정 건수·월별 추이)에는 그대로 남는다
+    const archivedRegs = a.regulations.filter((r) => r.status === 'archived');
+    const abolishedRegs = a.regulations.filter((r) => r.status !== 'archived' && isAbolishedAt(r.abolition, today));
+    const active = a.regulations.filter((r) => r.status !== 'archived' && !isAbolishedAt(r.abolition, today));
+    const activeIds = new Set(active.map((r) => r.id));
     const commits = [...a.commits].sort((x, y) => (y.createdAtMs ?? 0) - (x.createdAtMs ?? 0));
     const inPeriod = commits.filter((c) => c.createdAtMs !== null && c.createdAtMs >= range.start && c.createdAtMs < range.end);
 
@@ -115,7 +120,8 @@ export function summarizeOrgActivity(a: OrgActivity, now: number, range: { start
     return {
         regulations: {
             active: active.length,
-            archived: a.regulations.length - active.length,
+            archived: archivedRegs.length,
+            abolished: abolishedRegs.length,
             // 마지막 확정 때의 초안 해시와 지금 초안 해시가 다르면 아직 확정하지 않은 수정이 있다
             withDraft: active.filter((r) => {
                 const head = r.headCommitId ? a.commits.find((c) => c.regId === r.id && c.id === r.headCommitId) : null;

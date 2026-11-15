@@ -111,7 +111,14 @@ export default function AdminDashboardPage() {
                     label="등록 규정"
                     value={summary.regulations.active}
                     unit="개"
-                    sub={summary.regulations.active === 0 ? '아직 없음' : summary.regulations.noCommit ? `현행 미확정 ${summary.regulations.noCommit}개` : '모두 확정됨'}
+                    sub={
+                        [
+                            summary.regulations.active === 0 ? '아직 없음' : summary.regulations.noCommit ? `현행 미확정 ${summary.regulations.noCommit}개` : '모두 확정됨',
+                            summary.regulations.abolished ? `폐지 ${summary.regulations.abolished}` : '',
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')
+                    }
                     attention={summary.regulations.noCommit > 0}
                     to="/app"
                 />

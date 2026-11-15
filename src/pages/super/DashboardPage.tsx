@@ -18,7 +18,7 @@ interface DashboardStats {
     overview: {
         orgs: { pending: number; approved: number; rejected: number; deleted: number; active: number; inactive: number };
         users: { total: number; admins: number; employees: number; superAdmins: number; disabled: number };
-        regulations: { active: number; archived: number };
+        regulations: { active: number; archived: number; abolished?: number };
         commits: { total: number; amendments: number; baselines: number; last30d: number };
     };
     monthly: { thisMonth: PeriodCounts; lastMonth: PeriodCounts };
@@ -175,7 +175,7 @@ function Summary({ s }: { s: DashboardStats }) {
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <StatCard label="승인 기관" value={o.orgs.approved} unit="개" icon="🏢" color="blue" sub={[`활성 ${o.orgs.active}`, `미활성 ${o.orgs.inactive}`, o.orgs.pending ? `대기 ${o.orgs.pending}` : ''].filter(Boolean).join(' · ')} />
                 <StatCard label="기관 사용자" value={o.users.admins + o.users.employees} unit="명" icon="👤" color="green" sub={`관리자 ${o.users.admins} · 직원 ${o.users.employees}`} />
-                <StatCard label="등록 규정" value={o.regulations.active} unit="개" icon="📘" color="purple" sub={o.regulations.archived ? `보관 ${o.regulations.archived}` : undefined} />
+                <StatCard label="등록 규정" value={o.regulations.active} unit="개" icon="📘" color="purple" sub={[o.regulations.archived ? `보관 ${o.regulations.archived}` : '', o.regulations.abolished ? `폐지 ${o.regulations.abolished}` : ''].filter(Boolean).join(' · ') || undefined} />
                 <StatCard label="확정 개정" value={o.commits.total} unit="회" icon="✍️" color="orange" sub={`최근 30일 ${o.commits.last30d} · 제정 ${o.commits.baselines}`} />
             </div>
 

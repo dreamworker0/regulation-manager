@@ -8,6 +8,7 @@
  * 이 서비스의 "사용"은 규정을 등록하고 개정을 확정하는 일이라 그것을 활동 지표로 쓴다.
  */
 import type { Firestore } from "firebase-admin/firestore";
+import { isAbolishedAt, todayKST } from "../../../../shared/regulation";
 
 const DAY_MS = 86400_000;
 const KST_OFFSET_MS = 9 * 3600_000;
@@ -17,14 +18,14 @@ export const STATS_DOC = "dashboardStats";
 
 export interface OrgRow { id: string; name: string; status: string; createdAt: number | null; approvedAt: number | null }
 export interface UserRow { organizationId: string | null; role: string | null; status: string | null; createdAt: number | null }
-export interface RegulationRow { orgId: string; status: string; createdAt: number | null }
+export interface RegulationRow { orgId: string; status: string; createdAt: number | null; /** 폐지일(있으면) — 2026-11-15 */ abolishedOn?: string | null }
 export interface CommitRow { orgId: string; status: string; mode: string; createdAt: number | null }
 
 export interface DashboardStats {
     overview: {
         orgs: { pending: number; approved: number; rejected: number; deleted: number; active: number; inactive: number };
         users: { total: number; admins: number; employees: number; superAdmins: number; disabled: number };
-        regulations: { active: number; archived: number };
+        regulations: { active: number; archived: number; abolished: number };
         commits: { total: number; amendments: number; baselines: number; last30d: number };
     };
     monthly: { thisMonth: PeriodCounts; lastMonth: PeriodCounts };
@@ -78,7 +79,10 @@ export function computeDashboardStats(input: { orgs: OrgRow[]; users: UserRow[];
     const membersByOrg = countBy(users.filter((u) => u.status !== "disabled"), (u) => u.organizationId);
     // 활성 규정 — 보관·삭제 중 규정, 삭제된 기관의 규정은 빼고 센다(2026-11-15)
     const deletedOrgIds = new Set(orgs.filter((o) => o.status === "deleted").map((o) => o.id));
-    const liveRegs = regulations.filter((r) => r.status !== "archived" && r.status !== "deleting" && !deletedOrgIds.has(r.orgId));
+    // 오늘(한국 날짜) 기준 폐지된 규정도 뺀다(2026-11-15) — 따로 abolished로 센다
+    const today = todayKST(new Date(now));
+    const abolishedNow = (r: RegulationRow) => isAbolishedAt(r.abolishedOn ? { effective: r.abolishedOn } : null, today);
+    const liveRegs = regulations.filter((r) => r.status !== "archived" && r.status !== "deleting" && !deletedOrgIds.has(r.orgId) && !abolishedNow(r));
     const regsByOrg = countBy(liveRegs, (r) => r.orgId);
     const commitsByOrg = countBy(committed, (c) => c.orgId);
     const lastCommitByOrg = new Map<string, number>();
@@ -156,6 +160,7 @@ export function computeDashboardStats(input: { orgs: OrgRow[]; users: UserRow[];
             regulations: {
                 active: liveRegs.length,
                 archived: regulations.filter((r) => r.status === "archived" && !deletedOrgIds.has(r.orgId)).length,
+                abolished: regulations.filter((r) => r.status !== "archived" && r.status !== "deleting" && !deletedOrgIds.has(r.orgId) && abolishedNow(r)).length,
             },
             commits: {
                 total: committed.length,
@@ -198,7 +203,8 @@ export async function refreshDashboardStatsDoc(db: Firestore, now = Date.now()):
         regulations: regSnap.docs.filter((d) => !practicePaths.has(d.ref.path)).map((d) => {
             const x = d.data();
             // organizations/{orgId}/regulations/{regId}
-            return { orgId: String(x.orgId ?? d.ref.parent.parent?.id ?? ""), status: String(x.status ?? "active"), createdAt: ms(x.createdAt) };
+            const ab = x.abolition as { effective?: unknown } | null | undefined;
+            return { orgId: String(x.orgId ?? d.ref.parent.parent?.id ?? ""), status: String(x.status ?? "active"), createdAt: ms(x.createdAt), abolishedOn: typeof ab?.effective === "string" ? ab.effective : null };
         }),
         commits: commitSnap.docs
             // organizations/{orgId}/regulations/{regId}/commits/{commitId} 만 센다

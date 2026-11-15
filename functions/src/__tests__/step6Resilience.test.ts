@@ -60,7 +60,7 @@ describe("computeDashboardStats — 활성 규정", () => {
             ],
             commits: [],
         });
-        expect(s.overview.regulations).toEqual({ active: 1, archived: 1 });
+        expect(s.overview.regulations).toEqual({ active: 1, archived: 1, abolished: 0 });
         expect(s.orgTable.find((o) => o.id === "o1")?.regulations).toBe(1);
     });
 });

@@ -44,7 +44,7 @@ describe('computeDashboardStats', () => {
 
     it('확정(COMMITTED)된 개정만 센다', () => {
         expect(stats.overview.commits).toEqual({ total: 2, amendments: 1, baselines: 1, last30d: 2 });
-        expect(stats.overview.regulations).toEqual({ active: 2, archived: 1 });
+        expect(stats.overview.regulations).toEqual({ active: 2, archived: 1, abolished: 0 });
     });
 
     it('비활성 사용자는 소속 인원에서 빼고, 역할별 수는 승인 기관 기준이다', () => {
@@ -165,5 +165,25 @@ describe('규정 공개 범위 (canViewSync)', () => {
         expect(canViewSync(actor('e1'), 'o1', restricted)).toBe(true);
         expect(canViewSync(actor('v1'), 'o1', restricted)).toBe(true);
         expect(canViewSync(actor('u1'), 'o1', restricted)).toBe(false);
+    });
+});
+
+// 2026-11-15 폐지된 규정(오늘 기준)은 등록 규정 수에서 빼고 abolished로 센다
+describe('computeDashboardStats — 폐지된 규정', () => {
+    it('폐지일이 지난 규정만 빼고, 폐지 예정은 그대로 센다', () => {
+        const now = kst('2026-11-15T12:00:00');
+        const stats = computeDashboardStats({
+            now,
+            orgs: [{ id: 'a', name: '가나복지관', status: 'approved', createdAt: null, approvedAt: null }],
+            users: [],
+            regulations: [
+                { orgId: 'a', status: 'active', createdAt: null },
+                { orgId: 'a', status: 'active', createdAt: null, abolishedOn: '2026-11-15' },
+                { orgId: 'a', status: 'active', createdAt: null, abolishedOn: '2027-01-01' },
+                { orgId: 'a', status: 'archived', createdAt: null },
+            ],
+            commits: [],
+        });
+        expect(stats.overview.regulations).toEqual({ active: 2, archived: 1, abolished: 1 });
     });
 });
