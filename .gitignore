@@ -14,3 +14,6 @@ functions-doc/lib/
 # 브라우저 테스트 결과
 test-results/
 playwright-report/
+
+# 별도 저장소로 관리하는 안내 사이트 작업 폴더 — 이 저장소에 넣지 않는다
+sites/
