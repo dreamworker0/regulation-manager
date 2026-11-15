@@ -1,8 +1,11 @@
 /**
  * 규정 보기 (VIEW-01) — 오늘 또는 지정한 날짜에 시행 중인 버전을 연혁 표기와 함께 보여준다.
  * 초안은 여기 절대 나오지 않는다(CORE-01). 시행 대기 중인 미래 버전은 따로 안내한다.
+ *
+ * 2026-11-15 화면 정리: 본문이 첫 화면에 보이도록 위쪽을 줄였다 — 도구는 한 줄(조회일·조문 찾기·[법령 대조]·[저장·인쇄 ▾]),
+ * 시행 대기 안내는 한 줄 글, 법령 대조 점검은 [법령 대조]를 누를 때만 펼친다(닫아도 결과는 남는다).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { LawReviewPanel } from '../../../components/regulation/LawReviewPanel';
@@ -19,6 +22,8 @@ import { matchesTerms, searchTerms } from '../../../lib/regulationSearch';
 import { useBranding } from '../../../lib/orgLogo';
 import { recordExport } from '../../../lib/accessLog';
 import { markPractice } from '../../../lib/practice';
+import { useOrgFeature } from '../../../lib/orgPublic';
+import { ICON, Icon } from '../../../components/common/icons';
 
 export default function ViewTab() {
     const { orgId, reg, commits, canEdit } = useReg();
@@ -40,6 +45,10 @@ export default function ViewTab() {
     const pending = commits.filter((c) => c.effective > validDate);
     const { state: sources, error } = useVersionSources(orgId, reg.id, commits, effective?.id ?? null, reg.historyVersion + reg.correctionSeq * 1000);
     const view = useVersionView(sources, effective?.id ?? null);
+    // 법령 대조 점검 — 기관이 켰고 편집자·기관관리자일 때만 [법령 대조] 버튼이 보인다
+    const lawReview = useOrgFeature(orgId, 'lawReview') && canEdit;
+    const [lawOpen, setLawOpen] = useState(false);
+    const lawButton = useRef<HTMLButtonElement>(null);
 
     // 검색 결과 — matched는 실제로 일치한 항목, context는 문맥으로 함께 보여 줄 상위 조(제목 줄만)
     const { rows, matchedCount, context } = useMemo(() => {
@@ -126,25 +135,41 @@ export default function ViewTab() {
 
     return (
         <div className="space-y-4">
-            <div className="flex flex-wrap items-end gap-3 print:hidden">
-                <div>
-                    <label className="label" htmlFor="view-date">
-                        조회 기준일
+            <div className="flex flex-wrap items-center gap-2 print:hidden">
+                <label className="text-sm text-surface-600 dark:text-surface-400" htmlFor="view-date">
+                    조회 기준일
+                </label>
+                <input id="view-date" type="date" className="input w-auto py-2" value={date} onChange={(e) => setDate(e.target.value)} />
+                <div className="relative min-w-48 flex-1">
+                    <label className="sr-only" htmlFor="view-q">
+                        조문 찾기 (번호·제목·본문)
                     </label>
-                    <input id="view-date" type="date" className="input" value={date} onChange={(e) => setDate(e.target.value)} />
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-surface-500 dark:text-surface-400">
+                        <Icon d={ICON.search} />
+                    </span>
+                    <input id="view-q" type="search" className="input py-2 pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="조문 찾기 (예: 제3조)" />
                 </div>
-                <div className="min-w-48 flex-1">
-                    <label className="label" htmlFor="view-q">
-                        검색 (번호·제목·본문)
-                    </label>
-                    <input id="view-q" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 제3조, 신청" />
-                </div>
-                <div className="flex gap-2">
-                    <button
-                        type="button"
-                        className="btn-secondary"
-                        disabled={!view?.commit}
-                        onClick={async () => {
+                <div className="flex flex-wrap gap-2">
+                    {lawReview && effective && (
+                        <button
+                            ref={lawButton}
+                            type="button"
+                            className={`btn-secondary ${lawOpen ? 'ring-2 ring-primary-500/40' : ''}`}
+                            aria-expanded={lawOpen}
+                            aria-controls="law-review-box"
+                            onClick={() => setLawOpen((v) => !v)}
+                        >
+                            <Icon d={ICON.scale} />
+                            법령 대조
+                        </button>
+                    )}
+                    <SaveMenu
+                        regulationName={reg.name}
+                        commit={view?.commit ? effective : null}
+                        rows={view?.rows ?? []}
+                        branding={branding}
+                        onError={setSaveError}
+                        onPrint={async () => {
                             // 검색 중에 인쇄하면 걸러진 조문만 나와 일부만 인쇄되는 사고가 났다 — 검색을 풀고 전체를 인쇄할지 묻는다(2026-11-15)
                             if (q.trim()) {
                                 const ok = await confirmDialog({
@@ -157,23 +182,43 @@ export default function ViewTab() {
                             }
                             window.print();
                         }}
-                    >
-                        인쇄·PDF
-                    </button>
-                    <SaveMenu regulationName={reg.name} commit={view?.commit ? effective : null} rows={view?.rows ?? []} branding={branding} onError={setSaveError} onSaved={(f) => {
+                        onSaved={(f) => {
+                            if (f === 'print') return; // 인쇄는 파일 내려받기가 아니어서 접속기록·연습 단계에 넣지 않는다
                             recordExport(orgId, reg.id, f, 'view');
                             if (reg.practice) markPractice(reg.id, 'save');
-                        }} googleDocs={branding.googleDocs} />
+                        }}
+                        googleDocs={branding.googleDocs}
+                    />
                 </div>
             </div>
 
             {pending.length > 0 && (
-                <Notice tone="info" title="시행 대기 중인 개정이 있습니다">
-                    {pending.map((c) => `${c.version}(시행일 ${c.effective})`).join(', ')} — 시행일부터 이 화면에 적용됩니다.
-                </Notice>
+                <p className="flex items-start gap-1.5 text-sm text-primary-700 dark:text-primary-300 print:hidden">
+                    <Icon d={ICON.info} className="mt-0.5 h-4 w-4" />
+                    <span>
+                        시행 대기 중인 개정: {pending.map((c) => `${c.version}(${c.effective}부터)`).join(', ')} — 시행일부터 이 화면에 적용됩니다.
+                    </span>
+                </p>
             )}
             {error && <Notice tone="error" title="규정을 불러오지 못했습니다">{error}</Notice>}
-            {effective && <LawReviewPanel orgId={orgId} regId={reg.id} date={validDate} commitId={effective.id} correctionSeq={reg.correctionSeq} canEdit={canEdit} rows={view?.rows} />}
+            {/* 닫아도 지우지 않고 숨긴다 — 다시 열면 이전 점검 결과가 그대로 있다 */}
+            {lawReview && effective && (
+                <div id="law-review-box" hidden={!lawOpen}>
+                    <LawReviewPanel
+                        orgId={orgId}
+                        regId={reg.id}
+                        date={validDate}
+                        commitId={effective.id}
+                        correctionSeq={reg.correctionSeq}
+                        canEdit={canEdit}
+                        rows={view?.rows}
+                        onClose={() => {
+                            setLawOpen(false);
+                            lawButton.current?.focus();
+                        }}
+                    />
+                </div>
+            )}
             {saveError && (
                 <div className="print:hidden">
                     <Notice tone="error" title="파일을 만들지 못했습니다">{saveError}</Notice>

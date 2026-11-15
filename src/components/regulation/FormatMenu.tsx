@@ -22,12 +22,15 @@ export interface FormatItem {
 export function FormatMenu({
     items,
     primaryLabel,
+    menuLabel,
     disabled,
     onError,
     onSaved,
 }: {
     items: FormatItem[];
     primaryLabel: string;
+    /** 있으면 [기본 형식 | ▾] 두 버튼 대신 이 이름의 버튼 하나로 목록만 연다(규정 보기 [저장·인쇄 ▾], 2026-11-15) */
+    menuLabel?: string;
     disabled?: boolean;
     onError: (message: string) => void;
     /** 파일을 만든 뒤 — 접속기록(recordExport)에 남길 때 쓴다 */
@@ -75,21 +78,31 @@ export function FormatMenu({
     const off = disabled || busy || items.length === 0;
     return (
         <div ref={box} className="relative inline-flex">
-            <button type="button" className="btn-secondary rounded-r-none" disabled={off} onClick={() => items[0] && run(items[0])}>
-                <BusySpinner on={busy} />{busy ? '만드는 중…' : primaryLabel}
-            </button>
-            <button
-                ref={toggle}
-                type="button"
-                className="btn-secondary rounded-l-none border-l border-surface-300 px-2.5 dark:border-surface-600"
-                disabled={off}
-                aria-expanded={open}
-                aria-controls={listId}
-                aria-label="다른 형식으로 저장"
-                onClick={() => setOpen(!open)}
-            >
-                ▾
-            </button>
+            {menuLabel ? (
+                <button ref={toggle} type="button" className="btn-secondary" disabled={off} aria-expanded={open} aria-controls={listId} onClick={() => setOpen(!open)}>
+                    <BusySpinner on={busy} />
+                    {busy ? '만드는 중…' : menuLabel}
+                    <span aria-hidden="true">▾</span>
+                </button>
+            ) : (
+                <>
+                    <button type="button" className="btn-secondary rounded-r-none" disabled={off} onClick={() => items[0] && run(items[0])}>
+                        <BusySpinner on={busy} />{busy ? '만드는 중…' : primaryLabel}
+                    </button>
+                    <button
+                        ref={toggle}
+                        type="button"
+                        className="btn-secondary rounded-l-none border-l border-surface-300 px-2.5 dark:border-surface-600"
+                        disabled={off}
+                        aria-expanded={open}
+                        aria-controls={listId}
+                        aria-label="다른 형식으로 저장"
+                        onClick={() => setOpen(!open)}
+                    >
+                        ▾
+                    </button>
+                </>
+            )}
             {/* 알림 영역은 처음부터 두고 글만 바꾼다 — 나중에 생긴 영역은 화면 읽기 프로그램이 놓칠 수 있다 */}
             <div role="status" className={link ? 'absolute right-0 top-full z-30 mt-1 flex w-64 items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm dark:border-emerald-800 dark:bg-emerald-900/30' : 'sr-only'}>
                 {link && (

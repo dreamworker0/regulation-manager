@@ -164,6 +164,7 @@ export function LawReviewPanel({
     correctionSeq,
     canEdit,
     rows,
+    onClose,
 }: {
     orgId: string;
     regId: string;
@@ -174,6 +175,8 @@ export function LawReviewPanel({
     canEdit: boolean;
     /** 보기 화면의 조문 줄(같은 조회일·판) — 나란히 비교에서 규정 조문을 보여 준다 */
     rows?: readonly Article[];
+    /** 규정 보기의 [법령 대조]로 연 상자를 닫는다(2026-11-15) */
+    onClose?: () => void;
 }) {
     const enabled = useOrgFeature(orgId, 'lawReview');
     const key = reviewKey({ orgId, regId, date, commitId, correctionSeq });
@@ -219,9 +222,16 @@ export function LawReviewPanel({
                         법령 이름을 적지 않은 조항도 AI가 관련 법령 조문을 찾아, 법제처의 현행 조문과 비교해 어긋날 수 있는 곳을 짚습니다. 검토 참고용입니다.
                     </p>
                 </div>
-                <button type="button" className="btn-secondary btn-sm" onClick={() => void run()} disabled={busy}>
-                    <BusySpinner on={busy} />{busy ? '점검하는 중…(30초쯤)' : result ? '다시 점검' : '법령 대조 점검'}
-                </button>
+                <div className="flex gap-2">
+                    <button type="button" className="btn-secondary btn-sm" onClick={() => void run()} disabled={busy}>
+                        <BusySpinner on={busy} />{busy ? '점검하는 중…(30초쯤)' : result ? '다시 점검' : '법령 대조 점검'}
+                    </button>
+                    {onClose && (
+                        <button type="button" className="btn-ghost btn-sm" onClick={onClose}>
+                            닫기
+                        </button>
+                    )}
+                </div>
             </div>
             {error && (
                 <p className="mt-2 text-sm text-red-700 dark:text-red-300" role="alert">

@@ -71,7 +71,7 @@ export function PracticeGuide({ orgId, reg, commits }: { orgId: string; reg: Reg
         {
             done: flags.includes('save'),
             title: '규정 보기에서 파일로 저장',
-            hint: `조회 기준일을 시행일${effective ? `(${effective})` : ''} 이후로 바꿔 확정본을 본 뒤 HWPX 저장을 누르세요.`,
+            hint: `조회 기준일을 시행일${effective ? `(${effective})` : ''} 이후로 바꿔 확정본을 본 뒤 [저장·인쇄 ▾]에서 HWPX를 고르세요.`,
             to: base,
             go: '규정 보기',
         },

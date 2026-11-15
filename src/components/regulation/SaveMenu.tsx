@@ -31,6 +31,7 @@ export function SaveMenu({
     onError,
     onSaved,
     googleDocs,
+    onPrint,
 }: {
     regulationName: string;
     commit: CommitMeta | null;
@@ -41,9 +42,12 @@ export function SaveMenu({
     onSaved?: (key: string) => void;
     /** 기관 설정 › 기능 사용 › Google 문서로 열기 (features.googleDocsExport, 기본 꺼짐) */
     googleDocs?: boolean;
+    /** 있으면 맨 위에 '인쇄·PDF'를 넣고 [저장·인쇄 ▾] 버튼 하나로 보여 준다(2026-11-15 규정 보기 화면 정리) */
+    onPrint?: () => Promise<void> | void;
 }) {
     const items: FormatItem[] = commit
         ? [
+              ...(onPrint ? [{ key: 'print', label: '인쇄·PDF', hint: '인쇄하거나 PDF로 저장', run: async () => void (await onPrint()) }] : []),
               {
                   key: 'hwpx',
                   label: 'HWPX',
@@ -80,5 +84,5 @@ export function SaveMenu({
               })),
           ]
         : [];
-    return <FormatMenu items={items} primaryLabel="HWPX 저장" disabled={disabled} onError={onError} onSaved={onSaved} />;
+    return <FormatMenu items={items} primaryLabel="HWPX 저장" menuLabel={onPrint ? '저장·인쇄' : undefined} disabled={disabled} onError={onError} onSaved={onSaved} />;
 }
