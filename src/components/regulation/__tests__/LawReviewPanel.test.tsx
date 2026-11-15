@@ -124,4 +124,12 @@ describe('LawReviewPanel 본문 표시 바로가기', () => {
         expect(screen.getByRole('link', { name: '제3조(근무시간)' }).getAttribute('href')).toBe('#a-a3');
         expect(onResult).toHaveBeenLastCalledWith(expect.objectContaining({ checked: [law] }));
     });
+    // 2026-11-15 편집 화면 'AI와 상의' — 작업 초안을 점검한다
+    it("작업 초안 점검은 source를 보내고 '작업 초안을'로 알린다", async () => {
+        callFn.mockResolvedValueOnce({ ...RESULT('2027-01-01', '작업 초안'), checked: [{ key: 'L1', name: '근로기준법', label: '제50조', text: '', effective: '', url: '', cited: false, items: [] }] });
+        render(<LawReviewPanel {...base} commitId="draft:h1" date="2027-01-01" source="draft" />);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령 대조 점검' })));
+        expect(callFn).toHaveBeenCalledWith('reviewRegulationLaws', { orgId: 'o1', regId: 'r1', date: '2027-01-01', source: 'draft' });
+        expect(screen.getByText(/작업 초안을 법령 조문 1개와 비교했습니다/)).toBeTruthy();
+    });
 });

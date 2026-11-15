@@ -24,6 +24,8 @@ import { EmptyState, Notice, Spinner, BusySpinner } from '../../../components/co
 import { markPractice } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { copyText } from '../../../lib/orgTypes';
+import { useOrgFeature } from '../../../lib/orgPublic';
+import { ConsultPanel, type ConsultSuggestion } from '../../../components/regulation/ConsultPanel';
 
 interface FormState {
     id?: string;
@@ -41,7 +43,12 @@ const emptyForm = (baseHash: string): FormState => ({ type: '조', number: '', t
 const fieldsOf = fieldsKey;
 
 export default function EditTab() {
-    const { orgId, reg } = useReg();
+    const { orgId, reg, commits } = useReg();
+    // AI와 상의(2026-11-15) — 기관이 켰을 때만. 법령 질문은 법령 대조 점검(작업 초안)으로 잇는다
+    const consultEnabled = useOrgFeature(orgId, 'aiDraftConsult');
+    const lawEnabled = useOrgFeature(orgId, 'lawReview');
+    const [consultOpen, setConsultOpen] = useState(false);
+    const consultRef = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Article[] | null>(null);
     const [loadedHash, setLoadedHash] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -291,6 +298,37 @@ export default function EditTab() {
         return () => window.removeEventListener('keydown', onKey);
     });
 
+    const scrollToForm = () => {
+        const smooth = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+        requestAnimationFrame(() => formRef.current?.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }));
+    };
+    /** AI와 상의의 근거 조문 — 편집 폼으로 연다 */
+    async function openFromConsult(articleId: string) {
+        const a = byId.get(articleId);
+        if (!a || !(await discardOk())) return;
+        open(a);
+        scrollToForm();
+    }
+    /** [고쳐서 넣기] — 제안을 편집 폼에 채워 연다. 저장 전이라 '저장하지 않은 수정'으로 보인다 */
+    async function editFromSuggestion(s: ConsultSuggestion) {
+        if (!loadedHash || !(await discardOk())) return;
+        if (s.action === 'modify') {
+            const a = byId.get(s.articleId);
+            if (!a) {
+                setResult({ tone: 'warning', text: '이 조문은 초안에서 삭제되었습니다.' });
+                return;
+            }
+            const base: FormState = { id: a.id, type: a.type, number: a.number, title: a.title, body: a.body, note: a.note, parent: a.parent, baseHash: loadedHash };
+            show(base);
+            setForm({ ...base, title: s.after.title, body: s.after.body });
+        } else {
+            const parent = s.parent && byId.has(s.parent) ? s.parent : '';
+            show({ type: s.type, number: s.number, title: s.title, body: s.body, note: '', parent, baseHash: loadedHash });
+            setOrigin(fieldsOf(emptyForm(loadedHash)));
+        }
+        scrollToForm();
+    }
+
     if (loadError) return <Notice tone="error" title="초안을 불러오지 못했습니다">{loadError}</Notice>;
     if (!draft) return <Spinner />;
 
@@ -308,7 +346,22 @@ export default function EditTab() {
                         새 조항
                     </button>
                 </div>
-                <p className="mb-2 text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
+                    {consultEnabled && !consultOpen && (
+                        <button
+                            type="button"
+                            className="btn-ghost btn-sm text-primary-700 dark:text-primary-300"
+                            onClick={() => {
+                                setConsultOpen(true);
+                                const smooth = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+                                requestAnimationFrame(() => consultRef.current?.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' }));
+                            }}
+                        >
+                            AI와 상의
+                        </button>
+                    )}
+                </div>
                 {draft.length === 0 ? (
                     <EmptyState title="초안이 비어 있습니다">‘가져오기’로 기존 규정 원문을 한 번에 등록하거나, ‘새 조항’으로 하나씩 추가하세요.</EmptyState>
                 ) : (
@@ -389,7 +442,7 @@ export default function EditTab() {
                     </Notice>
                 )}
                 {!form ? (
-                    <EmptyState title="왼쪽에서 조문을 고르거나 ‘새 조항’을 누르세요" />
+                    consultOpen ? null : <EmptyState title="왼쪽에서 조문을 고르거나 ‘새 조항’을 누르세요" />
                 ) : (
                     <form ref={formEl} onSubmit={(e) => void save(e)} className="space-y-3 rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -485,6 +538,23 @@ export default function EditTab() {
                             )}
                         </div>
                     </form>
+                )}
+                {consultEnabled && consultOpen && loadedHash && (
+                    <div ref={consultRef} className="scroll-mt-20">
+                        <ConsultPanel
+                            orgId={orgId}
+                            regId={reg.id}
+                            rows={draft}
+                            draftHash={loadedHash}
+                            hasCommit={commits.length > 0}
+                            lawEnabled={lawEnabled}
+                            selected={selected}
+                            onOpenArticle={(id) => void openFromConsult(id)}
+                            onEditSuggestion={(s) => void editFromSuggestion(s)}
+                            onSaved={() => reg.practice && markPractice(reg.id, 'edit')}
+                            onClose={() => setConsultOpen(false)}
+                        />
+                    </div>
                 )}
             </section>
         </div>

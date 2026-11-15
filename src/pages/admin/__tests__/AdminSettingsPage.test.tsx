@@ -39,7 +39,7 @@ describe('AdminSettingsPage', () => {
         expect(screen.getByText(/승인됨 · 등록/).textContent).toContain('o1');
 
         const toggles = screen.getAllByRole('switch');
-        expect(toggles).toHaveLength(4);
+        expect(toggles).toHaveLength(5); // 2026-11-15 AI와 상의 추가
         for (const t of toggles) {
             const label = t.closest('label')!;
             expect(label.textContent).toMatch(/Google Gemini로 전송되며 저장하지 않습니다/);

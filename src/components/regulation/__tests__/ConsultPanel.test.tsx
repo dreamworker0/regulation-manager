@@ -1,0 +1,127 @@
+// @vitest-environment jsdom
+/**
+ * AI와 상의 (2026-11-15)
+ *  - 추천 질문을 누르면 consultDraft에 묻고, 답·근거 조문을 보여 준다(근거를 누르면 그 조문을 연다)
+ *  - [초안에 넣기]는 평소 저장(saveDraftArticle)에 초안 해시를 기준값으로 보낸다
+ *  - 그 사이 조문이 바뀌었으면 넣지 않고 [고쳐서 넣기]로 안내한다
+ *  - 법령 질문이면 법제처 원문 비교(작업 초안 법령 대조 점검)로 잇는다
+ */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Article } from '../../../../shared/regulation';
+
+const callFn = vi.fn();
+vi.mock('../../../lib/callables', () => ({
+    callFn: (...a: unknown[]) => callFn(...a),
+    errorMessage: (e: unknown) => String((e as Error).message),
+    CallError: class extends Error {
+        isConflict = false;
+    },
+}));
+const lawProps = vi.fn();
+vi.mock('../LawReviewPanel', () => ({
+    LawReviewPanel: (p: Record<string, unknown>) => {
+        lawProps(p);
+        return <p>법령 대조 점검 패널</p>;
+    },
+}));
+
+import { ConsultPanel, type ConsultSuggestion } from '../ConsultPanel';
+
+afterEach(() => {
+    cleanup();
+    callFn.mockReset();
+    lawProps.mockReset();
+});
+
+const row = (id: string, type: Article['type'], number: string, title: string, body: string, parent = ''): Article => ({ id, order: 0, type, number, title, body, note: '', parent });
+const ROWS = [row('a2', '조', '제2조', '출장', ''), row('p1', '항', '①', '', '출장은 필요시 등 기관장 승인을 받는다.', 'a2')];
+const MODIFY: ConsultSuggestion = {
+    action: 'modify',
+    articleId: 'p1',
+    label: '제2조 ①',
+    type: '항',
+    before: { title: '', body: '출장은 필요시 등 기관장 승인을 받는다.' },
+    after: { title: '', body: '출장은 업무상 필요한 경우 기관장 승인을 받는다.' },
+    reason: '모호한 표현',
+};
+const answer = (over: Record<string, unknown> = {}) => ({ answer: "'필요시 등'이 모호합니다.", citations: [{ articleId: 'p1', label: '제2조 ①' }], suggestions: [MODIFY], law: false, partial: false, ...over });
+
+function renderPanel(over: Partial<Parameters<typeof ConsultPanel>[0]> = {}) {
+    const props = {
+        orgId: 'o1',
+        regId: 'r1',
+        rows: ROWS,
+        draftHash: 'h1',
+        hasCommit: false,
+        lawEnabled: true,
+        onOpenArticle: vi.fn(),
+        onEditSuggestion: vi.fn(),
+        onSaved: vi.fn(),
+        onClose: vi.fn(),
+        ...over,
+    };
+    render(<ConsultPanel {...props} />);
+    return props;
+}
+
+describe('ConsultPanel', () => {
+    it('추천 질문 → 답·근거, 근거를 누르면 그 조문을 연다', async () => {
+        callFn.mockResolvedValueOnce(answer());
+        const p = renderPanel();
+        expect(screen.getByText(/처음 만드는 규정을 AI와 함께 다듬습니다/)).toBeTruthy();
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '뜻이 모호하거나 해석이 갈릴 표현을 찾아 주세요.' })));
+        expect(callFn).toHaveBeenCalledWith('consultDraft', { orgId: 'o1', regId: 'r1', question: '뜻이 모호하거나 해석이 갈릴 표현을 찾아 주세요.', history: [] });
+        expect(screen.getByText("'필요시 등'이 모호합니다.")).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: '제2조 ①' }));
+        expect(p.onOpenArticle).toHaveBeenCalledWith('p1');
+    });
+
+    it('[초안에 넣기]는 초안 해시를 기준값으로 저장하고, 넣은 뒤 표시한다', async () => {
+        callFn.mockResolvedValueOnce(answer()).mockResolvedValueOnce({ articleId: 'p1', changed: true });
+        const p = renderPanel();
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '빠진 조항이나 꼭 넣어야 할 내용이 있나요?' })));
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '초안에 넣기' })));
+        expect(callFn).toHaveBeenLastCalledWith('saveDraftArticle', {
+            orgId: 'o1',
+            regId: 'r1',
+            expectedHash: 'h1',
+            article: { id: 'p1', type: '항', number: '①', title: '', body: '출장은 업무상 필요한 경우 기관장 승인을 받는다.', note: '', parent: 'a2' },
+        });
+        expect(screen.getByText(/초안에 넣었습니다/)).toBeTruthy();
+        expect(p.onSaved).toHaveBeenCalled();
+    });
+
+    it('그 사이 조문이 바뀌었으면 저장하지 않고, [고쳐서 넣기]는 편집 폼으로 넘긴다', async () => {
+        callFn.mockResolvedValueOnce(answer());
+        const changed = [ROWS[0]!, { ...ROWS[1]!, body: '다른 사람이 고친 본문' }];
+        const p = renderPanel({ rows: changed });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '빠진 조항이나 꼭 넣어야 할 내용이 있나요?' })));
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '초안에 넣기' })));
+        expect(callFn).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole('alert').textContent).toContain('그 사이 이 조문이 바뀌었습니다');
+        fireEvent.click(screen.getByRole('button', { name: '고쳐서 넣기' }));
+        expect(p.onEditSuggestion).toHaveBeenCalledWith(MODIFY);
+    });
+
+    it('법령 질문이면 작업 초안 법령 대조 점검으로 잇는다', async () => {
+        callFn.mockResolvedValueOnce(answer({ law: true, suggestions: [], citations: [] }));
+        renderPanel();
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령과 어긋나는 곳이 있나요?' })));
+        expect(screen.getByText('법령과 맞는지는 법제처 원문으로 확인하세요')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: '작업 초안 법령 대조 점검 열기' }));
+        expect(screen.getByText('법령 대조 점검 패널')).toBeTruthy();
+        expect(lawProps).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'draft', commitId: 'draft:h1' }));
+    });
+
+    it('법령 대조 점검이 꺼진 기관은 켜는 곳을 안내하고, 실패하면 질문을 되돌려 둔다', async () => {
+        callFn.mockResolvedValueOnce(answer({ law: true, suggestions: [] })).mockRejectedValueOnce(new Error('오늘은 사용량이 많습니다.'));
+        renderPanel({ lawEnabled: false });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령과 어긋나는 곳이 있나요?' })));
+        expect(screen.getByText(/설정 › 기능 사용에서 ‘법령 대조 점검’을 켜면/)).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('AI에게 물어보기'), { target: { value: '휴가 일수는?' } });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '묻기' })));
+        expect(screen.getByRole('alert').textContent).toBe('오늘은 사용량이 많습니다.');
+        expect((screen.getByLabelText('AI에게 물어보기') as HTMLInputElement).value).toBe('휴가 일수는?');
+    });
+});

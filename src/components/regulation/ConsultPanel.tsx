@@ -1,0 +1,321 @@
+/**
+ * AI와 상의 — 편집 화면에서 작업 초안을 두고 AI에게 묻는다(서버 consultDraft, 2026-11-15).
+ *
+ * - 추천 질문(빠진 조항·모호한 표현·법령·열린 조문 다듬기)을 눌러 바로 묻거나 직접 쓴다.
+ * - 답의 근거 조문을 누르면 그 조문을 편집 폼으로 연다.
+ * - 제안은 [초안에 넣기]·[고쳐서 넣기]·[건너뛰기]. 넣기는 평소 저장(saveDraftArticle)과 같아 서버가 초안 기준값을 확인한다.
+ *   고치기 제안은 그 사이 조문이 바뀌었으면 넣지 않고 [고쳐서 넣기]로 확인하게 한다.
+ * - 법령과 맞는지는 AI 기억으로 답하지 않는다 — 그런 질문이면 법령 대조 점검(법제처 원문 비교, 작업 초안 대상)으로 이어 준다.
+ * - 대화는 저장하지 않는다(화면을 떠나면 사라진다). 초안 조문과 질문이 Google Gemini로 전송된다(화면 아래 안내).
+ */
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { Article, ArticleType } from '../../../shared/regulation';
+import { callFn, CallError, errorMessage } from '../../lib/callables';
+import { BusySpinner } from '../common/ui';
+import { CloseButton } from '../common/icons';
+import { BeforeAfter } from './WordDiff';
+import { articleHead } from './articleView';
+import { LawReviewPanel } from './LawReviewPanel';
+
+export type ConsultSuggestion =
+    | { action: 'modify'; articleId: string; label: string; type: ArticleType; before: { title: string; body: string }; after: { title: string; body: string }; reason: string }
+    | { action: 'add'; type: ArticleType; number: string; title: string; body: string; parent: string; parentLabel: string; reason: string };
+
+interface ConsultResult {
+    answer: string;
+    citations: { articleId: string; label: string }[];
+    suggestions: ConsultSuggestion[];
+    law: boolean;
+    partial: boolean;
+}
+
+type Turn = { role: 'user'; text: string } | { role: 'assistant'; text: string; result: ConsultResult };
+type SuggestionState = { done: 'added' | 'skipped' } | { error: string };
+
+const muted = 'text-surface-500 dark:text-surface-400';
+export const CONSULT_QUESTION_MAX = 500;
+
+export function ConsultPanel({
+    orgId,
+    regId,
+    rows,
+    draftHash,
+    hasCommit,
+    lawEnabled,
+    selected,
+    onOpenArticle,
+    onEditSuggestion,
+    onSaved,
+    onClose,
+}: {
+    orgId: string;
+    regId: string;
+    /** 지금 작업 초안(편집 화면이 읽은 것) */
+    rows: readonly Article[];
+    /** 그 초안의 해시 — 넣기 저장의 기준값 */
+    draftHash: string;
+    hasCommit: boolean;
+    /** 기관이 법령 대조 점검을 켰는가 */
+    lawEnabled: boolean;
+    /** 편집 폼에 열린 조문 — '이 조문 다듬기' 추천 질문 */
+    selected?: Article;
+    onOpenArticle: (articleId: string) => void;
+    onEditSuggestion: (s: ConsultSuggestion) => void;
+    onSaved: () => void;
+    onClose: () => void;
+}) {
+    const [turns, setTurns] = useState<Turn[]>([]);
+    const [input, setInput] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+    const [states, setStates] = useState<Record<string, SuggestionState>>({});
+    const [saving, setSaving] = useState<string | null>(null);
+    const [showLaw, setShowLaw] = useState(false);
+    const endRef = useRef<HTMLDivElement>(null);
+    const byId = new Map(rows.map((a) => [a.id, a]));
+
+    useEffect(() => {
+        if (turns.length === 0) return;
+        const smooth = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+        endRef.current?.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' });
+    }, [turns.length]);
+
+    async function ask(question: string) {
+        const q = question.trim();
+        if (!q || busy) return;
+        if (q.length > CONSULT_QUESTION_MAX) {
+            setError(`질문은 ${CONSULT_QUESTION_MAX}자까지 쓸 수 있습니다.`);
+            return;
+        }
+        setError(null);
+        setBusy(true);
+        const history = turns.map((t) => ({ role: t.role, text: t.text }));
+        setTurns((ts) => [...ts, { role: 'user', text: q }]);
+        setInput('');
+        try {
+            const r = await callFn<unknown, ConsultResult>('consultDraft', { orgId, regId, question: q, history });
+            setTurns((ts) => [...ts, { role: 'assistant', text: r.answer, result: r }]);
+        } catch (e) {
+            setError(errorMessage(e));
+            setTurns((ts) => ts.slice(0, -1));
+            setInput(q);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    function submit(e: FormEvent) {
+        e.preventDefault();
+        void ask(input);
+    }
+
+    async function apply(id: string, s: ConsultSuggestion) {
+        let article: Record<string, unknown>;
+        if (s.action === 'modify') {
+            const cur = byId.get(s.articleId);
+            if (!cur) return setStates((x) => ({ ...x, [id]: { error: '이 조문은 초안에서 삭제되었습니다.' } }));
+            if (cur.title !== s.before.title || cur.body !== s.before.body) {
+                return setStates((x) => ({ ...x, [id]: { error: '그 사이 이 조문이 바뀌었습니다. [고쳐서 넣기]로 지금 내용과 비교해 넣으세요.' } }));
+            }
+            article = { id: cur.id, type: cur.type, number: cur.number, title: s.after.title, body: s.after.body, note: cur.note, parent: cur.parent };
+        } else {
+            if (s.parent && !byId.has(s.parent)) return setStates((x) => ({ ...x, [id]: { error: '넣을 자리(상위 조문)가 초안에서 삭제되었습니다.' } }));
+            article = { type: s.type, number: s.number, title: s.title, body: s.body, note: '', parent: s.parent };
+        }
+        setSaving(id);
+        try {
+            await callFn('saveDraftArticle', { orgId, regId, expectedHash: draftHash, article });
+            setStates((x) => ({ ...x, [id]: { done: 'added' } }));
+            onSaved();
+        } catch (e) {
+            const conflict = e instanceof CallError && e.isConflict;
+            setStates((x) => ({ ...x, [id]: { error: conflict ? '다른 화면에서 초안이 바뀌었습니다. 잠시 뒤 다시 누르거나 [고쳐서 넣기]를 쓰세요.' : errorMessage(e) } }));
+        } finally {
+            setSaving(null);
+        }
+    }
+
+    // 열린 조문의 위치 — 항·호·목은 '①'만으로는 어디인지 몰라 속한 조부터 적는다(제2조 ①)
+    const where = (a: Article): string => {
+        const parts: string[] = [];
+        let cur: Article | undefined = a;
+        for (let i = 0; cur && i < 6; i++) {
+            parts.unshift(cur.type === '조' ? articleHead(cur) : cur.number.trim() || cur.type);
+            if (['조', '장', '절', '부칙', '별표'].includes(cur.type)) break;
+            cur = cur.parent ? byId.get(cur.parent) : undefined;
+        }
+        return parts.join(' ');
+    };
+    const quick = [
+        '빠진 조항이나 꼭 넣어야 할 내용이 있나요?',
+        '뜻이 모호하거나 해석이 갈릴 표현을 찾아 주세요.',
+        '법령과 어긋나는 곳이 있나요?',
+        ...(selected ? [`‘${where(selected)}’ 조문을 더 분명하게 다듬어 주세요.`] : []),
+    ];
+
+    return (
+        <section className="relative space-y-3 rounded-2xl border border-surface-200 bg-white p-4 pr-11 dark:border-surface-700 dark:bg-surface-900" aria-labelledby="consult-title">
+            <CloseButton onClick={onClose} label="AI와 상의 닫기" />
+            <div>
+                <h2 id="consult-title" className="font-semibold">
+                    AI와 상의 <span className="badge-neutral align-middle">AI</span>
+                </h2>
+                <p className={`mt-0.5 text-xs ${muted}`}>
+                    {hasCommit ? '개정안을' : '처음 만드는 규정을'} AI와 함께 다듬습니다. 제안은 누르기 전까지 초안에 들어가지 않습니다.
+                </p>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+                {quick.map((q) => (
+                    <button key={q} type="button" className="rounded-full border border-surface-300 px-3 py-1 text-xs hover:bg-surface-100 disabled:opacity-60 dark:border-surface-600 dark:hover:bg-surface-800" disabled={busy} onClick={() => void ask(q)}>
+                        {q}
+                    </button>
+                ))}
+            </div>
+
+            {turns.length > 0 && (
+                <div className="max-h-[60vh] space-y-3 overflow-y-auto pr-1" aria-live="polite">
+                    {turns.map((t, ti) =>
+                        t.role === 'user' ? (
+                            <p key={ti} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl bg-primary-50 px-3 py-2 text-sm text-primary-900 dark:bg-primary-900/40 dark:text-primary-100">
+                                <span className="sr-only">내 질문: </span>
+                                {t.text}
+                            </p>
+                        ) : (
+                            <div key={ti} className="space-y-2 rounded-2xl bg-surface-50 px-3 py-2 text-sm dark:bg-surface-800/60">
+                                <p className="whitespace-pre-wrap leading-relaxed">
+                                    <span className="sr-only">AI 답: </span>
+                                    {t.text}
+                                </p>
+                                {t.result.citations.length > 0 && (
+                                    <p className="flex flex-wrap items-center gap-1.5 text-xs">
+                                        <span className={muted}>근거</span>
+                                        {t.result.citations.map((c) => (
+                                            <button key={c.articleId} type="button" className="rounded-full bg-primary-100 px-2 py-0.5 font-semibold text-primary-800 hover:underline dark:bg-primary-900/50 dark:text-primary-200" onClick={() => onOpenArticle(c.articleId)} disabled={!byId.has(c.articleId)}>
+                                                {c.label}
+                                            </button>
+                                        ))}
+                                    </p>
+                                )}
+                                {t.result.partial && <p className={`text-xs ${muted}`}>초안이 길어 질문과 관련 있어 보이는 조문만 보고 답했습니다.</p>}
+                                {t.result.law && (
+                                    <div className="rounded-lg border border-primary-200 bg-primary-50/60 px-3 py-2 text-xs dark:border-primary-800 dark:bg-primary-950/40">
+                                        <p className="font-semibold">법령과 맞는지는 법제처 원문으로 확인하세요</p>
+                                        <p className="mt-0.5">AI 기억으로 법령 내용을 단정하지 않습니다. 법령 대조 점검은 법제처의 현행 조문을 받아 작업 초안과 비교합니다.</p>
+                                        {lawEnabled ? (
+                                            <button type="button" className="mt-1.5 font-semibold underline" onClick={() => setShowLaw(true)}>
+                                                작업 초안 법령 대조 점검 열기
+                                            </button>
+                                        ) : (
+                                            <p className="mt-1">기관관리자가 설정 › 기능 사용에서 ‘법령 대조 점검’을 켜면 쓸 수 있습니다.</p>
+                                        )}
+                                    </div>
+                                )}
+                                {t.result.suggestions.map((s, si) => {
+                                    const id = `${ti}-${si}`;
+                                    const st = states[id];
+                                    const parent = s.action === 'add' && s.parent ? byId.get(s.parent) : undefined;
+                                    return (
+                                        <div key={id} className="rounded-lg border border-surface-300 bg-white p-3 dark:border-surface-600 dark:bg-surface-900">
+                                            <p className="text-xs font-semibold">
+                                                {s.action === 'modify'
+                                                    ? `제안 — ${s.label} 고치기`
+                                                    : `제안 — ${parent ? `${articleHead(parent) || s.parentLabel} 아래에` : '맨 위 수준에'} 새 ${s.type} ${s.number}${s.title ? `(${s.title})` : ''}`}
+                                            </p>
+                                            {s.action === 'modify' ? (
+                                                <BeforeAfter
+                                                    before={[s.before.title && s.type === '조' ? `(${s.before.title})` : '', s.before.body].filter(Boolean).join(' ')}
+                                                    after={[s.after.title && s.type === '조' ? `(${s.after.title})` : '', s.after.body].filter(Boolean).join(' ')}
+                                                />
+                                            ) : (
+                                                <p className="diff-add mt-2 whitespace-pre-wrap rounded p-2 pl-3 text-sm">
+                                                    <b className="block text-xs">새로 넣을 내용</b>
+                                                    {[s.number, s.title && `(${s.title})`].filter(Boolean).join('')} {s.body}
+                                                </p>
+                                            )}
+                                            {s.reason && <p className={`mt-1.5 text-xs ${muted}`}>이유: {s.reason}</p>}
+                                            {st && 'done' in st ? (
+                                                <p className="mt-2 text-xs font-semibold" role="status">
+                                                    {st.done === 'added' ? '✓ 초안에 넣었습니다 — 왼쪽 목록에서 확인하세요.' : '건너뛰었습니다.'}
+                                                </p>
+                                            ) : (
+                                                <>
+                                                    {st && 'error' in st && (
+                                                        <p className="mt-2 text-xs text-red-700 dark:text-red-300" role="alert">
+                                                            {st.error}
+                                                        </p>
+                                                    )}
+                                                    <div className="mt-2 flex flex-wrap gap-1.5">
+                                                        <button type="button" className="btn-primary btn-sm" disabled={saving !== null} onClick={() => void apply(id, s)}>
+                                                            <BusySpinner on={saving === id} />
+                                                            초안에 넣기
+                                                        </button>
+                                                        <button type="button" className="btn-secondary btn-sm" onClick={() => onEditSuggestion(s)}>
+                                                            고쳐서 넣기
+                                                        </button>
+                                                        <button type="button" className="btn-ghost btn-sm" onClick={() => setStates((x) => ({ ...x, [id]: { done: 'skipped' } }))}>
+                                                            건너뛰기
+                                                        </button>
+                                                    </div>
+                                                </>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        ),
+                    )}
+                    {busy && (
+                        <p className={`flex items-center gap-2 text-sm ${muted}`} role="status">
+                            <BusySpinner on />
+                            초안을 읽고 답을 쓰는 중…
+                        </p>
+                    )}
+                    <div ref={endRef} />
+                </div>
+            )}
+
+            {error && (
+                <p className="text-sm text-red-700 dark:text-red-300" role="alert">
+                    {error}
+                </p>
+            )}
+
+            <form onSubmit={submit} className="flex gap-2">
+                <label htmlFor="consult-q" className="sr-only">
+                    AI에게 물어보기
+                </label>
+                <input
+                    id="consult-q"
+                    className="input"
+                    placeholder="예: 제5조 휴가 일수가 적당한가요?"
+                    value={input}
+                    maxLength={CONSULT_QUESTION_MAX}
+                    onChange={(e) => setInput(e.target.value)}
+                />
+                <button type="submit" className="btn-primary shrink-0" disabled={busy || !input.trim()}>
+                    <BusySpinner on={busy} />
+                    묻기
+                </button>
+            </form>
+            <p className={`text-xs ${muted}`}>
+                초안 조문과 질문이 Google Gemini로 전송되며 저장하지 않습니다(대화도 화면을 떠나면 사라집니다). AI 답은 참고용이며 법률 자문이 아닙니다 — 징계·임금·해고는 노무사 등
+                전문가 검토를 권합니다.
+            </p>
+
+            {lawEnabled && showLaw && (
+                <LawReviewPanel
+                    orgId={orgId}
+                    regId={regId}
+                    date={new Date().toISOString().slice(0, 10)}
+                    commitId={`draft:${draftHash}`}
+                    correctionSeq={0}
+                    canEdit
+                    rows={rows}
+                    source="draft"
+                    onClose={() => setShowLaw(false)}
+                />
+            )}
+        </section>
+    );
+}

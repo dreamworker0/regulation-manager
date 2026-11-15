@@ -15,6 +15,8 @@
  * - 모델: gemini-4-hydrogen, 생각 수준 낮음(2026-11-15 시험 — 일부러 틀린 15곳·애매한 조항을 모두 맞게 보고 잘못 짚은 곳이 없었으며
  *   17~21초. 생각 수준 '높음'은 오히려 괜한 지적이 생겼다). 이 모델이 실패하면 기본 모델(flash-lite)로 한 번 더 시도한다.
  * - 서버 기록에는 내용 없는 요약만 남긴다(쓴 모델, 수준·규정 조문 번호·법령 조문) — reviewLogSummary.
+ * - source: "draft"(2026-11-15) — 확정본 대신 작업 초안을 점검한다. 처음 만드는 규정을 편집 화면의 'AI와 상의'에서 법제처 원문과
+ *   비교하기 위해서다. 초안은 승인일이 없어 '규정 승인 뒤 개정된 법령' 표시는 하지 않는다. 결과의 version은 "작업 초안", draftHash를 함께 돌려준다.
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { db } from "../core/firebase";
@@ -25,7 +27,7 @@ import { ThinkingLevel } from "@google/genai";
 import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, canEditSync, requireActiveMember } from "../regulation/access";
-import { getRegulation } from "../regulation/store";
+import { getRegulation, loadDraft } from "../regulation/store";
 import { buildCorpus, loadCurrentRows, type CorpusItem } from "../regulation/aiQa";
 import { allLawCitations, isValidDate, todayKST, type Article } from "../../../shared/regulation";
 import { getLawArticle, LawApiError, lawKey, lawUrl, searchLaw, type LawArticle, type LawHit } from "./lawApi";
@@ -349,13 +351,13 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, app
 
 export const reviewRegulationLaws = onCall(
     { memory: "512MiB", timeoutSeconds: 180, enforceAppCheck: ENFORCE_APP_CHECK, secrets: [LAW_OC, GEMINI_API_KEY] },
-    wrapCallableHandler("reviewRegulationLaws", {}, async (request: CallableRequest<{ orgId?: unknown; regId?: unknown; date?: unknown }>) => {
+    wrapCallableHandler("reviewRegulationLaws", {}, async (request: CallableRequest<{ orgId?: unknown; regId?: unknown; date?: unknown; source?: unknown }>) => {
         const actor = actorOf(request);
         const orgId = typeof request.data?.orgId === "string" ? request.data.orgId : "";
         const regId = typeof request.data?.regId === "string" ? request.data.regId : "";
         if (!orgId || !regId) throw new HttpsError("invalid-argument", "규정을 찾을 수 없습니다.");
         await requireActiveMember(actor, orgId);
-        const { reg } = await getRegulation(orgId, regId);
+        const { ref, reg } = await getRegulation(orgId, regId);
         if (!canEditSync(actor, orgId, reg)) throw new HttpsError("permission-denied", "법령 대조 점검은 이 규정의 편집자와 기관관리자만 할 수 있습니다.");
 
         const org = await db.doc(`organizations/${orgId}`).get();
@@ -372,9 +374,12 @@ export const reviewRegulationLaws = onCall(
         }
 
         const date = typeof request.data?.date === "string" && isValidDate(request.data.date) ? request.data.date : todayKST();
-        const cur = await loadCurrentRows(orgId, regId, reg, date);
+        const fromDraft = request.data?.source === "draft";
+        const cur = fromDraft
+            ? { rows: await loadDraft(ref, reg), version: "작업 초안", approved: "", pending: false, effective: "" }
+            : await loadCurrentRows(orgId, regId, reg, date);
         // 화면이 결과를 어느 조건에서 받은 것인지 맞춰 보게 점검 기준을 함께 돌려준다(기준일·판·정정 순번)
-        const basis = { date, correctionSeq: reg.correctionSeq ?? 0 };
+        const basis = fromDraft ? { date, correctionSeq: 0, draftHash: reg.draftHash } : { date, correctionSeq: reg.correctionSeq ?? 0 };
         if (!cur) return { ...basis, version: null, findings: [], checked: [], notFound: [], unavailable: [], partial: false };
         const used: string[] = [];
         try {

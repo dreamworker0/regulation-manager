@@ -6,6 +6,8 @@
  *
  * 결과는 점검한 조건(기관·규정·조회일·시행 판·정정 순번)에 묶는다(2026-11-15). 조건이 바뀌면 이전 결과를 지우고,
  * 점검 중에 조건이 바뀌면 늦게 온 응답은 버린다 — 다른 날짜·판의 결과를 지금 결과로 보이지 않게.
+ * source="draft"(2026-11-15): 확정본 대신 작업 초안을 점검한다(편집 화면 'AI와 상의'). 이때 commitId 자리에 'draft:초안 해시'를 넣어
+ * 초안이 바뀌면 결과를 지운다.
  */
 import { useEffect, useRef, useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
@@ -58,6 +60,13 @@ export const reviewKey = (p: { orgId: string; regId: string; date: string; commi
     [p.orgId, p.regId, p.date, p.commitId, p.correctionSeq].join('|');
 
 const muted = 'text-surface-500 dark:text-surface-400';
+/** 받침이 있으면 '을', 없으면 '를' — '작업 초안을', 'v1.2를' */
+const objParticle = (word: string) => {
+    const c = word.trim().slice(-1);
+    if (/[0-9]/.test(c)) return '136780'.includes(c) ? '을' : '를';
+    const code = c.charCodeAt(0) - 0xac00;
+    return code >= 0 && code <= 11171 && code % 28 !== 0 ? '을' : '를';
+};
 
 function Places({ items, prefix }: { items: Place[]; prefix: string }) {
     if (items.length === 0) return null;
@@ -166,6 +175,7 @@ export function LawReviewPanel({
     rows,
     onClose,
     onResult,
+    source,
 }: {
     orgId: string;
     regId: string;
@@ -180,6 +190,8 @@ export function LawReviewPanel({
     onClose?: () => void;
     /** 점검 결과(지금 조건)가 바뀔 때 — 규정 보기가 본문에 표시한다. 조건이 바뀌거나 결과가 없으면 null */
     onResult?: (result: Result | null) => void;
+    /** 'draft'면 작업 초안을 점검한다(commitId에는 'draft:초안 해시'를 넣는다) */
+    source?: 'draft';
 }) {
     const enabled = useOrgFeature(orgId, 'lawReview');
     const key = reviewKey({ orgId, regId, date, commitId, correctionSeq });
@@ -211,7 +223,7 @@ export function LawReviewPanel({
         setBusyKey(asked);
         setState({ key: asked, result: null, error: null });
         try {
-            const r = await callFn<unknown, Result>('reviewRegulationLaws', { orgId, regId, date });
+            const r = await callFn<unknown, Result>('reviewRegulationLaws', { orgId, regId, date, ...(source ? { source } : {}) });
             // 기다리는 동안 조회일·판이 바뀌었으면 이 응답은 버린다
             if (keyRef.current === asked) setState({ key: asked, result: r, error: null });
         } catch (e) {
@@ -281,7 +293,7 @@ export function LawReviewPanel({
                     ) : (
                         <p className="text-sm">
                             {result.version}
-                            {result.pending && result.effective ? `(${result.effective} 시행 예정)` : ''}를 법령 조문 {result.checked.length}개와 비교했습니다.{' '}
+                            {result.pending && result.effective ? `(${result.effective} 시행 예정)` : ''}{objParticle(result.pending && result.effective ? ')' : result.version)} 법령 조문 {result.checked.length}개와 비교했습니다.{' '}
                             {result.findings.length === 0 ? (
                                 <span className={muted}>짚을 곳을 찾지 못했습니다.</span>
                             ) : (

@@ -32,7 +32,7 @@ interface OrgDoc {
     createdAt?: Timestamp | null;
     approvedAt?: Timestamp | null;
     /** 기능 사용 — 일부 기관만 쓰는 기능은 기관관리자가 켠다(기본 꺼짐) */
-    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean; aiImportCleanup?: boolean; lawReview?: boolean };
+    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean; aiImportCleanup?: boolean; lawReview?: boolean; aiDraftConsult?: boolean };
 }
 
 const REASONS = [
@@ -79,7 +79,7 @@ function FeatureToggle({
     setFlash,
 }: {
     orgId: string;
-    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup' | 'lawReview';
+    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup' | 'lawReview' | 'aiDraftConsult';
     initial: boolean;
     title: string;
     /** 한 줄 요약 — AI 기능은 '전송되며 저장하지 않음'을 여기에 꼭 둔다(처리방침 안내와 같게) */
@@ -448,6 +448,21 @@ export default function AdminSettingsPage() {
                         >
                             가져오기 화면에 [AI로 줄 정리]가 생겨, 한글·PDF에서 복사해 줄이 어긋난 원문을 장·조·항·호가 줄마다 시작하도록 정리합니다. 글자는
                             바꾸지 않고 줄바꿈·띄어쓰기만 고치며, 글자가 달라진 부분은 원문 그대로 둡니다. 원문이 Google Gemini로 전송되고 저장하지 않습니다.
+                        </FeatureToggle>
+                        <FeatureToggle
+                            orgId={orgId}
+                            field="aiDraftConsult"
+                            initial={org.features?.aiDraftConsult === true}
+                            title="AI와 상의"
+                            summary="편집 화면에서 작업 초안을 두고 AI에게 빠진 조항·모호한 표현을 묻고 제안을 받습니다. 초안 조문과 질문이 Google Gemini로 전송되며 저장하지 않습니다."
+                            onText="AI와 상의를 켰습니다. 규정 편집 화면의 [AI와 상의]에서 쓸 수 있습니다."
+                            offText="AI와 상의를 껐습니다."
+                            setFlash={setFlash}
+                        >
+                            규정 편집 화면에 [AI와 상의]가 생겨, 작업 초안을 두고 &ldquo;빠진 조항이 있나요?&rdquo;처럼 물으면 AI가 초안 조문을 근거로 답하고
+                            조문 고치기·새 조 추가를 제안합니다. 제안은 담당자가 [초안에 넣기]를 눌러야 초안에 들어가며, 확정 전까지 공식 규정은 바뀌지 않습니다.
+                            법령과 맞는지는 AI 기억으로 답하지 않고 법령 대조 점검(법제처 원문 비교)으로 안내합니다. 초안 조문과 질문이 Google Gemini로 전송되고
+                            저장하지 않습니다. AI 답은 참고용입니다.
                         </FeatureToggle>
                         {isGoogleDocsExportEnabled() && (
                             <FeatureToggle
