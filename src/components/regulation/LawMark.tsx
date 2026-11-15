@@ -6,7 +6,7 @@
  *  - 인쇄·파일에는 나오지 않는다(print:hidden, 바탕·줄도 인쇄에서 뺌)
  */
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { ICON, Icon } from '../common/icons';
+import { CloseButton, ICON, Icon } from '../common/icons';
 import { MARK_LABEL, type LawMark as Mark, type MarkLevel } from '../../lib/lawMarks';
 
 /**
@@ -82,7 +82,7 @@ export function LawMarkedArticle({ mark, children }: { mark: Mark; children: Rea
                     id={panelId}
                     role="region"
                     aria-label={`법령 대조 — ${lawText}`}
-                    className="mb-2 mr-1 space-y-3 rounded-xl border border-surface-200 bg-white p-3 text-sm dark:border-surface-700 dark:bg-surface-900 print:hidden"
+                    className="relative mb-2 mr-1 space-y-3 rounded-xl border border-surface-200 bg-white p-3 pr-11 text-sm dark:border-surface-700 dark:bg-surface-900 print:hidden"
                     onKeyDown={(e) => {
                         if (e.key === 'Escape') {
                             e.stopPropagation();
@@ -134,12 +134,8 @@ export function LawMarkedArticle({ mark, children }: { mark: Mark; children: Rea
                             </a>
                         </div>
                     ))}
-                    <div className="flex items-center justify-between gap-2">
-                        <p className={`text-xs ${muted}`}>AI가 비교한 참고 결과입니다. 판단은 법령 원문과 담당자 검토로 하세요.</p>
-                        <button type="button" className="btn-ghost btn-sm shrink-0 whitespace-nowrap" onClick={close}>
-                            닫기
-                        </button>
-                    </div>
+                    <p className={`text-xs ${muted}`}>AI가 비교한 참고 결과입니다. 판단은 법령 원문과 담당자 검토로 하세요.</p>
+                    <CloseButton onClick={close} />
                 </div>
             )}
         </div>

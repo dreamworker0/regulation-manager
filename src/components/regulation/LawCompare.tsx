@@ -7,6 +7,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { Article } from '../../../shared/regulation';
 import { articleExcerpt } from '../../lib/lawCompare';
+import { CloseButton } from '../common/icons';
 
 export interface ComparePlace {
     articleId: string;
@@ -108,7 +109,7 @@ export function ComparePanel({ cmp, places, law, rows }: { cmp: ReturnType<typeo
             id={cmp.panelId}
             role="region"
             aria-label={`${label}와 ${law.name} ${law.label} 나란히 비교`}
-            className="mt-2 rounded-xl border border-primary-200 bg-white p-3 dark:border-primary-800 dark:bg-surface-900"
+            className="relative mt-2 rounded-xl border border-primary-200 bg-white p-3 pr-11 dark:border-primary-800 dark:bg-surface-900"
             onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                     e.stopPropagation();
@@ -150,11 +151,7 @@ export function ComparePanel({ cmp, places, law, rows }: { cmp: ReturnType<typeo
                     {law.text ? <p className="whitespace-pre-wrap">{law.text}</p> : <p className={muted}>이 결과에 조문 원문이 없습니다. [조문 원문]에서 확인해 주세요.</p>}
                 </Column>
             </div>
-            <div className="mt-2 flex justify-end">
-                <button type="button" className="btn-ghost btn-sm" onClick={cmp.close}>
-                    닫기
-                </button>
-            </div>
+            <CloseButton onClick={cmp.close} />
         </div>
     );
 }
