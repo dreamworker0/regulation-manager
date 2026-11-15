@@ -11,7 +11,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
-import { parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
+import { checkImportFormat, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
@@ -86,6 +86,13 @@ export default function ImportTab() {
     }
     // 입력·방식·위치가 바뀌면 이전 계획은 무효
     useEffect(() => setPlan(null), [text, deferredText, preamble, mode, anchorId, reg.draftHash]);
+
+    // 형식 확인(2026-11-15) — 번호 건너뜀·없는 조 인용·번호 꼴 섞임·부칙 시행일. 원문은 고치지 않고 알려만 준다.
+    // 승인된 규정을 그대로 옮기는 단계라서다. 부분 입력이면 기존 초안의 조를 인용해도 '없음'이 아니다
+    const formatNotes = useMemo(
+        () => (parsed?.ok ? checkImportFormat(parsed.rows, { known: draft, partial: anchorId !== '' }) : []),
+        [parsed, draft, anchorId],
+    );
 
     const counts = useMemo(() => {
         const c: Record<string, number> = {};
@@ -291,6 +298,39 @@ export default function ImportTab() {
                         </ul>
                     )}
                     {!parsed.ok && <div className="mt-3"><Notice tone="error">오류를 고친 뒤 다시 분석하세요. 오류가 있으면 반영할 수 없습니다.</Notice></div>}
+                    {parsed.ok && (
+                        <section className="mt-4 border-t border-surface-200 pt-3 dark:border-surface-700" aria-labelledby="format-check-title">
+                            <h3 id="format-check-title" className="text-sm font-semibold">
+                                형식 확인 {formatNotes.length > 0 ? `${formatNotes.length}건` : '— 어긋난 곳 없음'}
+                            </h3>
+                            <p className="mt-0.5 text-xs text-surface-500 dark:text-surface-400">
+                                번호 순서·조문 인용·번호 꼴·부칙 시행일을 봅니다. 승인된 규정 그대로 들여오고, 고칠 곳은 확정한 뒤 ‘개정하기’에서 다듬으세요.
+                            </p>
+                            {formatNotes.length > 0 && (
+                                <ul className="mt-2 max-h-60 divide-y divide-surface-100 overflow-y-auto text-sm dark:divide-surface-800">
+                                    {formatNotes.map((n, k) => {
+                                        const line = n.articleId ? parsed.lineOf[n.articleId] : undefined;
+                                        return (
+                                            <li key={k} className="flex items-start gap-2 py-1.5">
+                                                <span className={`${n.kind === '번호' || n.kind === '인용' ? 'badge-warning' : 'badge-neutral'} mt-0.5 shrink-0`}>{n.kind}</span>
+                                                <span className="min-w-0">
+                                                    {line && (
+                                                        <>
+                                                            <button type="button" className="font-semibold underline" onClick={() => jumpToLine(line)} title="원문의 이 줄로 이동">
+                                                                {line}행
+                                                            </button>
+                                                            {' '}
+                                                        </>
+                                                    )}
+                                                    {n.message}
+                                                </span>
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
+                            )}
+                        </section>
+                    )}
                 </Card>
             )}
 
