@@ -26,7 +26,7 @@ import { markPractice } from '../../../lib/practice';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { ICON, Icon } from '../../../components/common/icons';
 import { LawMarkedArticle } from '../../../components/regulation/LawMark';
-import { buildLawMarks, type LawReviewLike } from '../../../lib/lawMarks';
+import { buildLawMarks, rollUpMarks, type LawReviewLike } from '../../../lib/lawMarks';
 
 export default function ViewTab() {
     const { orgId, reg, commits, canEdit } = useReg();
@@ -54,6 +54,8 @@ export default function ViewTab() {
     const lawButton = useRef<HTMLButtonElement>(null);
     const [lawResult, setLawResult] = useState<LawReviewLike | null>(null);
     const lawMarks = useMemo(() => buildLawMarks(lawReview ? lawResult : null), [lawReview, lawResult]);
+    // 목차 옆 ⚖ — 항·호의 표시를 소속 조로 올린다
+    const tocMarks = useMemo(() => rollUpMarks(view?.rows ?? [], lawMarks), [view, lawMarks]);
 
     // 검색 결과 — matched는 실제로 일치한 항목, context는 문맥으로 함께 보여 줄 상위 조(제목 줄만)
     const { rows, matchedCount, context } = useMemo(() => {
@@ -238,8 +240,8 @@ export default function ViewTab() {
                 error ? null : <Spinner />
             ) : (
                 <div className={toc.length ? 'space-y-4 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0' : ''}>
-                {toc.length > 0 && <TocSidebar items={toc} />}
-                {toc.length > 0 && <TocDisclosure items={toc} />}
+                {toc.length > 0 && <TocSidebar items={toc} marks={tocMarks} />}
+                {toc.length > 0 && <TocDisclosure items={toc} marks={tocMarks} />}
                 <article className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-5 sm:p-8">
                     <header className="mb-4 border-b border-surface-100 dark:border-surface-800 pb-4">
                         <h2 className="text-lg font-bold">{reg.name}</h2>

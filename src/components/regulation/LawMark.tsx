@@ -9,19 +9,30 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { ICON, Icon } from '../common/icons';
 import { MARK_LABEL, type LawMark as Mark, type MarkLevel } from '../../lib/lawMarks';
 
+/**
+ * 2026-11-15 강조를 올렸다 — 예전 옅은 바탕·테두리 버튼은 라이트·다크 모두 본문에 묻혀 잘 안 보였다.
+ * 줄은 밝고 굵게, 바탕은 한 단계 진하게, 버튼은 색을 채운 버튼(흰 글씨·짙은 글씨로 대비 확보).
+ */
 const TONE: Record<MarkLevel, { box: string; chip: string }> = {
     conflict: {
-        box: 'border-red-400 bg-red-50/70 dark:border-red-500 dark:bg-red-950/30',
-        chip: 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-700 dark:bg-red-950/40 dark:text-red-200 dark:hover:bg-red-900/40',
+        box: 'border-red-500 bg-red-50 dark:border-red-400 dark:bg-red-900/30',
+        chip: 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-400',
     },
     check: {
-        box: 'border-amber-400 bg-amber-50/70 dark:border-amber-500 dark:bg-amber-950/25',
-        chip: 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900/40',
+        box: 'border-amber-500 bg-amber-50 dark:border-amber-400 dark:bg-amber-900/30',
+        chip: 'bg-amber-400 text-amber-950 hover:bg-amber-300 dark:bg-amber-400 dark:text-amber-950 dark:hover:bg-amber-300',
     },
     compared: {
-        box: 'border-primary-300 bg-primary-50/50 dark:border-primary-700 dark:bg-primary-950/25',
-        chip: 'border-primary-200 bg-primary-50 text-primary-800 hover:bg-primary-100 dark:border-primary-800 dark:bg-primary-900/30 dark:text-primary-200 dark:hover:bg-primary-900/50',
+        box: 'border-primary-500 bg-primary-50 dark:border-primary-400 dark:bg-primary-900/35',
+        chip: 'bg-primary-600 text-white hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-400',
     },
+};
+
+/** 목차 ⚖ 색 — 본문 표시와 같은 단계 색 */
+export const TOC_TONE: Record<MarkLevel, string> = {
+    conflict: 'text-red-600 dark:text-red-400',
+    check: 'text-amber-600 dark:text-amber-400',
+    compared: 'text-primary-600 dark:text-primary-400',
 };
 
 const muted = 'text-surface-500 dark:text-surface-400';
@@ -39,7 +50,7 @@ export function LawMarkedArticle({ mark, children }: { mark: Mark; children: Rea
         button.current?.focus();
     };
     return (
-        <div className={`my-1 rounded-r-lg border-l-4 py-0.5 pl-2 print:my-0 print:border-0 print:bg-transparent print:pl-0 ${tone.box}`}>
+        <div className={`my-1.5 rounded-r-lg border-l-[5px] py-1 pl-2.5 print:my-0 print:border-0 print:bg-transparent print:pl-0 ${tone.box}`}>
             {children}
             <div className="mb-1 mt-0.5 flex print:hidden">
                 <button
@@ -55,10 +66,11 @@ export function LawMarkedArticle({ mark, children }: { mark: Mark; children: Rea
                             close();
                         }
                     }}
-                    className={`inline-flex min-h-7 max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors ${tone.chip}`}
+                    className={`inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-2xl px-3 py-1 text-left text-sm font-semibold shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 ${tone.chip}`}
                 >
-                    <Icon d={ICON.scale} className="h-3.5 w-3.5" />
-                    <span className="truncate">
+                    <Icon d={ICON.scale} className="h-4 w-4" />
+                    {/* 좁은 화면에서 '…'로 자르지 않고 줄을 바꿔 법령 이름을 다 보인다 */}
+                    <span className="min-w-0 break-keep">
                         {MARK_LABEL[mark.level]} · {lawText}
                     </span>
                     <span aria-hidden="true">{open ? '▴' : '⋯'}</span>

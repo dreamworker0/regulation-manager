@@ -80,6 +80,8 @@ describe('LawReviewPanel', () => {
         render(<LawReviewPanel {...base} date="2027-01-01" rows={rows as never} />);
         await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령 대조 점검' })));
 
+        // 본문 표시 바로가기 — onResult가 있을 때만(규정 보기)
+        expect(screen.queryByText(/본문에 1곳 표시함/)).toBeNull();
         const chip = screen.getByRole('button', { name: '제3조(근무시간) 나란히 비교' });
         expect(chip.getAttribute('aria-expanded')).toBe('false');
         fireEvent.click(chip);
@@ -106,5 +108,20 @@ describe('LawReviewPanel', () => {
         const panel = screen.getByRole('region', { name: /나란히 비교/ });
         expect(panel.textContent).toContain('이 화면에서 조문을 찾지 못했습니다');
         expect(panel.textContent).toContain('30분 이상의 휴게시간');
+    });
+});
+
+// 2026-11-15 본문 표시 바로가기 — 규정 보기(onResult)에서 표시한 곳을 링크로
+describe('LawReviewPanel 본문 표시 바로가기', () => {
+    it('표시한 곳 수와 조문 링크를 보이고, 결과를 onResult로 알린다', async () => {
+        const law = { key: 'L54', name: '근로기준법', label: '제54조(휴게)', text: '①', effective: '2021-11-19', url: 'u', cited: false, items: [{ articleId: 'p2', label: '제3조 ②' }, { articleId: 'a3', label: '제3조(근무시간)' }] };
+        callFn.mockResolvedValueOnce({ ...RESULT('2027-01-01', 'v1.0'), checked: [law] });
+        const onResult = vi.fn();
+        render(<LawReviewPanel {...base} date="2027-01-01" onResult={onResult} />);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령 대조 점검' })));
+        expect(screen.getByText(/본문에 2곳 표시함/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: '제3조 ②' }).getAttribute('href')).toBe('#a-p2');
+        expect(screen.getByRole('link', { name: '제3조(근무시간)' }).getAttribute('href')).toBe('#a-a3');
+        expect(onResult).toHaveBeenLastCalledWith(expect.objectContaining({ checked: [law] }));
     });
 });

@@ -67,3 +67,22 @@ export function buildLawMarks(result: LawReviewLike | null | undefined): Map<str
 }
 
 export const MARK_LABEL: Record<MarkLevel, string> = { conflict: '어긋날 수 있음', check: '확인 필요', compared: '법령 비교' };
+
+/**
+ * 목차 표시용 — 항·호에 붙은 표시를 그 조(또는 장·절·부칙·별표)로 올려 모은다. 한 조에 여러 단계가 있으면 가장 센 것(2026-11-15).
+ * 목차는 조까지만 보여서, 항에만 표시가 있어도 그 조 옆에 ⚖가 붙어야 어디에 결과가 있는지 보인다.
+ */
+const TOC_TYPES = new Set(['조', '장', '절', '부칙', '별표']);
+export function rollUpMarks(rows: readonly { id: string; type: string; parent: string }[], marks: Map<string, LawMark>): Map<string, MarkLevel> {
+    const out = new Map<string, MarkLevel>();
+    if (marks.size === 0) return out;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    for (const [id, m] of marks) {
+        let cur = byId.get(id);
+        for (let i = 0; cur && !TOC_TYPES.has(cur.type) && i < 8; i++) cur = cur.parent ? byId.get(cur.parent) : undefined;
+        if (!cur) continue;
+        const prev = out.get(cur.id);
+        if (!prev || RANK[m.level] > RANK[prev]) out.set(cur.id, m.level);
+    }
+    return out;
+}

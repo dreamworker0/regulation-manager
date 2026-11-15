@@ -199,7 +199,12 @@ export function LawReviewPanel({
     const busy = busyKey === key;
     const result = current;
     const error = state?.key === key ? state.error : null;
-    const markedCount = result ? new Set([...result.checked, ...result.findings].flatMap((x) => x.items.map((p) => p.articleId))).size : 0;
+    // 본문에 표시한 곳 — 바로가기 링크로 보여 준다(2026-11-15, 중복 없이 처음 나온 순서)
+    const marked: Place[] = [];
+    if (result) {
+        const seen = new Set<string>();
+        for (const p of [...result.findings, ...result.checked].flatMap((x) => x.items)) if (!seen.has(p.articleId) && seen.add(p.articleId)) marked.push(p);
+    }
 
     async function run() {
         const asked = key;
@@ -252,8 +257,21 @@ export function LawReviewPanel({
                     <p className={`text-xs ${muted}`}>
                         점검 기준일 {result.date ?? date} · {result.version ?? '시행 중인 판 없음'}
                         {result.correctionSeq ? ` · 정정 ${result.correctionSeq}회 반영` : ''}
-                        {onResult && markedCount > 0 && ` · 아래 본문에 ${markedCount}곳 표시함`}
                     </p>
+                    {onResult && marked.length > 0 && (
+                        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
+                            <span className="font-medium">본문에 {marked.length}곳 표시함 —</span>
+                            {marked.map((p) => (
+                                <a
+                                    key={p.articleId}
+                                    href={`#a-${p.articleId}`}
+                                    className="rounded-full bg-primary-100 px-2.5 py-0.5 text-xs font-semibold text-primary-800 underline-offset-2 hover:underline dark:bg-primary-900/50 dark:text-primary-200"
+                                >
+                                    {p.label || '해당 조문'}
+                                </a>
+                            ))}
+                        </p>
+                    )}
                     {result.version === null ? (
                         <p className={`text-sm ${muted}`}>이 날짜에 확정된 버전이 없어 점검하지 못했습니다.</p>
                     ) : result.checked.length === 0 ? (
