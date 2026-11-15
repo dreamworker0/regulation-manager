@@ -1,9 +1,10 @@
 // 사용 안내(/app/help)의 화면 캡처를 다시 찍는다 → public/help/*.jpg
 //
-// 준비: 1) npm run emulators, npm run dev:emulator(5174) 실행  2) npm run seed:emulator
-//       3) 기관관리자로 '복무규정'(v1.0 시행 2026-11-01·v1.1 시행 2026-11-10, 제4조 초안 수정 1건, 편집자 지정)과
-//          빈 '인사규정'을 만든다(규정 ID 두 개를 인자로 준다).
-// 실행: node scripts/capture-help-screens.cjs <복무규정ID> <인사규정ID>
+// 준비: 1) npm run emulators, npm run dev:emulator(5174) 실행  2) 에뮬레이터를 비우고 시드
+//          curl -X DELETE "http://127.0.0.1:8080/emulator/v1/projects/demo-regulation/databases/(default)/documents" && npm run seed:emulator
+// 실행: node scripts/capture-help-screens.cjs
+//       예시 규정('복무규정' v1.0 시행 2026-11-01 → v1.1 시행 2026-11-10, 제4조 초안 수정 1건, 편집자 지정, 빈 '인사규정')은
+//       인자가 없으면 이 스크립트가 직접 만든다(2026-11-15). 이미 만든 규정을 쓰려면 규정 ID 두 개를 인자로 준다.
 // Playwright는 이 프로젝트에 없어 다른 프로젝트(차량운행일지)에 설치된 것을 빌려 쓴다 — PLAYWRIGHT_FROM으로 바꿀 수 있다.
 const path = require('path');
 const req = require('module').createRequire(process.env.PLAYWRIGHT_FROM || 'D:/apps/차량운행일지/package.json');
@@ -11,8 +12,55 @@ const { chromium } = req('playwright-core');
 
 const OUT = path.join(__dirname, '..', 'public', 'help');
 const BASE = 'http://localhost:5174';
-const REG = process.argv[2]; // 복무규정 regId
-const REG2 = process.argv[3]; // 인사규정 regId (빈 규정 — 가져오기 화면용)
+let REG = process.argv[2]; // 복무규정 regId
+let REG2 = process.argv[3]; // 인사규정 regId (빈 규정 — 가져오기 화면용)
+
+/** 예시 규정을 만든다 — 브라우저 안에서 callable을 부른다(capture-landing-screens와 같은 내용 + 초안 수정·편집자·빈 규정) */
+async function makeSample(page) {
+    return page.evaluate(async () => {
+        const names = performance.getEntriesByType('resource').map((e) => e.name);
+        const dep = (re) => { const u = new URL(names.find((n) => re.test(n))); return u.pathname + u.search; };
+        const { auth, functions } = await import('/src/lib/firebase.ts');
+        const orgId = (await auth.currentUser.getIdTokenResult(true)).claims.orgId;
+        const fn = await import(dep(/deps\/firebase_functions\.js/));
+        const call = (n, d) => fn.httpsCallable(functions, n)(d).then((r) => r.data);
+
+        const { regId } = await call('createRegulation', { orgId, name: '복무규정' });
+        const base = { orgId, regId };
+        let hash = (await call('previewCommit', base)).draftHash;
+        const save = async (article) => {
+            const r = await call('saveDraftArticle', { ...base, article, expectedHash: hash });
+            hash = r.draftHash;
+            return r.articleId;
+        };
+        const ch1 = await save({ type: '장', number: '제1장', title: '총칙', body: '' });
+        await save({ type: '조', number: '제1조', title: '목적', body: '이 규정은 테스트복지관 직원의 복무에 관한 사항을 정함을 목적으로 한다.', parent: ch1 });
+        await save({ type: '조', number: '제2조', title: '적용 범위', body: '이 규정은 테스트복지관에 근무하는 모든 직원에게 적용한다.', parent: ch1 });
+        const ch2 = await save({ type: '장', number: '제2장', title: '근무', body: '' });
+        const a3 = await save({ type: '조', number: '제3조', title: '근무시간', body: '', parent: ch2 });
+        await save({ type: '항', number: '①', body: '직원의 근무시간은 1일 8시간, 1주 40시간으로 한다.', parent: a3 });
+        const p2 = await save({ type: '항', number: '②', body: '근무시간은 오전 9시부터 오후 6시까지로 하며, 휴게시간은 낮 12시부터 오후 1시까지로 한다.', parent: a3 });
+        const a4 = await save({ type: '조', number: '제4조', title: '출장', body: '직원이 출장할 때에는 미리 기관장의 승인을 받아야 한다.', parent: ch2 });
+        await save({ type: '조', number: '제5조', title: '복장', body: '직원은 근무 중 단정한 복장을 갖추어야 한다.', parent: ch2 });
+        await save({ type: '부칙', number: '부칙', title: '', body: '이 규정은 2026년 11월 1일부터 시행한다.' });
+
+        const commit = async (reason, basis, approved, effective) => {
+            const p = await call('previewCommit', base);
+            await call('createCommit', { ...base, reason, basis, approved, effective, draftHash: p.draftHash, baseCommitId: p.baseCommitId, baseSnapshotHash: p.baseSnapshotHash });
+        };
+        await commit('제정', '2026년 제4차 이사회 의결', '2026-10-28', '2026-11-01');
+        hash = (await call('previewCommit', base)).draftHash;
+        await save({ id: p2, type: '항', number: '②', body: '근무시간은 오전 8시 30분부터 오후 5시 30분까지로 하며, 휴게시간은 낮 12시부터 오후 1시까지로 한다.', parent: a3 });
+        await commit('근무 시작 시간 조정', '2026년 제5차 이사회 의결', '2026-11-05', '2026-11-10');
+        // 편집·검토·확정 화면용 초안 수정 하나(확정 대기)
+        hash = (await call('previewCommit', base)).draftHash;
+        await save({ id: a4, type: '조', number: '제4조', title: '출장', body: '직원이 출장할 때에는 출장 3일 전까지 출장신청서를 작성하여 기관장의 승인을 받아야 한다.', parent: ch2 });
+        // 관리·설정 화면용 편집자 지정 — 실패해도 캡처는 계속한다
+        await call('setRegulationEditors', { ...base, editorUids: ['test-staff'], editorsRevision: 0 }).catch((e) => console.log('편집자 지정 건너뜀', String(e)));
+        const { regId: regId2 } = await call('createRegulation', { orgId, name: '인사규정' });
+        return [regId, regId2];
+    });
+}
 
 /** 번호 표시: 대상 요소에 빨간 테두리와 동그라미 번호 */
 async function mark(page, items) {
@@ -52,6 +100,8 @@ async function mark(page, items) {
 }
 
 async function shot(page, name, fullPage = false) {
+    // 떠 있는 '사용법 묻기' 버튼이 본문을 가리지 않게 숨긴다
+    await page.addStyleTag({ content: 'button[aria-label="사용법 묻기"], button[aria-label="물어보기"] { display: none !important; }' });
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(OUT, `${name}.jpg`), type: 'jpeg', quality: 82, fullPage });
     console.log('찍음', name);
@@ -80,6 +130,10 @@ async function go(page, url, waitText) {
         await fa.signInWithCredential(auth, fa.GoogleAuthProvider.credential(JSON.stringify({ sub: 'google-test-admin', email: 'admin@test.local', email_verified: true })));
     });
     await page.waitForTimeout(2000);
+    if (!REG || !REG2) {
+        [REG, REG2] = await makeSample(page);
+        console.log('예시 규정 만듦', REG, REG2);
+    }
 
     if (process.env.ONLY_LAST !== '1') {
     // 1. 규정 보기
@@ -88,8 +142,8 @@ async function go(page, url, waitText) {
         { n: 1, sel: '#view-date' },
         { n: 2, sel: 'nav[aria-label="목차"]' },
         { n: 3, sel: '#view-q' },
-        { n: 4, text: 'HWPX 저장', tag: 'button' },
-        { n: 5, text: '개정 작업', tag: 'span' },
+        { n: 4, contains: '저장·인쇄', tag: 'button' },
+        { n: 5, contains: '개정하기', tag: 'a' },
     ]);
     await shot(page, 'view');
 
@@ -113,11 +167,15 @@ async function go(page, url, waitText) {
     await go(page, `/app/r/${REG}/edit`, '작업 초안');
     await page.locator('section button', { hasText: '제4조(출장)' }).first().click();
     await page.waitForTimeout(800);
+    // 줄 메뉴(⋯) — 제3조 줄에서 열어 둔다(2026-11-15)
+    await page.getByRole('button', { name: '제3조(근무시간) 메뉴' }).click();
+    await page.waitForTimeout(300);
     await mark(page, [
         { n: 1, contains: '제4조(출장)', tag: 'section button' },
         { n: 2, text: '새 조항', tag: 'button' },
         { n: 3, sel: 'form textarea' },
         { n: 4, text: '초안 저장', tag: 'button' },
+        { n: 5, sel: 'div[id^="row-menu-N"], div[id^="row-menu-"]:not([id^="row-menu-btn"])', side: 'right' },
     ]);
     await shot(page, 'edit');
 
@@ -130,7 +188,8 @@ async function go(page, url, waitText) {
     await page.fill('#c-basis', '2026년 제5차 이사회 의결');
     await page.fill('#c-effective', '2026-12-01');
     await page.locator('#c-effective').blur();
-    await page.mouse.click(1200, 40);
+    // 날짜 칸 밖을 눌러 달력을 닫는다 — 오른쪽 위는 이제 [관리·설정] 버튼이라 제목 글자를 누른다(2026-11-15)
+    await page.getByRole('heading', { name: '1. 변경사항 검토' }).click();
     await mark(page, [
         { n: 1, text: '변경사항 비교하기', tag: 'button' },
         { n: 2, text: '수정', tag: 'span', nth: 0 },
