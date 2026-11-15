@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { articleHistory, hashArticles, RESTORE_CONFIRM_TEXT, type CommitRecord, type ArticleHistoryEntry, type Article } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
-import { loadCommitRecord, loadDraft, type CommitMeta } from '../../../lib/regulationData';
+import { loadCommitChanges, loadDraft, type CommitMeta } from '../../../lib/regulationData';
 import { callFn, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
 import { Card, Notice, Spinner, BusySpinner } from '../../../components/common/ui';
@@ -43,13 +43,19 @@ export default function HistoryTab() {
         setArticleTrail(null);
         setRestoreMsg(null);
         setError(null); // 다른 버전을 고르면 이전 버전의 오류는 지운다
-        loadCommitRecord(orgId, reg.id, selected).then(setRecord).catch((e) => setError(errorMessage(e)));
+        // 이 화면은 변경 목록만 쓴다 — 본문(스냅샷)은 받지 않는다(2026-11-15)
+        loadCommitChanges(orgId, reg.id, selected)
+            .then((changes) => setRecord({ id: selected.id, sequence: selected.sequence, version: selected.version, approved: selected.approved, effective: selected.effective, reason: selected.reason, mode: selected.mode, snapshot: [], changes }))
+            .catch((e) => setError(errorMessage(e)));
     }, [orgId, reg.id, selected]);
 
     async function showArticle(id: string, title: string) {
         setTrailLoading(id);
         try {
-            const all = await Promise.all(commits.map((c) => loadCommitRecord(orgId, reg.id, c)));
+            // 조문별 이력도 변경 목록만으로 계산한다
+            const all = await Promise.all(
+                commits.map(async (c) => ({ id: c.id, sequence: c.sequence, version: c.version, approved: c.approved, effective: c.effective, reason: c.reason, mode: c.mode, snapshot: [], changes: await loadCommitChanges(orgId, reg.id, c) })),
+            );
             setArticleTrail({ title, entries: articleHistory(all, id) });
         } catch (e) {
             setError(errorMessage(e));

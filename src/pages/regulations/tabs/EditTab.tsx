@@ -10,11 +10,14 @@
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
-import { ARTICLE_TYPES, ALLOWED_PARENTS, isRichNote, parseRichNote, serializeRichNote, type Article, type ArticleType } from '../../../../shared/regulation';
+import { ARTICLE_TYPES, ALLOWED_PARENTS, type Article, type ArticleType } from '../../../../shared/regulation';
+import { backupKey, fieldsKey, readBackup, writeBackup, type ArticleFields } from '../../../lib/editBackup';
+import { NoteEditor } from '../../../components/regulation/NoteEditor';
+import { StaleDraftNotice } from '../../../components/regulation/StaleDraftNotice';
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
-import { articleHead, RichTableView } from '../../../components/regulation/articleView';
+import { articleHead } from '../../../components/regulation/articleView';
 import { matchesTerms, searchTerms } from '../../../lib/regulationSearch';
 import { childTypeOf, suggestNumber } from '../../../lib/articleNumbering';
 import { EmptyState, Notice, Spinner, BusySpinner } from '../../../components/common/ui';
@@ -35,26 +38,7 @@ interface FormState {
 
 const emptyForm = (baseHash: string): FormState => ({ type: '조', number: '', title: '', body: '', note: '', parent: '', baseHash });
 /** 수정 여부 비교용 — 입력 칸 값만 */
-const fieldsOf = (f: FormState) => JSON.stringify([f.type, f.number, f.title, f.body, f.note, f.parent]);
-
-/** 저장하지 않은 입력 임시 보관 — (기관, 규정, 조문) 단위. 탭을 닫으면 사라진다 */
-const backupKey = (orgId: string, regId: string, articleId: string | undefined) => `editBackup:${orgId}:${regId}:${articleId ?? 'new'}`;
-function readBackup(key: string): Omit<FormState, 'baseHash' | 'id'> | null {
-    try {
-        const v = JSON.parse(sessionStorage.getItem(key) ?? 'null') as unknown;
-        return v && typeof v === 'object' && typeof (v as FormState).body === 'string' ? (v as FormState) : null;
-    } catch {
-        return null;
-    }
-}
-function writeBackup(key: string, f: FormState | null) {
-    try {
-        if (f) sessionStorage.setItem(key, JSON.stringify({ type: f.type, number: f.number, title: f.title, body: f.body, note: f.note, parent: f.parent }));
-        else sessionStorage.removeItem(key);
-    } catch {
-        // 저장소를 못 쓰는 환경(사생활 보호 창 등) — 보관 없이 계속
-    }
-}
+const fieldsOf = fieldsKey;
 
 export default function EditTab() {
     const { orgId, reg } = useReg();
@@ -71,7 +55,7 @@ export default function EditTab() {
     // [저장 후 다음 조문] — 저장 뒤 초안을 다시 읽으면 이 조문(또는 새 조항 틀)을 연다
     const [pendingOpen, setPendingOpen] = useState<{ id?: string; template?: Omit<FormState, 'baseHash'> } | null>(null);
     // 이 조문에 지난번 저장하지 않은 입력이 남아 있으면 복구를 묻는다
-    const [restorable, setRestorable] = useState<Omit<FormState, 'baseHash' | 'id'> | null>(null);
+    const [restorable, setRestorable] = useState<ArticleFields | null>(null);
     const formEl = useRef<HTMLFormElement>(null);
 
     // 초안이 바뀌면 목록만 새로 읽는다 (열린 폼은 그대로 둔다)
@@ -143,7 +127,7 @@ export default function EditTab() {
         setForm(next);
         setOrigin(fieldsOf(next));
         const saved = readBackup(backupKey(orgId, reg.id, next.id));
-        setRestorable(saved && JSON.stringify([saved.type, saved.number, saved.title, saved.body, saved.note, saved.parent]) !== fieldsOf(next) ? saved : null);
+        setRestorable(saved && fieldsKey(saved) !== fieldsOf(next) ? saved : null);
         // 좁은 화면에서는 폼이 목록 아래에 있어 눌러도 보이지 않는다 — 폼으로 스크롤한다
         if (window.matchMedia('(max-width: 1023.98px)').matches) {
             const smooth = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
@@ -281,13 +265,6 @@ export default function EditTab() {
     if (loadError) return <Notice tone="error" title="초안을 불러오지 못했습니다">{loadError}</Notice>;
     if (!draft) return <Spinner />;
 
-    const rich = form && isRichNote(form.note) ? parseRichNote(form.note) : null;
-    /** 리치 비고의 일반 비고·표를 바꾼다(원문 연혁은 그대로) */
-    const setRich = (patch: { plainNote?: string; clearTables?: boolean }) => {
-        if (!form || !rich?.ok) return;
-        const v = rich.value;
-        setForm({ ...form, note: serializeRichNote({ ...v, plainNote: patch.plainNote ?? v.plainNote, tables: patch.clearTables ? [] : v.tables }) });
-    };
     const selected = form?.id ? byId.get(form.id) : undefined;
 
     return (
@@ -370,37 +347,7 @@ export default function EditTab() {
                                 </div>
                             </Notice>
                         )}
-                        {stale && (
-                            <Notice tone="warning" title="다른 화면에서 초안이 바뀌었습니다">
-                                <p>이 폼은 이전 초안을 기준으로 열렸습니다. 그대로 저장하면 거부됩니다. 내 입력은 아래 칸에 그대로 있습니다.</p>
-                                {latestOfForm && (
-                                    <details className="mt-2">
-                                        <summary className="cursor-pointer font-medium">최신 내용과 비교</summary>
-                                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                                            <div className="diff-del rounded p-2 pl-3">
-                                                <b>내 입력</b>
-                                                <p className="whitespace-pre-wrap">{form.body}</p>
-                                            </div>
-                                            <div className="diff-add rounded p-2 pl-3">
-                                                <b>최신 초안</b>
-                                                <p className="whitespace-pre-wrap">{latestOfForm.body}</p>
-                                            </div>
-                                        </div>
-                                    </details>
-                                )}
-                                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                                    <button type="button" className="font-semibold underline" onClick={() => void copyMine()}>
-                                        내 입력 복사
-                                    </button>
-                                    <button type="button" className="font-semibold underline" onClick={() => void keepMine()}>
-                                        내 입력으로 이어서 저장
-                                    </button>
-                                    <button type="button" className="font-semibold underline" onClick={() => void reopen()}>
-                                        최신 내용 다시 불러오기
-                                    </button>
-                                </div>
-                            </Notice>
-                        )}
+                        {stale && <StaleDraftNotice mine={form.body} latest={latestOfForm?.body} onCopy={() => void copyMine()} onKeepMine={() => void keepMine()} onReopen={() => void reopen()} />}
                         <div className="grid gap-3 sm:grid-cols-3">
                             <div>
                                 <label className="label" htmlFor="f-type">구분</label>
@@ -437,48 +384,7 @@ export default function EditTab() {
                             <textarea id="f-body" className="input min-h-40 font-[inherit]" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
                             <p className="mt-1 text-right text-xs text-surface-500 dark:text-surface-400">{form.body.length.toLocaleString()} / 45,000자</p>
                         </div>
-                        {rich ? (
-                            rich.ok ? (
-                                <div className="space-y-2">
-                                    <Notice tone="info" title="별지 표·원문 연혁이 있는 비고">
-                                        표 {rich.value.tables.length}개, 원문 연혁 {rich.value.originalHistory.length}개가 연결되어 있습니다. 표 칸은 이 화면에서 고칠 수 없으며, 저장해도 그대로 유지됩니다.
-                                    </Notice>
-                                    {rich.value.tables.length > 0 && (
-                                        <details className="rounded-xl border border-surface-200 p-2 dark:border-surface-700">
-                                            <summary className="cursor-pointer text-sm font-medium">첨부 표 보기 ({rich.value.tables.length}개)</summary>
-                                            <div className="mt-2 space-y-3 overflow-x-auto">
-                                                {rich.value.tables.map((t, i) => (
-                                                    <div key={i}>
-                                                        <p className="mb-1 text-xs font-semibold">[표 {i + 1}{t.caption ? ` ${t.caption}` : ''}]</p>
-                                                        <RichTableView table={t} />
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <button
-                                                type="button"
-                                                className="btn-soft-red mt-2 text-sm"
-                                                onClick={async () => {
-                                                    if (await confirmDialog({ title: '첨부 표를 모두 비울까요?', body: '저장해야 반영됩니다. 원문 연혁과 일반 비고는 남습니다.', confirmLabel: '표 비우기', danger: true })) setRich({ clearTables: true });
-                                                }}
-                                            >
-                                                첨부 표 비우기
-                                            </button>
-                                        </details>
-                                    )}
-                                    <div>
-                                        <label className="label" htmlFor="f-plain-note">일반 비고</label>
-                                        <textarea id="f-plain-note" className="input min-h-16" value={rich.value.plainNote} onChange={(e) => setRich({ plainNote: e.target.value })} />
-                                    </div>
-                                </div>
-                            ) : (
-                                <Notice tone="warning" title="비고 데이터 형식이 올바르지 않습니다">저장이 거부될 수 있습니다. 비고를 비우려면 관리자에게 알려 주세요.</Notice>
-                            )
-                        ) : (
-                            <div>
-                                <label className="label" htmlFor="f-note">비고</label>
-                                <textarea id="f-note" className="input min-h-16" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-                            </div>
-                        )}
+                        <NoteEditor note={form.note} onChange={(note) => setForm({ ...form, note })} />
                         <div className="flex flex-wrap justify-between gap-2">
                             <div className="flex flex-wrap gap-2">
                                 <button className="btn-primary" disabled={busy}><BusySpinner on={busy} />{busy ? '저장 중…' : '초안 저장'}</button>

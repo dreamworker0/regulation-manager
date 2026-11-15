@@ -9,7 +9,7 @@ import { LawReviewPanel } from '../../../components/regulation/LawReviewPanel';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { todayKST, isValidDate } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
-import { effectiveMetaAt, useHistorySources, useVersionView } from './useVersionView';
+import { effectiveMetaAt, useVersionSources, useVersionView } from './useVersionView';
 import { ArticleBlock } from '../../../components/regulation/articleView';
 import { EmptyState, Notice, Spinner } from '../../../components/common/ui';
 import { SaveMenu } from '../../../components/regulation/SaveMenu';
@@ -38,7 +38,7 @@ export default function ViewTab() {
     const validDate = isValidDate(date) ? date : today;
     const effective = effectiveMetaAt(commits, validDate);
     const pending = commits.filter((c) => c.effective > validDate);
-    const { sources, error } = useHistorySources(orgId, reg.id, commits, reg.historyVersion + reg.correctionSeq * 1000);
+    const { state: sources, error } = useVersionSources(orgId, reg.id, commits, effective?.id ?? null, reg.historyVersion + reg.correctionSeq * 1000);
     const view = useVersionView(sources, effective?.id ?? null);
 
     // 검색 결과 — matched는 실제로 일치한 항목, context는 문맥으로 함께 보여 줄 상위 조(제목 줄만)

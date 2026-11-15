@@ -359,6 +359,34 @@ export function buildVersionView(sources: HistorySources, commitId: string | nul
     return { commit: target, rows: out };
 }
 
+/**
+ * 특정 확정본의 버전 보기(buildVersionView)에 실제로 필요한 조각(2026-11-15).
+ *
+ * 버전 보기는 대상까지의 확정본만 보고, 그중에서도
+ * - 본문(스냅샷): 대상 확정본, 그리고 삭제가 있었던 확정본의 바로 앞 확정본(삭제 행 자리 잡기용)
+ * - 변경 이력: 두 번째 이후 확정본(첫 확정은 자동 연혁이 없고 삭제도 있을 수 없다 — 기준본 이관 변경 목록은 본문만큼 크다)
+ * 만 쓴다. 나머지는 빈 배열로 넘겨도 결과가 같다(테스트로 고정). 화면이 확정본마다 모든 묶음을 받던 것을 줄인다.
+ *
+ * deleted: 그 확정본의 삭제 건수 — 모르면 undefined(있다고 보고 앞 본문을 받는다)
+ */
+export function versionViewNeeds(
+    commits: readonly { id: string; sequence: number; deleted?: number }[],
+    targetId: string,
+): { upto: string[]; snapshots: Set<string>; changes: Set<string> } {
+    const sorted = [...commits].sort((a, b) => a.sequence - b.sequence);
+    const t = sorted.findIndex((c) => c.id === targetId);
+    if (t < 0) return { upto: [], snapshots: new Set(), changes: new Set() };
+    const upto = sorted.slice(0, t + 1);
+    const snapshots = new Set<string>([targetId]);
+    const changes = new Set<string>();
+    upto.forEach((c, i) => {
+        if (i === 0) return;
+        changes.add(c.id);
+        if (c.deleted === undefined || c.deleted > 0) snapshots.add(upto[i - 1]!.id);
+    });
+    return { upto: upto.map((c) => c.id), snapshots, changes };
+}
+
 /** 날짜 기준 조회 (VIEW-01) */
 export function buildViewAt(sources: HistorySources, date: string): VersionView {
     const c = effectiveCommitAt(sources.commits, date);

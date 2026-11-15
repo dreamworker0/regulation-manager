@@ -48,7 +48,7 @@ export default function CompareTab() {
     const [draft, setDraft] = useState<Article[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     // 고른 두 확정본(정정 반영)만 읽는다 — 예전에는 비교 하나에 모든 확정본의 스냅샷·변경 이력을 다 받았다(2026-11-15).
-    // 확정본 자체는 캐시(loadCommitRecord)를 다시 쓰고, 정정이 바뀌면(correctionSeq) 다시 읽는다
+    // 확정본 본문은 캐시(loadCommitSnapshot)를 다시 쓰고, 정정이 바뀌면(correctionSeq) 다시 읽는다
     const [loaded, setLoaded] = useState<Record<string, Article[]>>({});
     const [srcError, setSrcError] = useState<string | null>(null);
     // 규정·정정이 바뀌면 세대를 올려 이전 요청 결과를 버린다(겹친 요청은 세대별로 한 번만)

@@ -11,8 +11,8 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
-import { assembleImport, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
-import { fileSizeProblem } from '../../../lib/zipLimits';
+import { parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
+import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
@@ -95,66 +95,13 @@ export default function ImportTab() {
 
     async function readFile(f: File) {
         setMsg(null);
-        const name = f.name.toLowerCase();
-        // 파일 크기를 먼저 본다 — HWPX·DOCX 20MB, TXT 5MB(브라우저가 멈추지 않게, 2026-11-15)
-        const tooBig = fileSizeProblem(name, f.size);
-        if (tooBig) {
-            setMsg({ tone: 'warning', text: tooBig });
+        const r = await readImportFile(f, setBusy);
+        if (!r.ok) {
+            setMsg({ tone: r.tone, text: r.message });
             return;
         }
-        if (name.endsWith('.hwp')) {
-            // 옛 한글 형식은 서버에서 읽는다(7MB까지) — 결과는 HWPX·DOCX와 같은 줄·표 모양
-            if (f.size > 7 * 1024 * 1024) {
-                setMsg({ tone: 'warning', text: 'HWP 파일이 너무 큽니다(7MB까지). 한글에서 [파일 › 다른 이름으로 저장]으로 HWPX로 저장해 여세요.' });
-                return;
-            }
-            setBusy(true);
-            try {
-                const file = await new Promise<string>((resolve, reject) => {
-                    const r = new FileReader();
-                    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''));
-                    r.onerror = () => reject(r.error ?? new Error('파일을 읽지 못했습니다.'));
-                    r.readAsDataURL(f);
-                });
-                const res = await callFn<{ file: string }, { items: Parameters<typeof assembleImport>[0] }>('readHwpFile', { file });
-                const r = assembleImport(res.items);
-                setText(r.text);
-                setTables(r.tables);
-            } catch (e) {
-                setMsg({ tone: 'error', text: errorMessage(e) });
-            } finally {
-                setBusy(false);
-            }
-            return;
-        }
-        if (name.endsWith('.hwpx') || name.endsWith('.docx')) {
-            const isDocx = name.endsWith('.docx');
-            setBusy(true);
-            try {
-                // 읽기 모듈은 파일을 열 때만 내려받는다(첫 화면 묶음을 가볍게)
-                const [{ HwpxReadError, readHwpx }, { DocxReadError, readDocx }] = await Promise.all([import('../../../lib/importHwpx'), import('../../../lib/importDocx')]);
-                try {
-                    const bytes = new Uint8Array(await f.arrayBuffer());
-                    const r = isDocx ? readDocx(bytes) : readHwpx(bytes);
-                    setText(r.text);
-                    setTables(r.tables);
-                } catch (e) {
-                    const known = e instanceof HwpxReadError || e instanceof DocxReadError;
-                    setMsg({ tone: 'error', text: known ? (e as Error).message : `${isDocx ? 'DOCX' : 'HWPX'}를 읽지 못했습니다. (${errorMessage(e)})` });
-                }
-            } catch (e) {
-                setMsg({ tone: 'error', text: `파일 읽기 기능을 불러오지 못했습니다. 새로고침 후 다시 시도하세요. (${errorMessage(e)})` });
-            } finally {
-                setBusy(false);
-            }
-            return;
-        }
-        if (name.endsWith('.doc')) {
-            setMsg({ tone: 'warning', text: '옛 워드 형식(.doc)은 읽을 수 없습니다. 워드에서 [다른 이름으로 저장]을 눌러 Word 문서(.docx)로 저장한 뒤 그 파일을 여세요.' });
-            return;
-        }
-        setTables([]);
-        setText(await f.text());
+        setText(r.text);
+        setTables(r.tables);
     }
 
     async function cleanWithAi() {

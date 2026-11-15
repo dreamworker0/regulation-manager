@@ -14,6 +14,8 @@ export { DataCorruptedError };
 import {
     applyCorrections,
     compareOrderId,
+    versionViewNeeds,
+    type HistorySources,
     hashArticles,
     type Article,
     type CommitChange,
@@ -142,58 +144,107 @@ export async function loadDraft(orgId: string, reg: RegulationMeta): Promise<Art
     return rows;
 }
 
-/** 확정본은 불변이라 캐시한다 — 오래 열어 둬도 메모리가 끝없이 늘지 않게 최근 것만(먼저 넣은 것부터 버림) */
+/**
+ * 확정본은 불변이라 캐시한다 — 본문(스냅샷)과 변경 이력을 따로 캐시해, 필요한 조각만 읽을 수 있게 한다(2026-11-15).
+ * 오래 열어 둬도 메모리가 끝없이 늘지 않게 최근 것만(먼저 넣은 것부터 버림)
+ */
 const COMMIT_CACHE_MAX = 60;
-const commitCache = new Map<string, CommitRecord>();
+const snapshotCache = new Map<string, Article[]>();
+const changeCache = new Map<string, CommitChange[]>();
 
 /** 로그아웃·계정 전환 때 비운다 — 다음 계정이 이전 계정이 읽은 규정 본문을 캐시로 보지 않게 */
 export function clearCommitCache() {
-    commitCache.clear();
+    snapshotCache.clear();
+    changeCache.clear();
 }
 
-/** 확정본 하나의 스냅샷·변경 이력 (불변이라 캐시해도 된다) */
-export async function loadCommitRecord(orgId: string, regId: string, meta: CommitMeta): Promise<CommitRecord> {
+function remember<T>(cache: Map<string, T>, key: string, value: T) {
+    cache.set(key, value);
+    while (cache.size > COMMIT_CACHE_MAX) cache.delete(cache.keys().next().value!);
+}
+
+/** 확정본 본문 — 해시(HASH-01)까지 확인한다 */
+export async function loadCommitSnapshot(orgId: string, regId: string, meta: CommitMeta): Promise<Article[]> {
     const key = `${orgId}/${regId}/${meta.id}`;
-    const cached = commitCache.get(key);
-    if (cached) return cached;
-    const base = `${regPath(orgId, regId)}/commits/${meta.id}`;
-    const [snapshot, changes] = await Promise.all([
-        readChunks<Article>(`${base}/snapshotChunks`, meta.snapshotChunkCount),
-        readChunks<CommitChange>(`${base}/changeChunks`, meta.changeChunkCount),
-    ]);
+    const hit = snapshotCache.get(key);
+    if (hit) return hit;
+    const snapshot = await readChunks<Article>(`${regPath(orgId, regId)}/commits/${meta.id}/snapshotChunks`, meta.snapshotChunkCount);
     if ((await hashArticles(snapshot)) !== meta.dataHash) {
         throw new DataCorruptedError(`${meta.version} 스냅샷의 해시가 맞지 않습니다. 관리자에게 백업 복구를 요청하세요.`);
     }
-    const rec: CommitRecord = {
-        id: meta.id,
-        sequence: meta.sequence,
-        version: meta.version,
-        approved: meta.approved,
-        effective: meta.effective,
-        reason: meta.reason,
-        mode: meta.mode,
-        snapshot,
-        changes,
-    };
-    commitCache.set(key, rec);
-    while (commitCache.size > COMMIT_CACHE_MAX) commitCache.delete(commitCache.keys().next().value!);
-    return rec;
+    remember(snapshotCache, key, snapshot);
+    return snapshot;
 }
 
-export async function loadHistorySources(orgId: string, regId: string, commits: CommitMeta[]) {
+/** 확정본 변경 이력 */
+export async function loadCommitChanges(orgId: string, regId: string, meta: CommitMeta): Promise<CommitChange[]> {
+    const key = `${orgId}/${regId}/${meta.id}`;
+    const hit = changeCache.get(key);
+    if (hit) return hit;
+    const changes = await readChunks<CommitChange>(`${regPath(orgId, regId)}/commits/${meta.id}/changeChunks`, meta.changeChunkCount);
+    remember(changeCache, key, changes);
+    return changes;
+}
+
+const recordOf = (meta: CommitMeta, snapshot: Article[], changes: CommitChange[]): CommitRecord => ({
+    id: meta.id,
+    sequence: meta.sequence,
+    version: meta.version,
+    approved: meta.approved,
+    effective: meta.effective,
+    reason: meta.reason,
+    mode: meta.mode,
+    snapshot,
+    changes,
+});
+
+/** 확정본 하나의 스냅샷·변경 이력 (불변이라 캐시해도 된다) */
+export async function loadCommitRecord(orgId: string, regId: string, meta: CommitMeta): Promise<CommitRecord> {
+    const [snapshot, changes] = await Promise.all([loadCommitSnapshot(orgId, regId, meta), loadCommitChanges(orgId, regId, meta)]);
+    return recordOf(meta, snapshot, changes);
+}
+
+async function loadSideHistory(orgId: string, regId: string) {
     const base = regPath(orgId, regId);
-    const [records, corr, special, preserved] = await Promise.all([
-        Promise.all(commits.map((c) => loadCommitRecord(orgId, regId, c))),
+    const [corr, special, preserved] = await Promise.all([
         getDocs(query(collection(db, `${base}/corrections`), orderBy('seq'))),
         getDocs(collection(db, `${base}/specialHistory`)),
         getDocs(collection(db, `${base}/preservedHistory`)),
     ]);
     return {
-        commits: records,
         corrections: corr.docs.map((d) => d.data() as CorrectionRecord),
         specialHistory: special.docs.map((d) => d.data() as SpecialHistoryRecord),
         preservedHistory: preserved.docs.map((d) => d.data() as PreservedHistoryRecord),
     };
+}
+
+export async function loadHistorySources(orgId: string, regId: string, commits: CommitMeta[]) {
+    const [records, side] = await Promise.all([Promise.all(commits.map((c) => loadCommitRecord(orgId, regId, c))), loadSideHistory(orgId, regId)]);
+    return { commits: records, ...side };
+}
+
+/**
+ * 한 확정본의 버전 보기에 필요한 조각만 읽는다(2026-11-15) — versionViewNeeds 참고.
+ * 대상 뒤의 확정본, 첫 확정본의 변경 이력(본문만큼 크다), 삭제가 없던 확정본 앞의 본문은 읽지 않는다.
+ * 결과로 buildVersionView를 돌리면 모두 읽었을 때와 같다(shared/regulation/__tests__/versionViewNeeds.test.ts).
+ */
+export async function loadVersionSources(orgId: string, regId: string, commits: CommitMeta[], targetId: string): Promise<HistorySources> {
+    const need = versionViewNeeds(commits.map((c) => ({ id: c.id, sequence: c.sequence, deleted: c.changeSummary?.deleted })), targetId);
+    const byId = new Map(commits.map((c) => [c.id, c]));
+    const [records, side] = await Promise.all([
+        Promise.all(
+            need.upto.map(async (id) => {
+                const meta = byId.get(id)!;
+                const [snapshot, changes] = await Promise.all([
+                    need.snapshots.has(id) ? loadCommitSnapshot(orgId, regId, meta) : Promise.resolve([]),
+                    need.changes.has(id) ? loadCommitChanges(orgId, regId, meta) : Promise.resolve([]),
+                ]);
+                return recordOf(meta, snapshot, changes);
+            }),
+        ),
+        loadSideHistory(orgId, regId),
+    ]);
+    return { commits: records, ...side };
 }
 
 /**
@@ -203,7 +254,7 @@ export async function loadHistorySources(orgId: string, regId: string, commits: 
  */
 export async function loadCurrentArticles(orgId: string, regId: string, meta: CommitMeta): Promise<Article[]> {
     const [rec, corr] = await Promise.all([
-        loadCommitRecord(orgId, regId, meta),
+        loadCommitSnapshot(orgId, regId, meta).then((snapshot) => recordOf(meta, snapshot, [])),
         getDocs(query(collection(db, `${regPath(orgId, regId)}/corrections`), where('commitId', '==', meta.id))),
     ]);
     return applyCorrections(rec, corr.docs.map((d) => d.data() as CorrectionRecord)).sort(compareOrderId);
