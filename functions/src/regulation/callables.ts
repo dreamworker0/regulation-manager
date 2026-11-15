@@ -15,3 +15,4 @@ export { createRegulation, PRACTICE_NAME, createPracticeRegulation, saveRegulati
 export { saveDraftArticle, deleteDraftArticle, previewImportPlan, applyImport, restoreCommitToDraft } from "./draftCallables";
 export { previewCommit, createCommit, createBaseline, previewCorrection, applyCorrection } from "./commitCallables";
 export { getVersionView } from "./viewCallables";
+export { abolishRegulation, cancelAbolition } from "./abolishCallables";

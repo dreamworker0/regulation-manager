@@ -22,7 +22,7 @@ import { cleanHistory, formatAnswer } from "../handlers/callable/askHelp";
 import { actorOf, canViewSync, requireActiveMember } from "./access";
 import { decodeChunks, type ChunkDoc } from "./chunks";
 import type { RegulationDoc } from "./types";
-import { applyCorrections, compareOrderId, effectiveCommitAt, todayKST, type Article, type CommitRecord, type CorrectionRecord } from "../../../shared/regulation";
+import { applyCorrections, compareOrderId, effectiveCommitAt, isAbolishedAt, todayKST, type Article, type CommitRecord, type CorrectionRecord } from "../../../shared/regulation";
 
 export const AI_QA_FEATURE = "aiRegulationQa";
 export const QA_QUESTION_MAX = 300;
@@ -263,7 +263,8 @@ export const askRegulation = onCall(
         await Promise.all(
             regSnap.docs.map(async (d) => {
                 const reg = d.data() as RegulationDoc;
-                if (reg.practice || !reg.headCommitId || !canViewSync(actor, orgId, reg)) return;
+                // 오늘 폐지된 규정은 답에 쓰지 않는다(2026-11-15)
+                if (reg.practice || !reg.headCommitId || isAbolishedAt(reg.abolition, today) || !canViewSync(actor, orgId, reg)) return;
                 const cur = await loadCurrentRows(orgId, d.id, reg, today);
                 if (cur && cur.rows.length) sources.push({ regId: d.id, regName: reg.name, version: cur.version, effective: cur.effective, pending: cur.pending, rows: cur.rows });
             }),

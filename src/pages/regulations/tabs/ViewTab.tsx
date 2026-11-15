@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { LawReviewPanel } from '../../../components/regulation/LawReviewPanel';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { todayKST, isValidDate } from '../../../../shared/regulation';
+import { todayKST, isValidDate, isAbolishedAt, dayBefore } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { effectiveMetaAt, useVersionSources, useVersionView } from './useVersionView';
 import { ArticleBlock } from '../../../components/regulation/articleView';
@@ -44,8 +44,10 @@ export default function ViewTab() {
     const branding = useBranding(orgId);
     const [saveError, setSaveError] = useState('');
     const validDate = isValidDate(date) ? date : today;
-    const effective = effectiveMetaAt(commits, validDate);
-    const pending = commits.filter((c) => c.effective > validDate);
+    // 폐지(2026-11-15) — 조회일이 폐지일 이후면 본문 대신 폐지 안내, 그 전이면 '폐지 예정' 한 줄
+    const abolishedNow = isAbolishedAt(reg.abolition, validDate);
+    const effective = abolishedNow ? null : effectiveMetaAt(commits, validDate);
+    const pending = abolishedNow ? [] : commits.filter((c) => c.effective > validDate);
     const { state: sources, error } = useVersionSources(orgId, reg.id, commits, effective?.id ?? null, reg.historyVersion + reg.correctionSeq * 1000);
     const view = useVersionView(sources, effective?.id ?? null);
     // 법령 대조 점검 — 기관이 켰고 편집자·기관관리자일 때만 [법령 대조] 버튼이 보인다
@@ -199,6 +201,15 @@ export default function ViewTab() {
                 </div>
             </div>
 
+            {reg.abolition && !abolishedNow && (
+                <p className="flex items-start gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-200 print:hidden">
+                    <Icon d={ICON.info} className="mt-0.5 h-4 w-4" />
+                    <span>
+                        {reg.abolition.effective} 폐지 예정 — {reg.abolition.reason}
+                        {reg.abolition.replacedByName ? ` (대신할 규정: ${reg.abolition.replacedByName})` : ''}
+                    </span>
+                </p>
+            )}
             {pending.length > 0 && (
                 <p className="flex items-start gap-1.5 text-sm text-primary-700 dark:text-primary-300 print:hidden">
                     <Icon d={ICON.info} className="mt-0.5 h-4 w-4" />
@@ -233,7 +244,26 @@ export default function ViewTab() {
                 </div>
             )}
 
-            {!effective ? (
+            {abolishedNow && reg.abolition ? (
+                <section className="rounded-2xl border border-surface-300 bg-white p-5 dark:border-surface-600 dark:bg-surface-900" aria-labelledby="abolished-title">
+                    <h2 id="abolished-title" className="font-semibold">
+                        이 규정은 {reg.abolition.effective}에 폐지되었습니다
+                    </h2>
+                    <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
+                        사유: {reg.abolition.reason} · 근거: {reg.abolition.basis} · 의결 {reg.abolition.approved}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                        {reg.abolition.replacedBy && (
+                            <Link to={`/app/r/${reg.abolition.replacedBy}`} className="btn-secondary btn-sm">
+                                {reg.abolition.replacedByName || '대신할 규정'} 보기
+                            </Link>
+                        )}
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => setDate(dayBefore(reg.abolition!.effective))}>
+                            폐지 전 마지막 판 보기
+                        </button>
+                    </div>
+                </section>
+            ) : !effective ? (
                 <EmptyState title={`${validDate}에 시행 중인 규정이 없습니다`}>첫 확정본의 시행일은 {commits[0]!.effective}입니다.</EmptyState>
             ) : !view ? (
                 // 불러오기에 실패했으면 위 오류 안내만 남긴다 (계속 도는 로딩 표시는 기다리면 된다는 오해를 준다)

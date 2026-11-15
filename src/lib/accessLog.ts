@@ -134,6 +134,10 @@ export function actionLabel(log: Pick<AccessLog, 'action' | 'targetType'>): stri
             return '규정 보관';
         case 'regulation.unarchive':
             return '보관 해제';
+        case 'regulation.abolish':
+            return '규정 폐지';
+        case 'regulation.abolish_cancel':
+            return '폐지 취소';
         case 'regulation.commit':
             return '개정 확정';
         case 'regulation.baseline':

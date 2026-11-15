@@ -82,6 +82,10 @@ export async function requireEditor(actor: Actor, orgId: string, reg: Regulation
     if (reg.status === "deleting") {
         throw new HttpsError("failed-precondition", "삭제 중인 규정입니다. 새로고침해 주세요.");
     }
+    // 폐지(예정)된 규정은 고치지 않는다(2026-11-15) — 폐지 예정이면 관리·설정에서 먼저 폐지를 취소한다
+    if (reg.abolition) {
+        throw new HttpsError("failed-precondition", "폐지가 정해진 규정은 수정할 수 없습니다. 폐지일 전이면 관리·설정에서 폐지를 취소한 뒤 고치세요.");
+    }
     if (actor.role !== "admin" && !(reg.editorUids ?? []).includes(actor.uid)) {
         throw new HttpsError("permission-denied", "이 규정의 편집자로 지정되지 않았습니다.");
     }

@@ -17,6 +17,8 @@ export {
     previewCorrection,
     applyCorrection,
     getVersionView,
+    abolishRegulation,
+    cancelAbolition,
 } from "./callables";
 export { draftRevisionSummary } from "./aiSummary";
 export { askRegulation } from "./aiQa";

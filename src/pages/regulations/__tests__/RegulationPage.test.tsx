@@ -89,4 +89,13 @@ describe('RegulationPage 메뉴', () => {
         expect(screen.queryByRole('navigation', { name: '규정 메뉴' })).toBeNull();
         expect((screen.getByRole('combobox', { name: '개정 작업' }) as HTMLSelectElement).value).toBe('compare');
     });
+    // 2026-11-15 폐지 — 폐지 예정이면 고칠 수 없고(개정하기 없음) 머리에 배지
+    it('폐지가 정해진 규정은 개정하기가 없고 폐지 예정 배지가 보인다', async () => {
+        (reg as Record<string, unknown>).abolition = { effective: '2999-01-01', approved: '2026-01-01', reason: '통합', basis: '이사회' };
+        renderAt('/app/r/r1');
+        expect(await screen.findByText('ViewTab 내용')).toBeTruthy();
+        expect(screen.queryByRole('link', { name: /개정하기/ })).toBeNull();
+        expect(screen.getByText('2999-01-01 폐지 예정')).toBeTruthy();
+        delete (reg as Record<string, unknown>).abolition;
+    });
 });

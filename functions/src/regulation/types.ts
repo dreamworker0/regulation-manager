@@ -1,6 +1,7 @@
 /**
  * Firestore 문서 모양 — 설계 04 §3.
  */
+import type { Abolition, AbolitionLogEntry } from "../../../shared/regulation";
 import type { Timestamp } from "firebase-admin/firestore";
 
 export interface ActorStamp {
@@ -37,6 +38,10 @@ export interface RegulationDoc {
     restoredFrom: { backupId: string; sourceRegId: string } | null;
     /** 연습용 규정 — 만든 사람만 보고(공개 범위 restricted), 확정했어도 지울 수 있으며 30일 뒤 자동 삭제 */
     practice?: boolean;
+    /** 폐지(2026-11-15) — 있으면 폐지일부터 효력 없음, 폐지일 전이면 폐지 예정(취소 가능). shared/regulation/abolition.ts */
+    abolition?: Abolition | null;
+    /** 폐지·폐지 취소 기록(지우지 않음) */
+    abolitionLog?: AbolitionLogEntry[];
     practiceOwnerUid?: string;
     createdAt: Timestamp;
     updatedAt: Timestamp;

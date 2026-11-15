@@ -7,6 +7,7 @@
  * [개정하기]와 개정 작업은 편집 권한자(기관관리자 + 이 규정의 편집자), 관리·설정은 기관관리자만.
  * 화면 숨김과 별개로 서버가 매 요청 권한을 다시 확인한다(AUTH-02).
  */
+import { isAbolishedAt, todayKST } from '../../../shared/regulation';
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -82,7 +83,9 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
     if (commits === null) return <Spinner />;
 
     const archived = reg.status === 'archived';
-    const canEdit = !archived && (isAdmin || (!!user && reg.editorUids.includes(user.uid)));
+    // 폐지(예정)된 규정은 고치지 않는다(2026-11-15) — 서버 requireEditor와 같은 기준
+    const abolished = isAbolishedAt(reg.abolition, todayKST());
+    const canEdit = !archived && !reg.abolition && (isAdmin || (!!user && reg.editorUids.includes(user.uid)));
     const head = commits[commits.length - 1];
     const ctx: RegContext = { orgId: orgId!, reg, commits, canEdit, isAdmin };
     const base = `/app/r/${reg.id}`;
@@ -99,6 +102,7 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                     {reg.practice && <span className="badge-warning">연습</span>}
                     {head ? <span className="badge-primary">{head.version}</span> : <span className="badge-warning">확정본 없음</span>}
                     {archived && <span className="badge-neutral">보관됨 (읽기 전용)</span>}
+                    {reg.abolition && (abolished ? <span className="badge-neutral">폐지됨 ({reg.abolition.effective})</span> : <span className="badge-warning">{reg.abolition.effective} 폐지 예정</span>)}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
                     {editMode && (

@@ -1,5 +1,5 @@
 /**
- * 관리·설정 (기관관리자) — 규정명, 규정별 편집자(설계 D-10), 공개 범위, 보관, 삭제.
+ * 관리·설정 (기관관리자) — 규정명, 규정별 편집자(설계 D-10), 공개 범위, 보관, 폐지(2026-11-15), 삭제.
  * 삭제는 확정본이 한 번도 없는 규정만 — 확정된 개정 이력은 보존 대상이라 보관만 할 수 있다(deleteRegulation).
  * 공개 범위: 전체 직원(기본) 또는 지정한 직원만 — 기관관리자와 이 규정 편집자는 지정하지 않아도 본다.
  * 편집자는 같은 기관의 활성 직원 중에서 고른다. 기관관리자는 지정하지 않아도 모든 규정을 편집할 수 있다.
@@ -11,6 +11,7 @@ import { useReg } from '../RegulationPage';
 import { loadOrgUsers } from '../../../lib/regulationData';
 import { callFn, errorMessage } from '../../../lib/callables';
 import { Card, Notice, Spinner } from '../../../components/common/ui';
+import { AbolishCard } from '../../../components/regulation/AbolishCard';
 
 type OrgUser = Awaited<ReturnType<typeof loadOrgUsers>>[number];
 
@@ -215,11 +216,14 @@ export default function SettingsTab() {
                 </button>
             </Card>
 
+            {/* 확정본이 있는 실제 규정만 폐지한다(확정본이 없으면 삭제, 연습 규정은 연습 끝내기) */}
+            {hasCommit && !reg.practice && reg.status === 'active' && <AbolishCard orgId={orgId} reg={reg} />}
+
             <Card className="border-red-200 dark:border-red-900/60">
                 <h2 className="font-semibold text-red-600 dark:text-red-400">규정 삭제</h2>
                 {hasCommit ? (
                     <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                        확정본이 있는 규정은 개정 이력을 보존하기 위해 삭제할 수 없습니다. 더 쓰지 않는 규정은 위의 보관을 이용하세요.
+                        확정본이 있는 규정은 개정 이력을 보존하기 위해 삭제할 수 없습니다. 의결로 없앤 규정은 위의 폐지를, 목록만 정리하려면 보관을 이용하세요.
                     </p>
                 ) : (
                     <>

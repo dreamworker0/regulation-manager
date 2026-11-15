@@ -29,7 +29,7 @@ import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, canEditSync, requireActiveMember } from "../regulation/access";
 import { getRegulation, loadDraft } from "../regulation/store";
 import { buildCorpus, loadCurrentRows, type CorpusItem } from "../regulation/aiQa";
-import { allLawCitations, isValidDate, todayKST, type Article } from "../../../shared/regulation";
+import { allLawCitations, isAbolishedAt, isValidDate, todayKST, type Article } from "../../../shared/regulation";
 import { getLawArticle, LawApiError, lawKey, lawUrl, searchLaw, type LawArticle, type LawHit } from "./lawApi";
 import { cached } from "./lawCache";
 
@@ -375,7 +375,11 @@ export const reviewRegulationLaws = onCall(
 
         const date = typeof request.data?.date === "string" && isValidDate(request.data.date) ? request.data.date : todayKST();
         const fromDraft = request.data?.source === "draft";
-        const cur = fromDraft
+        // 그 날짜에 폐지된 규정은 점검하지 않는다(2026-11-15) — 확정본 조회와 같은 기준
+        const abolished = !fromDraft && isAbolishedAt(reg.abolition, date);
+        const cur = abolished
+            ? null
+            : fromDraft
             ? { rows: await loadDraft(ref, reg), version: "작업 초안", approved: "", pending: false, effective: "" }
             : await loadCurrentRows(orgId, regId, reg, date);
         // 화면이 결과를 어느 조건에서 받은 것인지 맞춰 보게 점검 기준을 함께 돌려준다(기준일·판·정정 순번)

@@ -13,6 +13,7 @@ import { callFn, errorMessage } from '../../lib/callables';
 import { EmptyState, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
 import { searchRegulations, termsPattern, type SearchGroup } from '../../lib/regulationSearch';
 import { useRegulationSearchSources } from './useRegulationSearch';
+import { isAbolishedAt, todayKST } from '../../../shared/regulation';
 
 /** 검색어 강조 */
 function Marked({ text, q }: { text: string; q: string }) {
@@ -97,6 +98,7 @@ function RegulationRow({ r }: { r: RegulationMeta }) {
             <div className="flex shrink-0 gap-1">
                 {r.visibility === 'restricted' && !r.practice && <span className="badge-neutral" title="공개 범위: 지정한 직원만">🔒 일부 공개</span>}
                 {r.status === 'archived' && <span className="badge-neutral">보관됨</span>}
+                {r.abolition && (isAbolishedAt(r.abolition, todayKST()) ? <span className="badge-neutral">폐지됨</span> : <span className="badge-warning">{r.abolition.effective} 폐지 예정</span>)}
                 {r.practice ? <span className="badge-warning">연습</span> : !r.headCommitId && r.status !== 'archived' && <span className="badge-warning">준비 중</span>}
             </div>
         </Link>
@@ -165,7 +167,8 @@ export default function RegulationListPage() {
     // 공개 범위 밖 규정은 목록·검색에서 숨긴다 (본문은 보안 규칙이 막는다)
     // 남이 만든 연습용 규정도 숨긴다
     const visible = useMemo(() => (list ?? []).filter((r) => canViewRegulation(r, user?.uid, isAdmin) && !isOthersPractice(r, user?.uid)), [list, user?.uid, isAdmin]);
-    const active = useMemo(() => visible.filter((r) => r.status !== 'archived'), [visible]);
+    // 폐지된 규정(오늘 기준)은 따로 접어 둔다 — 과거 날짜로 볼 때 쓴다. 전체 검색에서도 뺀다(2026-11-15)
+    const active = useMemo(() => visible.filter((r) => r.status !== 'archived' && !isAbolishedAt(r.abolition, todayKST())), [visible]);
     const real = useMemo(() => active.filter((r) => !r.practice), [active]);
     // 전체 검색은 실제 규정만
     const search = useRegulationSearchSources(orgId, real);
@@ -175,6 +178,7 @@ export default function RegulationListPage() {
     if (error) return <Notice tone="error" title="규정 목록을 불러오지 못했습니다">{error}</Notice>;
     if (!list) return <Spinner />;
     const archived = visible.filter((r) => r.status === 'archived');
+    const abolishedList = visible.filter((r) => r.status !== 'archived' && isAbolishedAt(r.abolition, todayKST()));
 
     return (
         <div className="space-y-6">
@@ -243,6 +247,12 @@ export default function RegulationListPage() {
                 <div className="space-y-2">{active.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
             )}
 
+            {abolishedList.length > 0 && !searching && (
+                <details>
+                    <summary className="cursor-pointer text-sm text-surface-500 dark:text-surface-400">폐지된 규정 {abolishedList.length}개 — 폐지 전 날짜로 조회할 때</summary>
+                    <div className="mt-2 space-y-2">{abolishedList.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
+                </details>
+            )}
             {archived.length > 0 && !searching && (
                 <details>
                     <summary className="cursor-pointer text-sm text-surface-500 dark:text-surface-400">보관된 규정 {archived.length}개</summary>

@@ -16,6 +16,7 @@ import { useOrgFeature, useOrgPublic } from '../../lib/orgPublic';
 import { useAuth } from '../../hooks/useAuth';
 import { useSessionRecord } from '../../hooks/useSessionRecord';
 import { canViewRegulation, isOthersPractice, useRegulationList } from '../../lib/regulationData';
+import { isAbolishedAt, todayKST } from '../../../shared/regulation';
 import { ThemeSwitch } from './ThemeSwitch';
 import { FeedbackDialog } from './FeedbackDialog';
 import { HelpChat, useHelpChatOpener, type ChatTurn } from '../help/HelpChat';
@@ -133,7 +134,9 @@ function MenuLink({ to, end, icon, badge, children }: { to: string; end?: boolea
 function RegulationLinks({ orgId }: { orgId: string }) {
     const { list } = useRegulationList(orgId);
     const { user, isAdmin } = useAuth();
-    const active = (list ?? []).filter((r) => r.status !== 'archived' && canViewRegulation(r, user?.uid, isAdmin) && !isOthersPractice(r, user?.uid));
+    // 폐지된 규정(오늘 기준)은 사이드바에서 뺀다 — 규정 목록의 '폐지된 규정'에서 연다(2026-11-15)
+    const today = todayKST();
+    const active = (list ?? []).filter((r) => r.status !== 'archived' && !isAbolishedAt(r.abolition, today) && canViewRegulation(r, user?.uid, isAdmin) && !isOthersPractice(r, user?.uid));
     if (!active.length) return null;
     return (
         <ul className="ml-8 mt-1 space-y-0.5 border-l border-surface-200 dark:border-surface-700 pl-2">

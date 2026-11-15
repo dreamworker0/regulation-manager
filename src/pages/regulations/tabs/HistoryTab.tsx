@@ -85,6 +85,26 @@ export default function HistoryTab() {
     return (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <section className="space-y-2">
+                {/* 폐지·폐지 취소 기록(2026-11-15) — 고를 수 있는 판이 아니라 글로만. 최신이 위 */}
+                {[...(reg.abolitionLog ?? [])].reverse().map((e, i) => (
+                    <div key={`abol-${i}`} className="rounded-xl border border-dashed border-surface-300 bg-white px-4 py-3 dark:border-surface-600 dark:bg-surface-900">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className={e.type === 'abolish' ? 'badge-danger' : 'badge-neutral'}>{e.type === 'abolish' ? '폐지' : '폐지 취소'}</span>
+                            <span className="text-sm text-surface-500 dark:text-surface-400">
+                                {e.type === 'abolish' ? `${e.effective}부터 효력 없음${e.approved ? ` · 의결 ${e.approved}` : ''}` : `${e.effective} 폐지를 취소`}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
+                            {e.reason}
+                            {e.basis ? ` · ${e.basis}` : ''}
+                            {e.replacedByName ? ` · ${e.replacedByName}(으)로` : ''}
+                        </p>
+                        <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
+                            {e.byName ? `${e.byName} · ` : ''}
+                            {e.at.slice(0, 10)} 기록
+                        </p>
+                    </div>
+                ))}
                 {ordered.map((c) => (
                     <button
                         key={c.id}

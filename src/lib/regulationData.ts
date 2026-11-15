@@ -23,6 +23,8 @@ import {
     type CorrectionRecord,
     type SpecialHistoryRecord,
     type PreservedHistoryRecord,
+    type Abolition,
+    type AbolitionLogEntry,
 } from '../../shared/regulation';
 
 export interface RegulationMeta {
@@ -40,6 +42,9 @@ export interface RegulationMeta {
     /** 연습용 규정 — 만든 사람에게만 목록에 보이고 통계·검색에서 빠진다 */
     practice?: boolean;
     practiceOwnerUid?: string;
+    /** 폐지(2026-11-15) — 폐지일부터 효력 없음, 그 전이면 폐지 예정 */
+    abolition?: Abolition | null;
+    abolitionLog?: AbolitionLogEntry[];
     sortOrder: number;
     draftRevId: string;
     draftHash: string;
