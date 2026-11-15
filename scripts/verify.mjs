@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 const quick = process.argv.includes('--quick');
 const steps = [
     { name: '약관 버전(자리표시면 경고)', cmd: 'node scripts/check-legal.mjs' },
+    { name: '에이전트 안전 훅 시험', cmd: 'node .claude/hooks/guard.test.mjs' },
     { name: '웹 타입 검사', cmd: 'npm run type-check' },
     { name: '서버 함수 타입 검사', cmd: 'npx tsc --noEmit', cwd: 'functions' },
     { name: 'HWP 함수 타입 검사', cmd: 'npx tsc --noEmit', cwd: 'functions-doc' },

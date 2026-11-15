@@ -1,0 +1,88 @@
+/**
+ * guard.mjs 시험 — node .claude/hooks/guard.test.mjs (verify:quick에도 들어 있다, 2026-11-15)
+ * 막아야 할 것은 막고, 평소 작업(빌드·배포 스크립트·예시 파일 읽기)은 막지 않는지 본다.
+ */
+import assert from 'node:assert/strict';
+import { check } from './guard.mjs';
+
+const bash = (command) => ({ tool_name: 'Bash', tool_input: { command } });
+const ps = (command) => ({ tool_name: 'PowerShell', tool_input: { command } });
+const read = (file_path) => ({ tool_name: 'Read', tool_input: { file_path } });
+
+const blocked = [
+    read('D:\\apps\\운영규정관리\\.env.local'),
+    read('D:/apps/운영규정관리/functions/.env'),
+    read('functions/.secret.local'),
+    read('.env.production'),
+    read('.env.production.local'),
+    read('.env'),
+    { tool_name: 'Edit', tool_input: { file_path: '.env.local', old_string: 'a', new_string: 'b' } },
+    { tool_name: 'Write', tool_input: { file_path: 'functions/.env', content: 'X=1' } },
+    { tool_name: 'Grep', tool_input: { pattern: 'KEY', path: 'functions/.env.local' } },
+    { tool_name: 'Grep', tool_input: { pattern: 'KEY', glob: '**/.env*' } },
+    bash('cat .env.local'),
+    bash('cd functions && cat .env'),
+    bash('head -3 functions/.secret.local'),
+    bash('cat .env*'),
+    bash('grep KEY ".env.local"'),
+    bash('ls $(cat .env.local)'),
+    bash('git diff functions/.env'),
+    bash('cp .env.local /tmp/x'),
+    ps('Get-Content .env.local'),
+    ps('type functions\\.env'),
+    bash('firebase deploy --only functions --force'),
+    bash('FUNCTIONS_DISCOVERY_TIMEOUT=60 npx firebase deploy --only functions:default -f'),
+    bash('npx firebase-tools deploy --force --non-interactive'),
+    { tool_name: 'Edit', tool_input: { file_path: 'shared/legal/versions.ts', old_string: "export const TERMS_VERSION = '0000-00-00';", new_string: "export const TERMS_VERSION = '2026-12-01';" } },
+    { tool_name: 'Edit', tool_input: { file_path: 'D:\\apps\\운영규정관리\\shared\\legal\\versions.ts', old_string: "TERMS_VERSION = '0000-00-00';\nexport const PRIVACY_VERSION = '0000-00-00';", new_string: "TERMS_VERSION = '0000-00-00';" } },
+    { tool_name: 'Write', tool_input: { file_path: 'shared/legal/versions.ts', content: "export const TERMS_VERSION = '2026-01-01';\nexport const PRIVACY_VERSION = '0000-00-00';\n" } },
+    bash("sed -i 's/0000-00-00/2026-12-01/' shared/legal/versions.ts"),
+    bash('echo x > shared/legal/versions.ts'),
+    bash('git checkout -- shared/legal/versions.ts'),
+];
+
+const allowed = [
+    read('.env.example'),
+    read('.env.emulator'),
+    read('functions/.env.example'),
+    read('src/lib/env.ts'),
+    read('shared/legal/versions.ts'),
+    { tool_name: 'Glob', tool_input: { pattern: '**/.env*' } },
+    { tool_name: 'Grep', tool_input: { pattern: 'VITE_', path: 'src' } },
+    { tool_name: 'Grep', tool_input: { pattern: 'X', glob: '**/.env.example' } },
+    bash('npm run build'),
+    bash('npm run deploy -- --dry-run'),
+    bash('FUNCTIONS_DISCOVERY_TIMEOUT=60 npx firebase deploy --only functions:default --non-interactive'),
+    bash('firebase deploy --only hosting && git push -f origin feature'),
+    bash('ls -la .env.local functions/.env'),
+    bash('git check-ignore -v .env.local'),
+    bash('git status'),
+    bash('test -f .env.local && echo yes'),
+    bash('cat .env.example'),
+    bash('grep -n "\\.env" .gitignore'),
+    bash('vite build --mode production'),
+    bash('cat shared/legal/versions.ts'),
+    bash('git diff shared/legal/versions.ts'),
+    ps('Test-Path .env.local'),
+    { tool_name: 'Edit', tool_input: { file_path: 'shared/legal/versions.ts', old_string: '시행일(YYYY-MM-DD)로 바꿔야 한다', new_string: '시행일(YYYY-MM-DD)로 바꾼다' } },
+    { tool_name: 'Edit', tool_input: { file_path: 'shared/legal/versions.ts', old_string: "export const TERMS_VERSION = '0000-00-00';\n", new_string: "/** 이용약관 */\nexport const TERMS_VERSION = '0000-00-00';\n" } },
+    { tool_name: 'TodoWrite', tool_input: {} },
+    {},
+];
+
+let fail = 0;
+for (const c of blocked) {
+    if (!check(c)) {
+        fail++;
+        console.error('막아야 하는데 통과:', JSON.stringify(c.tool_input));
+    }
+}
+for (const c of allowed) {
+    const r = check(c);
+    if (r) {
+        fail++;
+        console.error('통과해야 하는데 막힘:', JSON.stringify(c.tool_input), '→', r);
+    }
+}
+assert.equal(fail, 0, `guard 시험 실패 ${fail}건`);
+console.log(`guard 시험 통과: 막음 ${blocked.length}건, 통과 ${allowed.length}건`);

@@ -14,6 +14,7 @@
     "check:legal": "node scripts/check-legal.mjs",
     "verify": "node scripts/verify.mjs",
     "verify:quick": "node scripts/verify.mjs --quick",
+    "deploy": "node scripts/deploy.mjs",
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.app.json && vite build",
     "preview": "vite preview",

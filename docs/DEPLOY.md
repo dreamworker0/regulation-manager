@@ -38,17 +38,20 @@ gcloud secrets list --project=regulation-socialprism --format="value(name)"
 
 ## 2. 배포 순서
 
+2026-11-15부터 배포는 스크립트 하나로 한다. 커밋 확인 → 빠른 검사 → 함수 생성·삭제 사전 확인 → 웹 → 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인 순서로 진행한다.
+
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes,storage --project regulation-socialprism
+npm run deploy -- --dry-run
 ```
 
 ```bash
-firebase deploy --only functions --project regulation-socialprism
+npm run deploy
 ```
 
-```bash
-npm run build && firebase deploy --only hosting --project regulation-socialprism
-```
+- 일부만: `npm run deploy -- --only hosting,rules,functions`(default·doc만 따로도 됨). 순서는 항상 웹 먼저, 함수 나중.
+- 커밋하지 않은 변경이 있으면 멈춘다. 운영에 없는 새 함수가 생기면 멈춘다(확인 후 `--allow-new-functions`). 소스에서 사라진 운영 함수는 지우지 않고 멈춘다.
+- 단계가 실패하면 남은 단계만 이어서 하는 명령을 알려 준다. `firebase deploy`에 `--force`는 쓰지 않는다.
+- 아래 명령은 스크립트가 내부에서 쓰는 것과 같다(직접 칠 일은 드물다): `firebase deploy --only hosting|firestore:rules,firestore:indexes,storage|functions:default|functions:doc --project regulation-socialprism --non-interactive`
 
 처음 Functions 배포 때 "2세대 Functions를 처음 써서 설정에 시간이 더 걸린다"며 일부가 실패할 수 있다 — 몇 분 뒤 실패한 함수만 다시 배포하면 된다(2026-11-09 실제로 11개 실패 후 재시도 성공).
 Cloud Functions·Cloud Build·Artifact Registry·Cloud Run·Eventarc API가 자동으로 켜진다(몇 분 걸림).
