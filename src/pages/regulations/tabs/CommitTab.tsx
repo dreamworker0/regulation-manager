@@ -15,6 +15,9 @@ import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regula
 import { Card, Notice, BusySpinner } from '../../../components/common/ui';
 import { AiSummaryButton } from '../../../components/regulation/AiSummary';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
+import { BeforeAfter } from '../../../components/regulation/WordDiff';
+import { articleText } from '../../../components/regulation/articleView';
+import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 
 interface Preview {
     mode: 'AMENDMENT' | 'BASELINE';
@@ -36,6 +39,8 @@ export default function CommitTab() {
     const today = todayKST();
     const last = commits[commits.length - 1];
     const [f, setF] = useState({ reason: '', basis: '', approved: today, effective: today, source: '', compared: false });
+    // 승인 정보를 적다가 확정하지 않고 떠나면 묻는다(확정에 성공하면 묻지 않는다)
+    useUnsavedWarning(!!(f.reason.trim() || f.basis.trim() || f.source.trim()) && msg?.tone !== 'success');
 
     async function review() {
         setBusy(true);
@@ -117,12 +122,18 @@ export default function CommitTab() {
                                 {preview.changes.map((c) => {
                                     const a = (c.after ?? c.before)!;
                                     return (
-                                        <li key={c.articleId} className="flex items-start gap-2">
-                                            <span className={KIND_BADGE[c.kind] ?? 'badge-neutral'}>{c.kind}</span>
-                                            <span>
-                                                {a.type} {articleHead(a) || a.body.slice(0, 30)}
-                                                {c.fields.length > 0 && <span className="text-surface-400 dark:text-surface-500"> ({c.fields.map((x) => FIELD_LABEL[x]).join('·')})</span>}
-                                            </span>
+                                        <li key={c.articleId}>
+                                            {/* 눌러서 전후 본문을 펼쳐 본다 — 바뀐 어절은 따로 강조(2026-11-15) */}
+                                            <details>
+                                                <summary className="flex cursor-pointer items-start gap-2">
+                                                    <span className={KIND_BADGE[c.kind] ?? 'badge-neutral'}>{c.kind}</span>
+                                                    <span>
+                                                        {a.type} {articleHead(a) || a.body.slice(0, 30)}
+                                                        {c.fields.length > 0 && <span className="text-surface-500 dark:text-surface-400"> ({c.fields.map((x) => FIELD_LABEL[x]).join('·')})</span>}
+                                                    </span>
+                                                </summary>
+                                                <BeforeAfter before={articleText(c.before)} after={articleText(c.after)} />
+                                            </details>
                                         </li>
                                     );
                                 })}

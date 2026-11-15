@@ -15,6 +15,10 @@ export function isGmailConfigured(): boolean {
 export function createGmailTransporter() {
     return nodemailer.createTransport({
         service: "gmail",
+        // SMTP가 답하지 않아도 함수가 제한 시간까지 매달리지 않게(2026-11-15)
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
         auth: {
             user: process.env.GMAIL_USER,
             pass: process.env.GMAIL_APP_PASSWORD,

@@ -35,6 +35,8 @@ export const LAW_REVIEW_FEATURE = "lawReview";
 export const REVIEW_MODEL = "gemini-4-hydrogen";
 export const REVIEW_CORPUS_MAX = 40_000;
 export const MAX_REFS = 12;
+/** 법제처 동시 조회 수 */
+export const LAW_FETCH_CONCURRENCY = 4;
 const MAX_FINDINGS = 20;
 
 const LAW_NAME = /^[가-힣0-9·ㆍ\s]{2,60}(?:법률|법|시행령|시행규칙|령|규칙)$/;
@@ -278,11 +280,34 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, app
     const notFound: string[] = [];
     /** 법제처 응답 오류로 확인하지 못한 조문 — '찾지 못함'(법령·조문이 없음)과 구분한다(2026-11-15) */
     const unavailable: string[] = [];
-    for (const r of refs) {
-        const name = `${r.law} 제${r.jo}조${r.branch ? `의${r.branch}` : ""}`;
-        try {
-            const hit = await deps.search(r.law);
-            const art = hit ? await deps.article(hit.mst, r.jo, r.branch) : null;
+    // 법제처 조회는 몇 개씩 동시에(차례대로 20개를 물으면 함수 제한 시간에 가까워졌다, 2026-11-15).
+    // 같은 법령 검색은 캐시(cached)가 한 번만 묻는다. 결과는 원래 순서대로 모은다
+    type Got = { r: (typeof refs)[number]; name: string; hit: LawHit | null; art: LawArticle | null; err?: unknown };
+    const got: Got[] = new Array(refs.length);
+    let next = 0;
+    await Promise.all(
+        Array.from({ length: Math.min(LAW_FETCH_CONCURRENCY, refs.length) }, async () => {
+            while (next < refs.length) {
+                const i = next++;
+                const r = refs[i]!;
+                const name = `${r.law} 제${r.jo}조${r.branch ? `의${r.branch}` : ""}`;
+                try {
+                    const hit = await deps.search(r.law);
+                    const art = hit ? await deps.article(hit.mst, r.jo, r.branch) : null;
+                    got[i] = { r, name, hit, art };
+                } catch (err) {
+                    got[i] = { r, name, hit: null, art: null, err };
+                }
+            }
+        }),
+    );
+    for (const { r, name, hit, art, err } of got) {
+        if (err !== undefined) {
+            if (err instanceof LawApiError && err.message.includes("인증키")) throw err;
+            unavailable.push(name);
+            continue;
+        }
+        {
             if (!hit || !art) {
                 // 본문에 적힌 인용이 법제처에 없으면 알린다(AI 제안이 없는 것은 조용히 버린다)
                 if (r.cited) notFound.push(name);
@@ -299,9 +324,6 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, app
                 cited: r.cited,
                 changedAfterReg: !!approved && ymd(hit.effective) > approved,
             });
-        } catch (err) {
-            if (err instanceof LawApiError && err.message.includes("인증키")) throw err;
-            unavailable.push(name);
         }
     }
     const findings = laws.length ? parseReview(await deps.ai(buildReviewPrompt(items, laws)), items, laws) : [];
@@ -343,6 +365,8 @@ export const reviewRegulationLaws = onCall(
         const oc = LAW_OC.value();
         if (!oc) throw new HttpsError("failed-precondition", "운영자가 법제처 OPEN API 인증키를 아직 등록하지 않았습니다.");
         await checkRateLimitByUid("lawReviewHour", actor.uid, 10, 3600, "closed");
+        // 사람당 하루 상한 — 시간 상한만으로는 하루 종일 돌리면 240번이 된다(2026-11-15)
+        await checkRateLimitByUid("lawReviewUserDay", actor.uid, 30, 86400, "closed");
         if (await checkGlobalBudget("lawReview", 300, 86400)) {
             throw new HttpsError("resource-exhausted", "오늘은 법령 대조 점검 사용량이 많아 잠시 쉬고 있습니다. 내일 다시 시도해 주세요.");
         }

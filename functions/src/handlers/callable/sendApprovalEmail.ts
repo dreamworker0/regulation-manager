@@ -4,10 +4,11 @@
  * notifyNewApplication.ts의 nodemailer/Gmail SMTP 패턴을 재활용한다.
  */
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
-import { requireSuperAdmin } from "../../utils/helpers";
+import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { resolveDecisionRecipient } from "../../services/orgVerification/decisionRecipient";
 import { createGmailTransporter, isGmailConfigured } from "../../core/mailer";
 import { maskEmail } from "../../utils/mask";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
@@ -15,7 +16,7 @@ import { buildApprovalMail } from "../../services/orgVerification/approvalEmail"
 
 export const sendApprovalEmail = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GMAIL_APP_PASSWORD] },
-    async (request) => {
+    wrapHandler("sendApprovalEmail", async (request: CallableRequest) => {
         requireSuperAdmin(request);
 
         // Rate Limiting
@@ -27,7 +28,8 @@ export const sendApprovalEmail = onCall(
         );
 
         // 파라미터 검증
-        const { recipientEmail, orgName, inviteCode, applicantName } = request.data;
+        // 받는 사람·기관명·초대 코드는 기관 문서 기준(orgId), 옛 화면이면 보낸 값 — 줄바꿈은 지운다
+        const { recipientEmail, orgName, inviteCode, applicantName } = await resolveDecisionRecipient(request.data as Record<string, unknown>);
         if (!recipientEmail || !orgName || !inviteCode) {
             throw new HttpsError("invalid-argument", "recipientEmail, orgName, inviteCode는 필수입니다.");
         }
@@ -49,5 +51,5 @@ export const sendApprovalEmail = onCall(
             console.error("승인 이메일 전송 실패:", (err as Error).message);
             throw new HttpsError("internal", "이메일 발송에 실패했습니다.");
         }
-    }
+    }),
 );

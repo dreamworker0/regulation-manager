@@ -7,11 +7,12 @@
  *   시스템관리자 메뉴 7개(차량운행일지 SuperAdminLayout과 같은 순서·배지)
  * - 직원: 아래쪽 '의견 보내기'(기관관리자는 설정에서), 기관 사용자: 본문 위 전체 공지 배너
  */
+import { pageTitleFor } from '../../lib/pageTitle';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { collection, doc, getCountFromServer, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, getCountFromServer, query, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { orgPublicRef, useOrgFeature } from '../../lib/orgPublic';
+import { useOrgFeature, useOrgPublic } from '../../lib/orgPublic';
 import { useAuth } from '../../hooks/useAuth';
 import { useSessionRecord } from '../../hooks/useSessionRecord';
 import { canViewRegulation, isOthersPractice, useRegulationList } from '../../lib/regulationData';
@@ -83,18 +84,9 @@ function useSuperBadges(enabled: boolean, path: string): Partial<Badges> {
     return badges;
 }
 
+/** 기관 이름 — 직원용 공개 정보(공유 구독)에서 읽는다(기관 문서는 관리자만 읽음) */
 function useOrgName(orgId: string | null) {
-    const [name, setName] = useState('');
-    useEffect(() => {
-        if (!orgId) return;
-        // 기관 문서가 아니라 직원용 공개 정보에서 읽는다(기관 문서는 관리자만 읽음)
-        return onSnapshot(
-            orgPublicRef(orgId),
-            (s) => setName((s.data()?.name as string) ?? ''),
-            () => setName(''),
-        );
-    }, [orgId]);
-    return name;
+    return useOrgPublic(orgId).info?.name ?? '';
 }
 
 const ICON = {
@@ -182,6 +174,10 @@ export function AppShell() {
 
     // 메뉴에서 이동하면 모바일 메뉴를 닫는다
     useEffect(() => setOpen(false), [location.pathname]);
+    // 화면마다 문서 제목을 바꾼다 — 탭·화면 읽기 프로그램이 지금 화면을 알 수 있게(2026-11-15)
+    useEffect(() => {
+        document.title = pageTitleFor(location.pathname);
+    }, [location.pathname]);
     useEffect(() => {
         if (!open) return;
         const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
@@ -193,6 +189,13 @@ export function AppShell() {
 
     return (
         <div className="flex min-h-dvh bg-surface-50 dark:bg-surface-950">
+            {/* 키보드 사용자가 메뉴를 건너뛰고 본문으로 바로 가는 링크 — 포커스를 받을 때만 보인다 */}
+            <a
+                href="#main-content"
+                className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-primary-600 focus:px-4 focus:py-2 focus:text-white focus:shadow-lg print:hidden"
+            >
+                본문으로 건너뛰기
+            </a>
             {open && <div role="presentation" className="fixed inset-0 z-40 bg-black/30 lg:hidden print:hidden" onClick={() => setOpen(false)} />}
 
             <aside
@@ -310,7 +313,7 @@ export function AppShell() {
                 {/* 본문 폭 기준(2026-11-14): 화면은 모두 왼쪽 정렬로 이 폭 안에서 시작한다 — 메뉴를 옮겨도 제목 위치가 같게.
                     표·차트·목록 화면은 이 폭을 다 쓰고, 입력 양식(설정)·읽는 글(사용 안내)만 max-w-3xl로 좁힌다.
                     화면 안에서 mx-auto로 가운데 정렬하지 않는다(예전 직원 관리·신청 관리·기관 관리는 제목이 오른쪽으로 밀렸다). */}
-                <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 print:pb-6">
+                <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 outline-none print:pb-6">
                     {orgId && <PrintHeader orgId={orgId} orgName={orgName} />}
                     {orgId && <BroadcastBanner />}
                     <Outlet />

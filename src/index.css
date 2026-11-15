@@ -257,6 +257,16 @@
     @apply bg-accent-50 dark:bg-accent-500/25;
     box-shadow: inset 3px 0 0 var(--color-accent-500);
   }
+  /* 줄 안의 바뀐 어절 — 줄 강조보다 진하게, 취소선·밑줄을 함께(색만으로 구분하지 않음) */
+  .diff-word-del {
+    @apply rounded-sm bg-red-200 text-red-900 line-through decoration-red-700 dark:bg-red-400/40 dark:text-red-50 dark:decoration-red-200;
+  }
+  .diff-word-ins {
+    @apply rounded-sm bg-accent-200 text-accent-900 no-underline dark:bg-accent-400/40 dark:text-accent-50;
+    text-decoration-line: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
+  }
 
   /* 스피너 */
   .spinner {
@@ -303,116 +313,6 @@
   }
 }
 
-/* ===== 운행 중 강조 디자인 ===== */
-
-/* 운행 중 카드 */
-.driving-card {
-  position: relative;
-  overflow: hidden;
-  background: linear-gradient(135deg, #fffbeb 0%, #fef9e7 100%);
-  border: 1px solid #fcd34d;
-  border-radius: 1rem;
-  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.1);
-}
-
-:is(.dark .driving-card) {
-  background: linear-gradient(135deg, #422006 0%, #451a03 100%);
-  border-color: #b45309;
-  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
-}
-
-/* 상단 주행 진행바 */
-.driving-progress-bar {
-  height: 2px;
-  background: linear-gradient(90deg, transparent 0%, #fbbf24 40%, #f59e0b 60%, transparent 100%);
-  background-size: 200% 100%;
-  animation: driveProgress 2s linear infinite;
-}
-
-@keyframes driveProgress {
-  0% {
-    background-position: -200% 0;
-  }
-
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-/* 운행 중 뱃지 */
-.driving-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 9999px;
-  background: #fef3c7;
-  color: #b45309;
-  font-size: 0.7rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-:is(.dark .driving-badge) {
-  background: #78350f;
-  color: #fbbf24;
-}
-
-/* 라이브 도트 */
-.driving-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #f59e0b;
-  animation: liveDot 1.5s ease-in-out infinite;
-}
-
-@keyframes liveDot {
-
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.3;
-  }
-}
-
-/* 운행 중 차 아이콘 위아래 흔들림 애니메이션 */
-@keyframes carDrive {
-
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-
-  25% {
-    transform: translateY(-2px);
-  }
-
-  50% {
-    transform: translateY(0);
-  }
-
-  75% {
-    transform: translateY(-1px);
-  }
-}
-
-/* 운행 중 뱃지 펄스 */
-@keyframes drivePulse {
-
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.6;
-  }
-}
-
 /* ===== 토스트 애니메이션 ===== */
 .animate-slide-in {
   animation: slideIn 0.3s ease-out;
@@ -428,32 +328,6 @@
     transform: translateX(0);
     opacity: 1;
   }
-}
-
-/* ===== 글자 크기 조절 (더보기 > 글자 크기) ===== */
-/* 보통: text-xs 13px, text-sm 15px (@theme 기본값) */
-html.font-small .text-xs {
-  font-size: 0.625rem !important;
-  /* 10px */
-  line-height: 0.875rem !important;
-}
-
-html.font-small .text-sm {
-  font-size: 0.75rem !important;
-  /* 12px */
-  line-height: 1rem !important;
-}
-
-html.font-large .text-xs {
-  font-size: 0.9375rem !important;
-  /* 15px */
-  line-height: 1.25rem !important;
-}
-
-html.font-large .text-sm {
-  font-size: 1.0625rem !important;
-  /* 17px */
-  line-height: 1.5rem !important;
 }
 
 /* ===== 접근성: 동작 줄이기 (prefers-reduced-motion) ===== */
@@ -473,5 +347,24 @@ html.font-large .text-sm {
   .animate-spin {
     animation-duration: 1.5s !important;
     animation-iteration-count: infinite !important;
+  }
+}
+
+/* 인쇄 — 조문 하나가 쪽 경계에서 잘리지 않게, 제목 줄이 쪽 끝에 홀로 남지 않게(2026-11-15).
+   긴 표는 쪽을 넘겨야 하므로 표 안은 나눌 수 있게 둔다. */
+@media print {
+  .article-block {
+    break-inside: avoid-page;
+  }
+  .article-block table {
+    break-inside: auto;
+  }
+  .article-block tr {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid-page;
   }
 }

@@ -5,7 +5,7 @@
  * 처리완료로 바꾼다. 상태 전환·삭제는 시스템관리자 Rules 범위 안에서 화면이 직접 한다.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, startAfter, updateDoc, type QueryDocumentSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { callFn, errorMessage } from '../../lib/callables';
 import { copyText, formatDateTime } from '../../lib/orgTypes';
@@ -17,7 +17,8 @@ type Filter = 'unread' | 'resolved' | 'all';
 type View = 'person' | 'time';
 type Flash = { tone: 'success' | 'error'; text: string } | null;
 
-const LIST_LIMIT = 300;
+/** 한 번에 읽는 의견 수 — 나머지는 [더 보기]로 이어 읽는다(예전에는 300건 고정, 2026-11-15) */
+const PAGE_SIZE = 100;
 const REPLY_MAX = 3000;
 
 /** 첨부 사진 — 경로를 볼 수 있는 주소로 바꿔 작은 그림으로 보이고, 누르면 새 탭에서 원본 크기로 */
@@ -192,16 +193,29 @@ export default function FeedbackPage() {
     const [q, setQ] = useState('');
     const [flash, setFlash] = useState<Flash>(null);
 
-    const load = useCallback(async () => {
+    // 커서(마지막으로 읽은 문서) — 있으면 [더 보기]로 그다음부터 읽는다
+    const [cursor, setCursor] = useState<QueryDocumentSnapshot | null>(null);
+    const [hasMore, setHasMore] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const load = useCallback(async (after?: QueryDocumentSnapshot | null) => {
         setError('');
         try {
-            const s = await getDocs(query(collection(db, 'feedbacks'), orderBy('createdAt', 'desc'), limit(LIST_LIMIT)));
-            setList(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Feedback, 'id'>) })));
+            const base = [collection(db, 'feedbacks'), orderBy('createdAt', 'desc')] as const;
+            const s = await getDocs(after ? query(base[0], base[1], startAfter(after), limit(PAGE_SIZE)) : query(base[0], base[1], limit(PAGE_SIZE)));
+            const rows = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Feedback, 'id'>) }));
+            setList((prev) => (after ? [...(prev ?? []), ...rows.filter((r) => !(prev ?? []).some((p) => p.id === r.id))] : rows));
+            setCursor(s.docs.at(-1) ?? after ?? null);
+            setHasMore(s.docs.length === PAGE_SIZE);
         } catch (e) {
             setError(errorMessage(e));
-            setList([]);
+            if (!after) setList([]);
         }
     }, []);
+    const loadMore = async () => {
+        setLoadingMore(true);
+        await load(cursor);
+        setLoadingMore(false);
+    };
 
     useEffect(() => {
         void load();
@@ -255,6 +269,7 @@ export default function FeedbackPage() {
                 }
             />
             <SegmentTabs
+                filter
                 label="의견 상태"
                 value={filter}
                 onChange={setFilter}
@@ -302,6 +317,14 @@ export default function FeedbackPage() {
                             {renderItems(items)}
                         </section>
                     ))}
+                </div>
+            )}
+            {list && hasMore && (
+                <div className="mt-4 text-center">
+                    <p className="mb-2 text-xs text-surface-500">지금까지 {list.length}건을 불러왔습니다. 개수와 검색은 불러온 의견 기준입니다.</p>
+                    <button type="button" className="btn-secondary" disabled={loadingMore} onClick={() => void loadMore()}>
+                        {loadingMore ? '불러오는 중…' : '더 보기'}
+                    </button>
                 </div>
             )}
         </div>

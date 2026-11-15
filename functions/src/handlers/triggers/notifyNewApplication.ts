@@ -7,6 +7,7 @@ import { createGmailTransporter, isGmailConfigured, systemMailFrom } from "../..
 import { escapeHtml } from "../../utils/helpers";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
 import { SERVICE_NAME, ADMIN_APPLICATIONS_URL } from "../../org/constants";
+import { maskEmail, maskName, maskPhone } from "../../utils/mask";
 
 export const notifyNewApplication = onDocumentWritten(
     // cloud-functions.md §3.2의 기본값(256MiB). 문서 1건만 처리한다.
@@ -23,6 +24,11 @@ export const notifyNewApplication = onDocumentWritten(
         const orgEmail = (after.applicantEmail as string) || "이메일 없음";
         const orgPhone = (after.applicantPhone as string) || "전화번호 없음";
 
+        // Discord는 외부 서비스라 신청자 이름·연락처·이메일을 가려서 보낸다(2026-11-15). 원본은 관리자 메일·화면에서 본다
+        const dName = maskName(after.applicantName as string | undefined);
+        const dEmail = maskEmail(after.applicantEmail as string | undefined);
+        const dPhone = maskPhone(after.applicantPhone as string | undefined);
+
         const isNewApplication = (!before && after.status === "pending") || (before?.status !== "pending" && after.status === "pending");
         const isRejected = before?.status !== "rejected" && after.status === "rejected";
         const isApproved = before?.status !== "approved" && after.status === "approved";
@@ -32,11 +38,11 @@ export const notifyNewApplication = onDocumentWritten(
             // 디스코드 알림
             await sendDiscordAlert({
                 title: `🏢 🆕 새 기관 신청 접수`,
-                description: `**${orgName}** (이름: ${applicantName}) 기관이 사용 신청을 했습니다. 관리자 대시보드에서 승인을 진행해주세요.`,
+                description: `**${orgName}** (이름: ${dName}) 기관이 사용 신청을 했습니다. 관리자 대시보드에서 승인을 진행해주세요.`,
                 color: 3447003, // 파란색 계열
                 fields: [
-                    { name: "신청자 연락처", value: orgPhone, inline: true },
-                    { name: "기관 이메일", value: orgEmail, inline: true }
+                    { name: "신청자 연락처", value: dPhone, inline: true },
+                    { name: "기관 이메일", value: dEmail, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
 
@@ -119,7 +125,7 @@ export const notifyNewApplication = onDocumentWritten(
                 description: `**${orgName}** 기관의 가입 신청이 보류되었습니다.\n\n**사유**: ${reason}`,
                 color: 15158332, // 빨간색 계열
                 fields: [
-                    { name: "신청자", value: applicantName, inline: true }
+                    { name: "신청자", value: dName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
         }
@@ -131,7 +137,7 @@ export const notifyNewApplication = onDocumentWritten(
                 description: `**${orgName}** 기관이 성공적으로 계정을 발급받았습니다.`,
                 color: 5763719, // 녹색 계열 (Success)
                 fields: [
-                    { name: "신청자", value: applicantName, inline: true }
+                    { name: "신청자", value: dName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
         }

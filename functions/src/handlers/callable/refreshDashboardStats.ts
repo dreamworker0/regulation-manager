@@ -15,12 +15,19 @@ export const refreshDashboardStats = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, memory: "512MiB", timeoutSeconds: 300 },
     wrapHandler("refreshDashboardStats", async (request: CallableRequest) => {
         requireSuperAdmin(request);
-        const current = await db.collection("system").doc(STATS_DOC).get();
-        const last = current.data()?.generatedAt as number | undefined;
+        // 쿨다운을 트랜잭션으로 잡는다 — 두 사람이 동시에 눌러도 전체 집계는 한 번만 돈다(2026-11-15).
+        // 마지막 집계 시각과 '집계를 맡은 시각'(claimedAt) 중 늦은 것을 기준으로 본다
         const now = Date.now();
-        if (typeof last === "number" && now - last < COOLDOWN_MS) {
-            return { success: true, skipped: true, retryAfterSec: Math.ceil((COOLDOWN_MS - (now - last)) / 1000) };
-        }
+        const claimRef = db.collection("system").doc(`${STATS_DOC}Refresh`);
+        const statsRef = db.collection("system").doc(STATS_DOC);
+        const retryAfter = await db.runTransaction(async (tx) => {
+            const [claim, stats] = await Promise.all([tx.get(claimRef), tx.get(statsRef)]);
+            const last = Math.max(Number(stats.get("generatedAt") ?? 0) || 0, Number(claim.get("claimedAt") ?? 0) || 0);
+            if (last && now - last < COOLDOWN_MS) return Math.ceil((COOLDOWN_MS - (now - last)) / 1000);
+            tx.set(claimRef, { claimedAt: now, claimedBy: request.auth!.uid });
+            return 0;
+        });
+        if (retryAfter > 0) return { success: true, skipped: true, retryAfterSec: retryAfter };
         await refreshDashboardStatsDoc(db, now);
         return { success: true, skipped: false };
     }),

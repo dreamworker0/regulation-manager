@@ -1,5 +1,6 @@
 import { onSchedule } from "firebase-functions/v2/scheduler";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
+import { maskPhone } from "../../utils/mask";
 import { sendReminderAlimtalk } from "../../services/alimtalk/sendAlimtalk";
 import { sendDiscordAlert } from "../../core/discord";
 import { recordHeartbeat } from "../../utils/helpers";
@@ -173,7 +174,10 @@ export const sendInactiveOrgAlimtalkScheduled = onSchedule(
             .where("createdAt", "<=", lastSundayEndUtc)
             .get();
 
-        const results: { orgName: string; phone: string; success: boolean; message?: string }[] = [];
+        // 발송 기록에는 평문 전화번호를 남기지 않는다 — 기관 ID·가린 번호만(기관을 파기해도 개인정보가 남지 않게, 2026-11-15)
+        const results: { orgId: string; orgName: string; phone: string; success: boolean; message?: string }[] = [];
+        // 이번 주 이미 보낸 기관 — 도중에 실패해 다시 돌아도 같은 기관에 두 번 보내지 않는다
+        const alreadySent = new Set<string>((logDoc.data()?.sentOrgIds as string[] | undefined) ?? []);
         let sentCount = 0;
         let failCount = 0;
         let noPhoneCount = 0;
@@ -186,12 +190,13 @@ export const sendInactiveOrgAlimtalkScheduled = onSchedule(
                 .limit(1)
                 .get();
 
-            if (!membersSnap.empty) continue; 
+            if (!membersSnap.empty) continue;
+            if (alreadySent.has(orgDoc.id)) continue;
 
             const phone = org.applicantPhone || org.phone;
             if (!phone) {
                 noPhoneCount++;
-                results.push({ orgName: org.name, phone: "-", success: false, message: "전화번호 없음" });
+                results.push({ orgId: orgDoc.id, orgName: org.name, phone: "-", success: false, message: "전화번호 없음" });
                 continue;
             }
 
@@ -200,7 +205,7 @@ export const sendInactiveOrgAlimtalkScheduled = onSchedule(
 
             if (!inviteCode) {
                 failCount++;
-                results.push({ orgName: org.name, phone, success: false, message: "초대코드 없음" });
+                results.push({ orgId: orgDoc.id, orgName: org.name, phone: maskPhone(phone), success: false, message: "초대코드 없음" });
                 continue;
             }
 
@@ -208,13 +213,15 @@ export const sendInactiveOrgAlimtalkScheduled = onSchedule(
                 const result = await sendReminderAlimtalk(phone, name, org.name, inviteCode);
                 if (result.success) {
                     sentCount++;
+                    // 보낸 즉시 기록 — 다음 기관에서 함수가 멈춰도 다시 돌 때 이 기관은 건너뛴다
+                    await logRef.set({ sentOrgIds: FieldValue.arrayUnion(orgDoc.id), updatedAt: new Date() }, { merge: true });
                 } else {
                     failCount++;
                 }
-                results.push({ orgName: org.name, phone, success: result.success, message: result.message });
+                results.push({ orgId: orgDoc.id, orgName: org.name, phone: maskPhone(phone), success: result.success, message: result.message });
             } catch (err: unknown) {
                 failCount++;
-                results.push({ orgName: org.name, phone, success: false, message: (err as Error).message });
+                results.push({ orgId: orgDoc.id, orgName: org.name, phone: maskPhone(phone), success: false, message: (err as Error).message });
             }
         }
 
@@ -229,7 +236,7 @@ export const sendInactiveOrgAlimtalkScheduled = onSchedule(
             results,
             targetWeek: `${lastWeekMondayStr} ~ ${lastWeekSundayStr}`,
             holidaySkipped: dayOfWeek > 1 ? true : false,
-        });
+        }, { merge: true }); // sentOrgIds(기관별 발송 기록)를 지우지 않게 합친다
 
         // 5. 디스코드 알림 발송
         await sendDiscordAlert({

@@ -3,10 +3,11 @@
  *
  */
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
-import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
-import { requireSuperAdmin, escapeHtml } from "../../utils/helpers";
+import { requireSuperAdmin, escapeHtml, wrapHandler } from "../../utils/helpers";
+import { resolveDecisionRecipient } from "../../services/orgVerification/decisionRecipient";
 import { createGmailTransporter, isGmailConfigured, systemMailFrom } from "../../core/mailer";
 import { maskEmail } from "../../utils/mask";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
@@ -14,7 +15,7 @@ import { SERVICE_NAME, SERVICE_URL } from "../../org/constants";
 
 export const sendRejectionEmail = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GMAIL_APP_PASSWORD] },
-    async (request) => {
+    wrapHandler("sendRejectionEmail", async (request: CallableRequest) => {
         requireSuperAdmin(request);
 
         // Rate Limiting
@@ -26,7 +27,9 @@ export const sendRejectionEmail = onCall(
         );
 
         // 파라미터 검증
-        const { recipientEmail, orgName, applicantName, reason } = request.data;
+        // 받는 사람·기관명은 기관 문서 기준(orgId), 옛 화면이면 보낸 값 — 줄바꿈은 지운다. 사유만 화면 입력을 쓴다
+        const { recipientEmail, orgName, applicantName } = await resolveDecisionRecipient(request.data as Record<string, unknown>);
+        const reason = typeof (request.data as { reason?: unknown })?.reason === "string" ? (request.data as { reason: string }).reason.slice(0, 2000) : "";
         if (!recipientEmail || !orgName) {
             throw new HttpsError("invalid-argument", "recipientEmail, orgName은 필수입니다.");
         }
@@ -85,5 +88,5 @@ export const sendRejectionEmail = onCall(
             console.error("반려 이메일 전송 실패:", (err as Error).message);
             throw new HttpsError("internal", "이메일 발송에 실패했습니다.");
         }
-    }
+    }),
 );

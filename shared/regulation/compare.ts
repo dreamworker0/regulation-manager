@@ -3,6 +3,8 @@
  *
  * - 기준(before): 확정본 또는 빈 상태(EMPTY). 대상(after): 확정본 또는 작업 초안(DRAFT)
  * - 변경을 조·부칙·별표 단위로 묶는다. 항·호·목만 바뀌어도 그 조 전체를 문맥으로 보여준다
+ * - 장·절 자체의 신설·제목개정·삭제는 그 장·절 머리 줄만 따로 묶는다 — 예전에는 절이 상위 장 묶음으로 들어가
+ *   "제1장" 라벨 아래 절 변경이 보였다(2026-11-15)
  * - 열: 현행 | 개정안 | 개정 내용 및 사유. 신설이면 현행 칸에 `(신설)`, 삭제면 개정안 칸에 `(삭제)`
  * - 들여쓰기: 항 1단계, 호 2단계, 목 3단계
  * - 비고·표만 바뀌어도 전후 내용이 양쪽 칸에 모두 나와야 한다(기존 구현의 "대비표 비고 누락" 회귀)
@@ -18,7 +20,7 @@ import { parseRichNote } from './richNote';
 export const MAX_COMPARE_GROUPS = 250;
 export const MAX_COMPARE_REASON_CHARS = 4_000;
 
-const GROUP_ROOT_TYPES = new Set(['조', '부칙', '별표']);
+const GROUP_ROOT_TYPES = new Set(['장', '절', '조', '부칙', '별표']);
 const INDENT: Record<string, number> = { 항: 1, 호: 2, 목: 3 };
 
 export interface CompareLine {
@@ -87,7 +89,7 @@ export function articleLines(a: Article, changed = false): CompareLine[] {
     return lines;
 }
 
-/** 묶음의 뿌리: 조·부칙·별표를 만날 때까지 올라간다. 없으면 가장 위 조문 */
+/** 묶음의 뿌리: 장·절·조·부칙·별표를 만날 때까지 올라간다. 없으면 가장 위 조문 */
 function rootOf(a: Article, byId: Map<string, Article>): string {
     let cur = a;
     const guard = new Set<string>();
@@ -98,11 +100,23 @@ function rootOf(a: Article, byId: Map<string, Article>): string {
     return cur.id;
 }
 
-function subtreeLines(rows: readonly Article[], byId: Map<string, Article>, rootId: string, changedIds: Set<string>) {
-    return [...rows]
-        .sort(compareOrderId)
-        .filter((a) => rootOf(a, byId) === rootId)
-        .flatMap((a) => articleLines(a, changedIds.has(a.id)));
+/**
+ * 한 번 정렬하고 뿌리별로 미리 묶는다(2026-11-15) — 예전에는 묶음마다 전체 조문을 다시 정렬하고 뿌리를 다시 찾아
+ * 변경이 많은 큰 규정에서 묶음 수 × 조문 수만큼 느렸다.
+ */
+function groupByRoot(rows: readonly Article[], byId: Map<string, Article>): Map<string, Article[]> {
+    const out = new Map<string, Article[]>();
+    for (const a of [...rows].sort(compareOrderId)) {
+        const r = rootOf(a, byId);
+        const list = out.get(r);
+        if (list) list.push(a);
+        else out.set(r, [a]);
+    }
+    return out;
+}
+
+function subtreeLines(grouped: Map<string, Article[]>, rootId: string, changedIds: Set<string>) {
+    return (grouped.get(rootId) ?? []).flatMap((a) => articleLines(a, changedIds.has(a.id)));
 }
 
 function summarize(changes: readonly ArticleChange[]): string {
@@ -137,10 +151,12 @@ export function compareArticles(before: readonly Article[], after: readonly Arti
         if (c.after) addTo(rootOf(c.after, aById), c);
     }
 
+    const bGrouped = groupByRoot(before, bById);
+    const aGrouped = groupByRoot(after, aById);
     const result: CompareGroup[] = [];
     for (const [rootId, cs] of groups) {
-        const b = subtreeLines(before, bById, rootId, changedIds);
-        const a = subtreeLines(after, aById, rootId, changedIds);
+        const b = subtreeLines(bGrouped, rootId, changedIds);
+        const a = subtreeLines(aGrouped, rootId, changedIds);
         const root = aById.get(rootId) ?? bById.get(rootId)!;
         result.push({
             rootId,
@@ -153,10 +169,12 @@ export function compareArticles(before: readonly Article[], after: readonly Arti
     }
 
     // 대상 쪽 순서, 삭제만 있는 묶음은 기준 쪽 순서를 따른다
+    const sortedBefore = [...before].sort(compareOrderId);
+    const beforePos = new Map(sortedBefore.map((a, i) => [a.id, i]));
     const orderOf = (g: CompareGroup) => {
         const a = aById.get(g.rootId);
         if (a) return [a.order, 0];
-        return [deletedAnchorOrder(g.rootId, before, aById), 1];
+        return [deletedAnchorOrder(g.rootId, sortedBefore, beforePos, aById), 1];
     };
     result.sort((x, y) => {
         const ox = orderOf(x);
@@ -167,9 +185,8 @@ export function compareArticles(before: readonly Article[], after: readonly Arti
 }
 
 /** 삭제된 묶음은 기준본에서 바로 뒤에 있던, 대상에도 남은 조문 바로 앞에 둔다 */
-function deletedAnchorOrder(id: string, before: readonly Article[], aById: Map<string, Article>): number {
-    const sorted = [...before].sort(compareOrderId);
-    const i = sorted.findIndex((a) => a.id === id);
+function deletedAnchorOrder(id: string, sorted: readonly Article[], pos: Map<string, number>, aById: Map<string, Article>): number {
+    const i = pos.get(id) ?? -1;
     for (let k = i + 1; k < sorted.length; k++) {
         const a = aById.get(sorted[k]!.id);
         if (a) return a.order - 0.5;

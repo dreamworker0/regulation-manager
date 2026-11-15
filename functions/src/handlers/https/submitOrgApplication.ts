@@ -23,6 +23,13 @@ const ALLOWED_MIME_TYPES: Record<string, string> = {
     "application/pdf": "pdf",
 };
 
+/** 이메일 형식(RFC 5321 길이 254자) — 이메일이 레이트 리밋 키·문서 값으로 쓰여 먼저 거른다 */
+const EMAIL_RE = /^[^\s@/\\]+@[^\s@/\\]+\.[^\s@/\\]+$/;
+const MAX_EMAIL_LENGTH = 254;
+/** 5MB 원본의 Base64 길이 상한(+ data: URI 머리말 여유) — 디코딩 전에 거른다 */
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_BASE64_LENGTH = Math.ceil(MAX_FILE_BYTES / 3) * 4 + 100;
+
 interface SubmitApplicationPayload {
     orgName: string;
     applicantName: string;
@@ -79,8 +86,22 @@ export const submitOrgApplication = onCall(
         if (!payload.orgName || !payload.applicantName || !payload.applicantEmail || !payload.applicantPhone) {
             throw new HttpsError("invalid-argument", "필수 입력 항목이 누락되었습니다.");
         }
-        if (!payload.imageBase64 || !payload.imageMimeType) {
+        if (typeof payload.orgName !== "string" || typeof payload.applicantName !== "string"
+            || typeof payload.applicantEmail !== "string" || typeof payload.applicantPhone !== "string"
+            || (payload.message !== undefined && typeof payload.message !== "string")) {
+            throw new HttpsError("invalid-argument", "입력 값의 형식이 올바르지 않습니다.");
+        }
+        // 이메일은 레이트 리밋 키로도 쓰이므로 가장 먼저 형식·길이를 확인한다(2026-11-15)
+        const rawEmail = payload.applicantEmail.trim();
+        if (rawEmail.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(rawEmail)) {
+            throw new HttpsError("invalid-argument", "이메일 주소 형식이 올바르지 않습니다.");
+        }
+        if (!payload.imageBase64 || !payload.imageMimeType || typeof payload.imageBase64 !== "string") {
             throw new HttpsError("invalid-argument", "증빙서류 이미지 데이터가 누락되었습니다.");
+        }
+        // 디코딩(Buffer.from) 전에 문자열 길이로 먼저 거른다 — 큰 요청이 메모리를 두 배로 쓰지 않게
+        if (payload.imageBase64.length > MAX_BASE64_LENGTH) {
+            throw new HttpsError("out-of-range", "파일 크기는 5MB를 초과할 수 없습니다.");
         }
         if (!(payload.imageMimeType in ALLOWED_MIME_TYPES)) {
             throw new HttpsError("invalid-argument", "지원하지 않는 파일 형식입니다. JPG·PNG·WebP 이미지 또는 PDF만 업로드할 수 있습니다.");
@@ -102,7 +123,7 @@ export const submitOrgApplication = onCall(
         const versionProblem = consentVersionProblem({ terms: payload.termsVersion, privacy: payload.privacyVersion }, true);
         if (versionProblem) throw new HttpsError("invalid-argument", versionProblem);
 
-        const email = payload.applicantEmail.trim().toLowerCase();
+        const email = rawEmail.toLowerCase();
 
         // 2. Rate Limit 검사: 동일 이메일로 1시간에 6회 이상 신청 불가 (무단 반복 요청 방지)
         // checkRateLimitByUid는 원래 uid 기반이지만, 이메일을 uid처럼 활용하여 제한
@@ -158,7 +179,7 @@ export const submitOrgApplication = onCall(
             }
 
             // 파일 용량 초과 검증 (5MB 제한)
-            if (fileBuffer.byteLength > 5 * 1024 * 1024) {
+            if (fileBuffer.byteLength > MAX_FILE_BYTES) {
                 throw new HttpsError("out-of-range", "파일 크기는 5MB를 초과할 수 없습니다.");
             }
 
@@ -206,6 +227,7 @@ export const submitOrgApplication = onCall(
             });
 
             // 5. Firestore 문서 생성 — 토큰 URL이 아닌 Storage 경로만 저장한다.
+            //    저장이 실패하면 방금 올린 파일을 지운다(주인 없는 증빙서류가 남지 않게, best-effort)
             const now = FieldValue.serverTimestamp();
             await orgRef.set({
                 name: payload.orgName.trim(),
@@ -232,6 +254,11 @@ export const submitOrgApplication = onCall(
                 },
                 createdAt: now,
                 updatedAt: now,
+            }).catch(async (setErr: unknown) => {
+                await file.delete({ ignoreNotFound: true }).catch((delErr: unknown) => {
+                    log("WARNING", "submitOrgApplication", "저장 실패 뒤 증빙서류 정리 실패", { orgId, error: (delErr as Error).message });
+                });
+                throw setErr;
             });
 
             log("INFO", "submitOrgApplication", "신청 완료", { orgId, email: maskEmail(email) });

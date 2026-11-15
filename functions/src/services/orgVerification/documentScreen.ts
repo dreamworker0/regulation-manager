@@ -133,6 +133,52 @@ export function buildOcrPrompt(orgName: string): string {
 
 // ── 응답 파싱 · 판정 ──
 
+/** 판별 요청 설정 — JSON으로만 답하게 한다(접수·트리거·OCR 콜러블 공용) */
+export const SCREEN_AI_CONFIG = { responseMimeType: "application/json" } as const;
+
+/**
+ * 응답 텍스트에서 JSON 객체 하나를 꺼낸다. 통째로 JSON이면 그대로, 앞뒤에 설명·코드 울타리가 있으면
+ * 첫 `{`부터 짝이 맞는 `}`까지(문자열 안의 괄호는 건너뜀) 잘라 읽는다 — 값 안에 `}`가 있어도 깨지지 않게.
+ */
+export function extractJsonObject(text: string): Record<string, unknown> | null {
+    const tryParse = (s: string): Record<string, unknown> | null => {
+        try {
+            const v: unknown = JSON.parse(s);
+            return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null;
+        } catch {
+            return null;
+        }
+    };
+    const trimmed = text.trim();
+    const whole = tryParse(trimmed);
+    if (whole) return whole;
+    for (let start = trimmed.indexOf("{"); start !== -1; start = trimmed.indexOf("{", start + 1)) {
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        for (let i = start; i < trimmed.length; i++) {
+            const ch = trimmed[i];
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (ch === "\\") escaped = true;
+                else if (ch === '"') inString = false;
+                continue;
+            }
+            if (ch === '"') inString = true;
+            else if (ch === "{") depth++;
+            else if (ch === "}") {
+                depth--;
+                if (depth === 0) {
+                    const obj = tryParse(trimmed.slice(start, i + 1));
+                    if (obj) return obj;
+                    break;
+                }
+            }
+        }
+    }
+    return null;
+}
+
 /**
  * Gemini 응답 텍스트 → 정규화된 판별 결과.
  * enum 밖 문서 유형은 "기타"로 강등하고, 사업자번호·기관명 점수로 유형을 보정한다.
@@ -148,15 +194,14 @@ export function parseScreenResponse(text: string): ScreenResult {
     };
 
     try {
-        const jsonMatch = text.match(/\{[\s\S]*?\}/);
-        if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-            result.documentType = (DOC_TYPES as readonly string[]).includes(parsed.documentType)
+        const parsed = extractJsonObject(text);
+        if (parsed) {
+            result.documentType = (DOC_TYPES as readonly string[]).includes(parsed.documentType as string)
                 ? parsed.documentType as DocumentType
                 : "기타";
-            result.uniqueNumber = parsed.uniqueNumber || null;
-            result.extractedName = parsed.extractedName || null;
-            result.address = parsed.address || null;
+            result.uniqueNumber = typeof parsed.uniqueNumber === "string" && parsed.uniqueNumber ? parsed.uniqueNumber : null;
+            result.extractedName = typeof parsed.extractedName === "string" && parsed.extractedName ? parsed.extractedName : null;
+            result.address = typeof parsed.address === "string" && parsed.address ? parsed.address : null;
             result.nameMatch = parsed.nameMatch === true;
         }
     } catch (parseErr) {
@@ -176,7 +221,9 @@ export function applyBizScore(result: ScreenResult): ScreenResult {
     const bizScore = classifyByBizNumber(result.uniqueNumber, result.extractedName, result.documentType);
     let documentType = result.documentType;
 
-    if (documentType === "기타" && bizScore.score >= 50) {
+    // "기타"를 비영리 사업자등록증으로 올리는 것은 사업자번호 중간 자리 82(비영리법인)라는 객관적 근거가
+    // 있을 때만 — 기관명 키워드 점수만으로는 신분증·안내문 같은 비증빙 문서가 승격될 수 있다(2026-11-15)
+    if (documentType === "기타" && bizScore.score >= 50 && bizMiddleDigits(result.uniqueNumber) === "82") {
         documentType = "사업자등록증(비영리)";
     }
     if (documentType === "사업자등록증(비영리)" && bizScore.score <= -30) {
@@ -184,6 +231,26 @@ export function applyBizScore(result: ScreenResult): ScreenResult {
     }
 
     return { ...result, documentType, bizScore: bizScore.score };
+}
+
+/** 사업자(고유)번호 가운데 두 자리 — 형식이 아니면 null */
+function bizMiddleDigits(bizNumber: string | null): string | null {
+    const m = bizNumber?.match(/\d{3}-(\d{2})-\d{5}/);
+    return m ? m[1]! : null;
+}
+
+/** 고유번호(사업자번호) 형식 000-00-00000 */
+export const UNIQUE_NUMBER_RE = /^\d{3}-\d{2}-\d{5}$/;
+
+/**
+ * 자동 승인 조건 — 비영리 증빙 + 번호 형식이 맞음 + 신청 기관명과 서류 명칭이 일치(2026-11-15).
+ * 하나라도 아니면 자동 승인하지 않고 시스템관리자 수동 심사로 남긴다.
+ */
+export function isAutoApprovable(result: Pick<ScreenResult, "documentType" | "uniqueNumber" | "nameMatch">): boolean {
+    return isNonProfitDocument(result.documentType)
+        && typeof result.uniqueNumber === "string"
+        && UNIQUE_NUMBER_RE.test(result.uniqueNumber.trim())
+        && result.nameMatch === true;
 }
 
 /** 비영리 증빙으로 인정되는 문서 유형인가 */
@@ -234,7 +301,7 @@ export async function screenDocument(
     file: { mimeType: string; base64: string }
 ): Promise<ScreenResult> {
     const text = await withTimeout(
-        generateAiContent(buildOcrPrompt(orgName), { mimeType: file.mimeType, data: file.base64 }),
+        generateAiContent(buildOcrPrompt(orgName), { mimeType: file.mimeType, data: file.base64 }, undefined, { ...SCREEN_AI_CONFIG }, SCREEN_TIMEOUT_MS),
         SCREEN_TIMEOUT_MS
     );
     return parseScreenResponse(text);

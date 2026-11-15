@@ -11,23 +11,25 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // === 헬퍼 (Custom Claims 기반) ===
+    // 클레임은 token.get(…, '')으로 읽는다 — 클레임을 받기 전 새 계정은 role·orgId 키가 없어, 그냥 읽으면
+    // 규칙 평가 오류가 난다(storage.rules와 같은 방식, 2026-11-15)
     function isSignedIn() {
       return request.auth != null;
     }
     function isSuperAdmin() {
-      return isSignedIn() && request.auth.token.role == 'superAdmin';
+      return isSignedIn() && request.auth.token.get('role', '') == 'superAdmin';
     }
     function isOrgMember(orgId) {
-      return isSignedIn() && request.auth.token.orgId == orgId;
+      return isSignedIn() && request.auth.token.get('orgId', '') == orgId;
     }
     function isOrgAdmin(orgId) {
-      return isOrgMember(orgId) && request.auth.token.role == 'admin';
+      return isOrgMember(orgId) && request.auth.token.get('role', '') == 'admin';
     }
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
     function userOrgId() {
-      return request.auth.token.orgId;
+      return request.auth.token.get('orgId', '');
     }
     // 행위자 스탬프 — lastEditedByUid를 바꾸는 쓰기는 본인 uid여야 한다(타인 명의 위조 방지)
     function actorStampValid() {
@@ -59,7 +61,9 @@ service cloud.firestore {
                     && request.resource.data.keys().hasAll(['email'])
                     && request.resource.data.email is string
                     && request.resource.data.email == request.auth.token.email
-                    && !request.resource.data.keys().hasAny(['role', 'organizationId', 'consent']);
+                    && !request.resource.data.keys().hasAny(['role', 'organizationId', 'consent'])
+                    // 정해진 필드만 — 임의 필드를 심지 못하게(2026-11-15). 실제 가입 문서는 서버(joinOrganization)가 만든다
+                    && request.resource.data.keys().hasOnly(['email', 'name', 'phone', 'createdAt', 'updatedAt']);
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
                     && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email'])
                         || (isOwner(userId) && request.resource.data.email == request.auth.token.email))
@@ -67,6 +71,8 @@ service cloud.firestore {
                     && memberStampValid()
                     && (
                        (isOwner(userId)
+                        // 본인이 바꿀 수 있는 필드만(2026-11-15) — 이름·전화·이메일, 스스로 탈퇴(organizationId·role)와 그 수정자 표시
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'email', 'organizationId', 'role', 'updatedAt', 'lastEditedByUid', 'lastEditedAt'])
                         && (
                             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'organizationId', 'status', 'disabledAt'])
                             || (
@@ -80,8 +86,10 @@ service cloud.firestore {
                     // 기관관리자: 자기 기관 사용자만, superAdmin 부여·대상 불가, organizationId 불변
                     || (isOrgAdmin(resource.data.organizationId)
                         && resource.data.get('role', 'employee') != 'superAdmin'
-                        && request.resource.data.role != 'superAdmin'
-                        && request.resource.data.organizationId == resource.data.organizationId)
+                        && request.resource.data.get('role', 'employee') in ['admin', 'employee']
+                        && request.resource.data.organizationId == resource.data.organizationId
+                        // 직원 관리 화면이 바꾸는 필드만(역할·이름·사용 상태와 수정자 표시, 2026-11-15)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'name', 'status', 'disabledAt', 'lastEditedByUid', 'lastEditedAt']))
                     );
       allow delete: if isSuperAdmin();
 
@@ -121,8 +129,9 @@ service cloud.firestore {
       }
 
       // 직원 사전 등록 — joinOrganization이 이메일로 대조해 이름을 채운다
+      // 읽기도 기관관리자·시스템관리자만 — 직원 관리 화면(useEmployeeManager)만 읽는다(2026-11-15, 이메일 목록 최소 권한)
       match /preRegistered/{preRegId} {
-        allow read: if isOrgMember(orgId) || isSuperAdmin();
+        allow read: if isOrgAdmin(orgId) || isSuperAdmin();
         allow write: if isOrgAdmin(orgId) || isSuperAdmin();
       }
 

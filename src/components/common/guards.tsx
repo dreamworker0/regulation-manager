@@ -1,9 +1,8 @@
 /**
  * 라우트 가드 — 클레임(role, orgId) 기준.
  */
-import { useEffect, useState, type ReactNode } from 'react';
-import { onSnapshot } from 'firebase/firestore';
-import { orgPublicRef } from '../../lib/orgPublic';
+import { type ReactNode } from 'react';
+import { useOrgPublic } from '../../lib/orgPublic';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { FullPageSpinner, Notice } from './ui';
@@ -13,23 +12,11 @@ import { FullPageSpinner, Notice } from './ui';
  * 시스템관리자가 삭제했거나(deletedBy 'superAdmin'), 기관관리자가 설정 › 서비스 해지를 한 경우(deletedBy 'admin').
  */
 function useOrgStatus(orgId: string | null): { status: string | null; deletedBy: string | null } | undefined {
-    const [state, setState] = useState<{ status: string | null; deletedBy: string | null } | undefined>(undefined);
-    useEffect(() => {
-        if (!orgId) return setState({ status: null, deletedBy: null });
-        // 직원용 공개 정보에서 읽는다(기관 문서는 관리자만 읽음). 공개 정보가 아직 없으면(만들어지기 전) 막지 않는다 —
-        // 기관이 실제로 지워지면 공개 정보도 'deleted' 상태를 거쳐 지워진다
-        return onSnapshot(
-            orgPublicRef(orgId),
-            (s) =>
-                setState(
-                    s.exists()
-                        ? { status: (s.data().status as string) ?? null, deletedBy: (s.data().deletedBy as string) ?? null }
-                        : { status: null, deletedBy: null },
-                ),
-            () => setState({ status: null, deletedBy: null }),
-        );
-    }, [orgId]);
-    return state;
+    // 직원용 공개 정보(공유 구독)에서 읽는다(기관 문서는 관리자만 읽음). 공개 정보가 아직 없으면(만들어지기 전) 막지 않는다 —
+    // 기관이 실제로 지워지면 공개 정보도 'deleted' 상태를 거쳐 지워진다
+    const snap = useOrgPublic(orgId);
+    if (orgId && !snap.loaded) return undefined;
+    return { status: snap.info?.status ?? null, deletedBy: snap.info?.deletedBy ?? null };
 }
 
 /** 로그인 필요 */

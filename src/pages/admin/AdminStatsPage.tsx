@@ -4,6 +4,8 @@
  * 기간 빠른 선택·날짜 범위 → 바로 앞 같은 길이 기간과 비교한 카드 → 차트 분석 / 상세 표 탭.
  * 엑셀(CSV, 한글이 깨지지 않게 BOM 포함)과 PDF 인쇄(A4 가로, 인쇄하는 동안만 라이트 모드)를 지원한다.
  */
+import { chartTextColor, useIsDark } from '../../lib/theme';
+import { toCsv } from '../../lib/csv';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -26,7 +28,8 @@ const PRESETS: { key: PeriodPreset; label: string }[] = [
     { key: 'last3Months', label: '최근 3개월' },
     { key: 'thisYear', label: '올해' },
 ];
-const AXIS = { fontSize: 11, fill: '#9ca3af' };
+/** 차트 축 — 글자색은 화면 모드에 맞춰 컴포넌트 안에서 정한다(라이트 명암비, 2026-11-15) */
+const axisStyle = (dark: boolean) => ({ fontSize: 11, fill: chartTextColor(dark) });
 const TOOLTIP = {
     contentStyle: { background: '#1f2937', border: '1px solid #374151', borderRadius: 8, fontSize: 13 },
     labelStyle: { color: '#e5e7eb', fontWeight: 600 },
@@ -73,14 +76,8 @@ function ChartCard({ title, children }: { title: string; children: React.ReactNo
     );
 }
 
-/** CSV 한 칸 — 쉼표·따옴표·줄바꿈이 있으면 따옴표로 감싼다 */
-const cell = (v: unknown) => {
-    const s = String(v ?? '');
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-
 function downloadCsv(name: string, rows: unknown[][]) {
-    const text = '﻿' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
+    const text = toCsv(rows); // 수식 주입 방어 포함(lib/csv)
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
@@ -90,6 +87,8 @@ function downloadCsv(name: string, rows: unknown[][]) {
 }
 
 export default function AdminStatsPage() {
+    const isDark = useIsDark();
+    const AXIS = axisStyle(isDark);
     const { orgId } = useAuth();
     const { data, error, loading } = useOrgActivity(orgId);
     const [preset, setPreset] = useState<PeriodPreset | null>('thisMonth');
@@ -245,7 +244,7 @@ export default function AdminStatsPage() {
                                                 ))}
                                             </Pie>
                                             <Tooltip {...TOOLTIP} formatter={(v) => `${v}곳`} />
-                                            <Legend wrapperStyle={{ fontSize: 13, color: '#9ca3af' }} />
+                                            <Legend wrapperStyle={{ fontSize: 13, color: chartTextColor(isDark) }} />
                                         </PieChart>
                                     </ResponsiveContainer>
                                 </ChartCard>

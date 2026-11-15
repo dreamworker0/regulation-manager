@@ -5,6 +5,7 @@
  * 편집자는 같은 기관의 활성 직원 중에서 고른다. 기관관리자는 지정하지 않아도 모든 규정을 편집할 수 있다.
  */
 import { useEffect, useState } from 'react';
+import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { useNavigate } from 'react-router-dom';
 import { useReg } from '../RegulationPage';
 import { loadOrgUsers } from '../../../lib/regulationData';
@@ -25,6 +26,14 @@ export default function SettingsTab() {
     const [busy, setBusy] = useState(false);
     const [confirmName, setConfirmName] = useState('');
     const hasCommit = !!reg.headCommitId || (reg.headSequence ?? 0) > 0;
+    // 이름·편집자·공개 범위를 바꾸고 저장하지 않은 채 떠나면 묻는다(2026-11-15)
+    const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+    useUnsavedWarning(
+        name.trim() !== reg.name ||
+            !sameSet(editors, reg.editorUids) ||
+            visibility !== (reg.visibility ?? 'all') ||
+            (visibility === 'restricted' && !sameSet(viewers, reg.viewerUids ?? [])),
+    );
 
     useEffect(() => {
         loadOrgUsers(orgId).then(setUsers).catch((e) => setMsg({ tone: 'error', text: errorMessage(e) }));
@@ -105,7 +114,7 @@ export default function SettingsTab() {
                                         checked={editors.includes(u.uid)}
                                         onChange={(e) => setEditors(e.target.checked ? [...editors, u.uid] : editors.filter((x) => x !== u.uid))}
                                     />
-                                    {u.name || '(이름 없음)'} <span className="text-surface-400 dark:text-surface-500">{u.email}</span>
+                                    {u.name || '(이름 없음)'} <span className="text-surface-500 dark:text-surface-400">{u.email}</span>
                                 </label>
                             </li>
                         ))}
@@ -157,7 +166,7 @@ export default function SettingsTab() {
                                                 checked={isEditor || viewers.includes(u.uid)}
                                                 onChange={(e) => setViewers(e.target.checked ? [...viewers, u.uid] : viewers.filter((x) => x !== u.uid))}
                                             />
-                                            {u.name || '(이름 없음)'} <span className="text-surface-400 dark:text-surface-500">{u.email}</span>
+                                            {u.name || '(이름 없음)'} <span className="text-surface-500 dark:text-surface-400">{u.email}</span>
                                             {isEditor && <span className="badge-neutral">편집자</span>}
                                         </label>
                                     </li>

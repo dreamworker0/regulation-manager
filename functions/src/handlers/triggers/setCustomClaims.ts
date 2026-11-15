@@ -11,7 +11,7 @@
 import { onDocumentWritten } from "firebase-functions/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { memberChangeEntries, writeChangeEntries } from "../../services/audit/changeAudit";
-import { removeEditorFromOrgRegulations, orgToCleanupOnUserChange } from "../../services/organization/removeRegulationEditor";
+import { removeEditorFromOrgRegulations, orgToCleanupOnUserChange, isDisableOnly } from "../../services/organization/removeRegulationEditor";
 
 const VALID_ROLES = ["superAdmin", "admin", "employee"];
 
@@ -50,7 +50,7 @@ export const setCustomClaims = onDocumentWritten(
         const cleanupOrgId = orgToCleanupOnUserChange(before, after);
         if (cleanupOrgId) {
             try {
-                await removeEditorFromOrgRegulations(cleanupOrgId, uid);
+                await removeEditorFromOrgRegulations(cleanupOrgId, uid, { keepOwnPractice: isDisableOnly(before, after) });
             } catch (err: unknown) {
                 // 트리거를 실패시키지 않는다 — 재시도 대상이 아니고(설정상 retry 없음),
                 // 남은 uid는 접근 판정의 "같은 기관 + 활성 사용자" 조건이 막는다.

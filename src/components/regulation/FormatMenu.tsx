@@ -37,12 +37,18 @@ export function FormatMenu({
     const [busy, setBusy] = useState(false);
     const [link, setLink] = useState<{ url: string; label: string } | null>(null);
     const box = useRef<HTMLDivElement>(null);
+    const toggle = useRef<HTMLButtonElement>(null);
     const listId = useId();
 
     useEffect(() => {
         if (!open) return;
         const onDown = (e: MouseEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
-        const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+        // Esc로 닫으면 메뉴를 연 버튼으로 포커스를 돌린다(키보드 사용자가 자리를 잃지 않게, 2026-11-15)
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape') return;
+            setOpen(false);
+            toggle.current?.focus();
+        };
         document.addEventListener('mousedown', onDown);
         window.addEventListener('keydown', onKey);
         return () => {
@@ -73,6 +79,7 @@ export function FormatMenu({
                 <BusySpinner on={busy} />{busy ? '만드는 중…' : primaryLabel}
             </button>
             <button
+                ref={toggle}
                 type="button"
                 className="btn-secondary rounded-l-none border-l border-surface-300 px-2.5 dark:border-surface-600"
                 disabled={off}

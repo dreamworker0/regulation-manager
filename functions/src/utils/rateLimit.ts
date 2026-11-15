@@ -2,6 +2,7 @@
  * rateLimit — Firestore 기반 Rate Limiting 유틸리티
  * 사용자(uid) 또는 IP별로 요청 횟수를 제한한다.
  */
+import { createHash } from "crypto";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/https";
 import { log } from "../utils/helpers";
@@ -14,6 +15,21 @@ const RATE_LIMIT_COLLECTION = "_rateLimits";
  * - "closed": 요청 거부 — OCR·AI·공개 접수처럼 남용 시 비용이 증폭되는 고위험 경로에만 지정.
  */
 export type RateLimitFailMode = "open" | "closed";
+
+/** 키 세그먼트 최대 길이 — 넘으면 앞부분 + 해시로 줄인다(문서 ID 1,500바이트 한도·로그 크기) */
+const MAX_KEY_SEGMENT = 120;
+
+/**
+ * 카운터 키(uid·이메일·IP 등)를 문서 ID에 넣어도 안전한 문자열로 바꾼다.
+ * `/`가 그대로 들어가면 하위 컬렉션 경로가 되거나 경로 예외가 나서(fail-closed면 장애 알림이 쏟아진다),
+ * `.`·`:`과 함께 `_`로 바꾸고, 너무 길면 해시로 줄인다(2026-11-15).
+ */
+export function safeKeySegment(subject: string): string {
+    const replaced = String(subject).replace(/[.:/]/g, "_");
+    if (replaced.length > 0 && replaced.length <= MAX_KEY_SEGMENT) return replaced;
+    const hash = createHash("sha256").update(String(subject), "utf8").digest("hex").slice(0, 16);
+    return `${replaced.slice(0, 40)}~${hash}`;
+}
 
 /**
  * 시간 윈도우 키 생성 (분 단위 또는 시간 단위)
@@ -43,7 +59,8 @@ export async function checkRateLimitByUid(
     failMode: RateLimitFailMode = "open"
 ): Promise<void> {
     const windowKey = getWindowKey(windowSeconds);
-    const docId = `${functionName}:${uid}:${windowKey}`;
+    const safeUid = safeKeySegment(uid);
+    const docId = `${functionName}:${safeUid}:${windowKey}`;
 
     const db = getFirestore();
     const ref = db.collection(RATE_LIMIT_COLLECTION).doc(docId);
@@ -60,7 +77,7 @@ export async function checkRateLimitByUid(
             tx.set(ref, {
                 count: FieldValue.increment(1),
                 functionName,
-                uid,
+                uid: safeUid,
                 expiresAt: new Date(Date.now() + windowSeconds * 1000),
                 updatedAt: FieldValue.serverTimestamp(),
             }, { merge: true });
@@ -69,7 +86,7 @@ export async function checkRateLimitByUid(
         });
 
         if (result.exceeded) {
-            log("WARNING", functionName, "Rate limit exceeded", { uid, count: result.count, maxRequests, windowSeconds });
+            log("WARNING", functionName, "Rate limit exceeded", { uid: safeUid, count: result.count, maxRequests, windowSeconds });
             throw new HttpsError(
                 "resource-exhausted",
                 `요청이 너무 많습니다. ${windowSeconds >= 3600 ? Math.floor(windowSeconds / 3600) + "시간" : Math.floor(windowSeconds / 60) + "분"} 후 다시 시도해주세요.`
@@ -80,11 +97,11 @@ export async function checkRateLimitByUid(
         if (err instanceof HttpsError) throw err;
         // 고위험 경로(failMode "closed")는 한도 확인 불가 시 거부 — 장애를 틈탄 비용 증폭 차단
         if (failMode === "closed") {
-            log("ERROR", functionName, "Rate limit check failed, rejecting request (fail-closed)", { uid, error: (err as Error).message });
+            log("ERROR", functionName, "Rate limit check failed, rejecting request (fail-closed)", { uid: safeUid, error: (err as Error).message });
             throw new HttpsError("resource-exhausted", "요청 한도를 확인할 수 없어 요청이 거부되었습니다. 잠시 후 다시 시도해주세요.");
         }
         // Firestore 접근 에러 등은 Rate Limit을 무시하고 통과 (장애 시 기능 차단 방지)
-        log("WARNING", functionName, "Rate limit check failed, allowing request", { uid, error: (err as Error).message });
+        log("WARNING", functionName, "Rate limit check failed, allowing request", { uid: safeUid, error: (err as Error).message });
     }
 }
 
@@ -174,8 +191,8 @@ export async function checkRateLimitBySubject(
     failMode: RateLimitFailMode = "open"
 ): Promise<boolean> {
     const windowKey = getWindowKey(windowSeconds);
-    // 키에 포함된 특수문자(콜론, 점)를 안전한 문자로 치환 — 문서 ID로 쓰이기 때문
-    const safeIp = subject.replace(/[.:/]/g, "_");
+    // 키에 포함된 특수문자(콜론, 점, 슬래시)를 안전한 문자로 치환 — 문서 ID로 쓰이기 때문
+    const safeIp = safeKeySegment(subject);
     const docId = `${functionName}:${safeIp}:${windowKey}`;
 
     const db = getFirestore();

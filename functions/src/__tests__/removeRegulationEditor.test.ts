@@ -31,7 +31,7 @@ jest.mock('firebase-admin/firestore', () => ({
     },
 }));
 
-import { removeEditorFromOrgRegulations, orgToCleanupOnUserChange } from '../services/organization/removeRegulationEditor';
+import { removeEditorFromOrgRegulations, orgToCleanupOnUserChange, isDisableOnly } from '../services/organization/removeRegulationEditor';
 
 const docs = (n: number) => Array.from({ length: n }, (_, i) => ({ ref: { id: `reg${i}` } }));
 
@@ -89,6 +89,17 @@ describe('removeEditorFromOrgRegulations', () => {
         expect(mockBatchCommit).not.toHaveBeenCalled();
     });
 
+    it('일시 비활성화(keepOwnPractice)면 본인 연습용 규정은 남기고 나머지만 뺀다', async () => {
+        const mk = (id: string, data: Record<string, unknown>) => ({ ref: { id }, get: (k: string) => data[k] });
+        mockQueryGet.mockResolvedValueOnce({ empty: false, size: 3, docs: [
+            mk('practice_u1', { practice: true, practiceOwnerUid: 'u1' }),
+            mk('practice_u2', { practice: true, practiceOwnerUid: 'u2' }),
+            mk('real', {}),
+        ] });
+        await expect(removeEditorFromOrgRegulations('orgA', 'u1', { keepOwnPractice: true })).resolves.toBe(2);
+        expect(mockBatchUpdate.mock.calls.map((c) => (c[0] as { id: string }).id)).toEqual(['practice_u2', 'real']);
+    });
+
     it('500건을 넘으면 배치를 나눠 커밋한다', async () => {
         mockQueryGet.mockResolvedValueOnce({ empty: false, size: 1001, docs: docs(1001) });
         await expect(removeEditorFromOrgRegulations('orgA', 'u1')).resolves.toBe(1001);
@@ -99,6 +110,15 @@ describe('removeEditorFromOrgRegulations', () => {
     it.each([['', 'u1'], ['orgA', '']])('기관(%p)·uid(%p)가 비면 조회하지 않는다', async (orgId, uid) => {
         await expect(removeEditorFromOrgRegulations(orgId, uid)).resolves.toBe(0);
         expect(mockQueryGet).not.toHaveBeenCalled();
+    });
+});
+
+describe('isDisableOnly', () => {
+    it('같은 기관에서 비활성으로만 바뀐 경우만 참', () => {
+        expect(isDisableOnly({ organizationId: 'A', status: 'active' }, { organizationId: 'A', status: 'disabled' })).toBe(true);
+        expect(isDisableOnly({ organizationId: 'A' }, { organizationId: 'B', status: 'disabled' })).toBe(false);
+        expect(isDisableOnly({ organizationId: 'A' }, undefined)).toBe(false);
+        expect(isDisableOnly({ organizationId: 'A', status: 'disabled' }, { organizationId: 'A', status: 'disabled' })).toBe(false);
     });
 });
 

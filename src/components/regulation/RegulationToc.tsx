@@ -20,7 +20,10 @@ function useActive(items: TocItem[]): [string | null, (id: string) => void] {
     useEffect(() => {
         if (!items.length) return;
         const els = items.map((i) => document.getElementById(`a-${i.id}`) ?? document.getElementById(`a-${i.target}`)).filter((e): e is HTMLElement => !!e);
-        const onScroll = () => {
+        // 스크롤마다 바로 재지 않고 한 프레임에 한 번만(긴 규정에서 스크롤이 무거워지지 않게, 2026-11-15)
+        let frame = 0;
+        const measure = () => {
+            frame = 0;
             let current: string | null = null;
             for (const el of els) {
                 if (el.getBoundingClientRect().top <= 120) current = el.id.slice(2);
@@ -30,9 +33,15 @@ function useActive(items: TocItem[]): [string | null, (id: string) => void] {
             if (atBottom && window.scrollY > 0 && els.length) current = els[els.length - 1]!.id.slice(2);
             setActive(current ?? items[0]?.id ?? null);
         };
-        onScroll();
+        const onScroll = () => {
+            if (!frame) frame = requestAnimationFrame(measure);
+        };
+        measure();
         window.addEventListener('scroll', onScroll, { passive: true });
-        return () => window.removeEventListener('scroll', onScroll);
+        return () => {
+            window.removeEventListener('scroll', onScroll);
+            if (frame) cancelAnimationFrame(frame);
+        };
     }, [items]);
     return [active, setActive];
 }

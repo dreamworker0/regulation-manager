@@ -18,5 +18,6 @@ export * from './compare';
 export * from './operations';
 export * from './importTables';
 export * from './textCompare';
+export * from './wordDiff';
 export * from './lawCitations';
 export * from './kordocBlocks';

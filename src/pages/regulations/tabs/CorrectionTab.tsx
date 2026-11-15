@@ -4,6 +4,7 @@
  * 제목·본문·비고만 고칠 수 있다. 의미가 바뀌는지는 시스템이 판단하지 않는다 — 담당자가 확인한다.
  */
 import { useEffect, useState } from 'react';
+import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { isRichNote, type Article } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
@@ -47,6 +48,8 @@ export default function CorrectionTab() {
     const [msg, setMsg] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(null);
 
     const current = rows?.find((a) => a.id === articleId);
+    // 정정 내용을 고치다 반영하지 않고 떠나면 묻는다(2026-11-15)
+    useUnsavedWarning(!!current && (edit.title !== current.title || edit.body !== current.body || edit.note !== current.note || reason.trim() !== '') && msg?.tone !== 'success');
     function pick(id: string) {
         const a = rows?.find((x) => x.id === id);
         setArticleId(id);

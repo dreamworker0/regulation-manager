@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
-import { orgPublicRef } from './orgPublic';
+import { useOrgPublic } from './orgPublic';
 
 export interface OrgLogo {
     dataUrl: string;
@@ -28,7 +28,13 @@ export function fitSize(w: number, h: number, max = LOGO_MAX_SIDE): { width: num
 }
 
 /** 출력물 머리에 넣을 크기 — 높이를 맞추고 너무 넓으면 너비로 줄인다 (px) */
+/** 로고 크기가 쓸 수 있는 값인가 — 유한한 양수(저장값이 깨졌으면 0·NaN으로 나누지 않게) */
+export const validLogoSize = (l: Pick<OrgLogo, 'width' | 'height'>) =>
+    typeof l.width === 'number' && typeof l.height === 'number' && Number.isFinite(l.width) && Number.isFinite(l.height) && l.width > 0 && l.height > 0;
+
 export function printSize(logo: Pick<OrgLogo, 'width' | 'height'>, maxHeight = 48, maxWidth = 180): { width: number; height: number } {
+    // 크기가 깨진 로고는 정사각형으로 본다(나눗셈 오류 대신 작은 정사각형)
+    if (!validLogoSize(logo)) return { width: maxHeight, height: maxHeight };
     let h = maxHeight;
     let w = (logo.width / logo.height) * h;
     if (w > maxWidth) {
@@ -78,11 +84,18 @@ const ref = (orgId: string) => doc(db, 'organizations', orgId, 'branding', 'logo
 const cache = new Map<string, OrgLogo | null>();
 const listeners = new Set<() => void>();
 
+/** 로그아웃·계정 전환 때 로고 캐시를 비운다 — 다음 계정이 이전 기관 로고를 보지 않게 */
+export function clearOrgLogoCache() {
+    cache.clear();
+}
+
 export async function loadOrgLogo(orgId: string): Promise<OrgLogo | null> {
     if (cache.has(orgId)) return cache.get(orgId)!;
     const s = await getDoc(ref(orgId));
     const d = s.data();
-    const logo = d && typeof d.dataUrl === 'string' ? { dataUrl: d.dataUrl as string, width: d.width as number, height: d.height as number } : null;
+    // 크기가 유한한 양수이고 그림 data URL일 때만 로고로 쓴다(깨진 저장값으로 출력이 망가지지 않게)
+    const cand = d && typeof d.dataUrl === 'string' ? { dataUrl: d.dataUrl as string, width: Number(d.width), height: Number(d.height) } : null;
+    const logo = cand && validLogoSize(cand) && /^data:image\/(?:png|jpeg);base64,/.test(cand.dataUrl) ? cand : null;
     cache.set(orgId, logo);
     return logo;
 }
@@ -134,22 +147,7 @@ export function dataUrlBytes(dataUrl: string): { bytes: Uint8Array; type: 'png' 
  */
 export function useBranding(orgId: string | null): { orgName: string; logo: OrgLogo | null; googleDocs: boolean } {
     const logo = useOrgLogo(orgId);
-    const [orgName, setOrgName] = useState('');
-    const [googleDocs, setGoogleDocs] = useState(false);
-    useEffect(() => {
-        if (!orgId) return;
-        let alive = true;
-        // 직원용 공개 정보(이름·기능 토글)에서 읽는다 — 기관 문서는 관리자만 읽는다
-        getDoc(orgPublicRef(orgId))
-            .then((s) => {
-                if (!alive) return;
-                setOrgName((s.data()?.name as string) ?? '');
-                setGoogleDocs(s.data()?.features?.googleDocsExport === true);
-            })
-            .catch(() => undefined);
-        return () => {
-            alive = false;
-        };
-    }, [orgId]);
-    return { orgName, logo: logo ?? null, googleDocs };
+    // 직원용 공개 정보(이름·기능 토글, 공유 구독) — 설정에서 토글을 바꾸면 저장 메뉴에도 바로 반영된다
+    const pub = useOrgPublic(orgId);
+    return { orgName: pub.info?.name ?? '', logo: logo ?? null, googleDocs: pub.info?.features?.googleDocsExport === true };
 }

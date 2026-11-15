@@ -356,3 +356,42 @@ describe('직원 관리 쓰기 — 접속기록용 수정자·서버 시각을 �
         await assertFails(setDoc(emp(), { name: '바꿈', lastEditedByUid: 'admin-1' }, { merge: true }));
     });
 });
+
+describe('2026-11-15 규칙 보강 — 클레임 없는 새 계정·사용자 필드 허용 목록·사전 등록 읽기', () => {
+    it('클레임(role·orgId)이 아직 없는 새 계정도 규칙 평가 오류 없이 본인 문서를 읽고 남의 것은 거부된다', async () => {
+        const fresh = () => env.authenticatedContext('fresh-1', { email: 'f@test' }).firestore();
+        await assertSucceeds(setDoc(doc(fresh(), 'users/fresh-1'), { email: 'f@test' }));
+        await assertSucceeds(getDoc(doc(fresh(), 'users/fresh-1')));
+        await assertFails(getDoc(doc(fresh(), 'users/emp-1')));
+        await assertFails(getDoc(doc(fresh(), `organizations/${ORG}/public/info`)));
+    });
+
+    it('본인 사용자 문서에 정해지지 않은 필드를 심을 수 없다', async () => {
+        const me = () => env.authenticatedContext('new-3', { email: 'n3@test' }).firestore();
+        await assertFails(setDoc(doc(me(), 'users/new-3'), { email: 'n3@test', isVip: true }));
+        await assertSucceeds(setDoc(doc(me(), 'users/new-3'), { email: 'n3@test', name: '새 사람' }));
+        await assertFails(setDoc(doc(me(), 'users/new-3'), { plan: 'pro' }, { merge: true }));
+        await assertSucceeds(setDoc(doc(me(), 'users/new-3'), { phone: '010' }, { merge: true }));
+    });
+
+    it('기관관리자는 직원 관리 필드만, 역할은 admin·employee만', async () => {
+        const emp = () => doc(admin(), 'users/emp-1');
+        await assertFails(setDoc(emp(), { role: 'owner', lastEditedByUid: 'admin-1', lastEditedAt: serverTimestamp() }, { merge: true }));
+        await assertFails(setDoc(emp(), { salary: 1, lastEditedByUid: 'admin-1', lastEditedAt: serverTimestamp() }, { merge: true }));
+        await assertSucceeds(setDoc(emp(), { status: 'disabled', disabledAt: serverTimestamp(), lastEditedByUid: 'admin-1', lastEditedAt: serverTimestamp() }, { merge: true }));
+    });
+
+    it('사전 등록 명단은 기관관리자·시스템관리자만 읽는다', async () => {
+        await env.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), `organizations/${ORG}/preRegistered/p1`), { email: 'x@test', name: '가' });
+        });
+        await assertSucceeds(getDoc(doc(admin(), `organizations/${ORG}/preRegistered/p1`)));
+        await assertFails(getDoc(doc(employee(), `organizations/${ORG}/preRegistered/p1`)));
+        await assertFails(getDoc(doc(otherOrg(), `organizations/${ORG}/preRegistered/p1`)));
+    });
+
+    it('합류 잠금 문서(_internal)는 아무도 읽거나 쓰지 못한다', async () => {
+        await assertFails(getDoc(doc(admin(), `organizations/${ORG}/_internal/joinLock`)));
+        await assertFails(setDoc(doc(admin(), `organizations/${ORG}/_internal/joinLock`), { x: 1 }));
+    });
+});

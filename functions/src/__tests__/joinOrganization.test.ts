@@ -52,23 +52,47 @@ const makeQuery = (label: string, getDocs: () => any[], wheres: unknown[][] = []
     },
 });
 
+/**
+ * 트랜잭션 — 사용자 문서 읽기·관리자 조회·잠금 문서 읽기 후 사용자 문서·잠금 문서를 쓴다.
+ * 관리자 조회는 role == admin 조건으로 기존 멤버 목록을 거른 결과를 돌려준다.
+ */
+const mockLockSet = jest.fn();
+const mockRunTransaction = jest.fn(async (fn: (tx: unknown) => unknown) => fn({
+    get: async (target: any) => {
+        if (target?.__kind === 'adminQuery') {
+            const docs = mockMemberDocs.filter((d) => d.data().role === 'admin');
+            return { empty: docs.length === 0, docs };
+        }
+        if (target?.__kind === 'lock') return { exists: false };
+        return mockExistingUser;
+    },
+    set: (ref: any, data: unknown, opts?: unknown) => (ref?.__kind === 'lock' ? mockLockSet(data) : mockUserSet(data, opts)),
+}));
+
 jest.mock('firebase-admin/firestore', () => ({
     getFirestore: () => ({
+        runTransaction: mockRunTransaction,
         collection: (name: string) => {
             if (name === 'organizations') {
                 return {
                     ...makeQuery('organizations', () => mockOrgDocs),
                     doc: () => ({
-                        collection: () => ({
+                        collection: (sub: string) => ({
                             ...makeQuery('preRegistered', () => mockPreRegDocs),
-                            doc: () => ({ delete: mockPreRegDelete }),
+                            doc: () => (sub === '_internal' ? { __kind: 'lock' } : { delete: mockPreRegDelete }),
                         }),
                     }),
                 };
             }
             // users
+            const usersQuery = makeQuery('users', () => mockMemberDocs);
             return {
-                ...makeQuery('users', () => mockMemberDocs),
+                ...usersQuery,
+                // role == admin 조회는 트랜잭션이 읽는다 — 표시만 붙여 둔다
+                where: (...args: unknown[]) => {
+                    const q = usersQuery.where(...args);
+                    return { ...q, where: (...a2: unknown[]) => (a2[0] === 'role' ? { limit: () => ({ __kind: 'adminQuery' }) } : q.where(...a2)) };
+                },
                 doc: () => ({
                     get: async () => {
                         mockReads.push({ label: 'users/doc', wheres: [] });
@@ -202,6 +226,25 @@ describe('joinOrganization — 이용약관 동의', () => {
 
         expect(result).toMatchObject({ success: true, orgId: 'org-1', orgName: '테스트복지관', role: 'employee' });
         expect(mockSetCustomUserClaims).toHaveBeenCalledWith('user-001', { role: 'employee', orgId: 'org-1' });
+    });
+
+    it('관리자가 없는 기관의 첫 합류자는 관리자가 되고, 잠금 문서를 함께 써서 동시 합류를 한 줄로 세운다', async () => {
+        mockMemberDocs = [];
+        const result = await capturedHandler(makeRequest());
+        expect(result).toMatchObject({ role: 'admin' });
+        expect(mockRunTransaction).toHaveBeenCalledTimes(1);
+        expect(mockLockSet).toHaveBeenCalledTimes(1);
+        expect(mockSetCustomUserClaims).toHaveBeenCalledWith('user-001', { role: 'admin', orgId: 'org-1' });
+    });
+
+    it('재가입이면 기존 사용자 문서를 합쳐 쓴다(생성 시각·전화번호를 덮지 않음)', async () => {
+        mockExistingUser = { exists: true, data: () => ({ email: 'employee@example.com', phone: '010', organizationId: null }) };
+        await capturedHandler(makeRequest());
+        const [saved, opts] = mockUserSet.mock.calls[0];
+        expect(opts).toEqual({ merge: true });
+        expect(saved).not.toHaveProperty('createdAt');
+        expect(saved).not.toHaveProperty('phone');
+        expect(saved).toHaveProperty('updatedAt');
     });
 
     it('기관 조회는 초대 코드와 승인 상태를 함께 조건으로 쓴다', async () => {

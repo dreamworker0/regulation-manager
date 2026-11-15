@@ -41,3 +41,41 @@ describe('extractLawCitations', () => {
         ]);
     });
 });
+
+describe('같은 법 시행령·같은 영·앞 항 문맥·겹낫표·조례 (2026-11-15)', () => {
+    it("'같은 법 시행령 제18조'는 모법이 아니라 시행령이다", () => {
+        expect(pick(citationsInText('「사회복지사업법」 제34조 및 같은 법 시행령 제18조에 따른다.'))).toEqual([
+            { law: '사회복지사업법', jo: 34, branch: undefined, hang: undefined },
+            { law: '사회복지사업법 시행령', jo: 18, branch: undefined, hang: undefined },
+        ]);
+    });
+
+    it("'같은 법 시행규칙'·'같은 영'·'같은 규칙'", () => {
+        expect(pick(citationsInText('「근로기준법」 제2조, 같은 법 시행규칙 제3조와 같은 규칙 제4조')).map((c) => `${c.law} ${c.jo}`)).toEqual([
+            '근로기준법 2',
+            '근로기준법 시행규칙 3',
+            '근로기준법 시행규칙 4',
+        ]);
+        expect(pick(citationsInText('「사회복지사업법 시행령」 제2조 및 같은 영 제5조')).map((c) => `${c.law} ${c.jo}`)).toEqual([
+            '사회복지사업법 시행령 2',
+            '사회복지사업법 시행령 5',
+        ]);
+    });
+
+    it('앞 항(①)에서 든 법령을 뒤 항(②)에서 "같은 법"으로 받는다 — 새 조에서는 잇지 않는다', () => {
+        const rows = [
+            { id: 'j1', type: '조' as const, title: '휴가', body: '' },
+            { id: 'h1', type: '항' as const, title: '', body: '연차는 「근로기준법」 제60조에 따른다.' },
+            { id: 'h2', type: '항' as const, title: '', body: '사용 촉진은 같은 법 제61조에 따른다.' },
+            { id: 'j2', type: '조' as const, title: '기타', body: '같은 법 제62조를 따른다.' },
+        ];
+        expect(extractLawCitations(rows).map((c) => `${c.law} ${c.jo}@${c.articleId}`)).toEqual(['근로기준법 60@h1', '근로기준법 61@h2']);
+    });
+
+    it('겹낫표와 조례', () => {
+        expect(pick(citationsInText('『근로기준법』 제50조와 「서울특별시 사회복지기금 조례」 제3조')).map((c) => `${c.law} ${c.jo}`)).toEqual([
+            '근로기준법 50',
+            '서울특별시 사회복지기금 조례 3',
+        ]);
+    });
+});

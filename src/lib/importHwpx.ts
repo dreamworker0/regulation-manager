@@ -8,7 +8,8 @@
  * - HWPX는 가려지는 칸을 쓰지 않고 합친 칸에 cellSpan을 적는다 — RichTable의 행 표현과 같다.
  * - 옛 형식 .hwp(바이너리)는 읽지 못한다. 한글에서 '다른 이름으로 저장 › HWPX'로 저장해 쓴다.
  */
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { ArchiveLimitError, unzipSelected } from './zipLimits';
 import { tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
 
 export class HwpxReadError extends Error {}
@@ -116,8 +117,10 @@ function sectionOrder(files: Record<string, Uint8Array>): string[] {
 export function readHwpx(bytes: Uint8Array): { text: string; tables: RichTable[] } {
     let files: Record<string, Uint8Array>;
     try {
-        files = unzipSync(bytes);
-    } catch {
+        // 본문 구역과 차례(content.hpf)만 푼다 — 그림(BinData) 등은 풀지 않는다
+        files = unzipSelected(bytes, (n) => /^Contents\/(?:section\d+\.xml|content\.hpf)$/i.test(n));
+    } catch (e) {
+        if (e instanceof ArchiveLimitError) throw new HwpxReadError(e.message);
         throw new HwpxReadError('HWPX 파일을 열 수 없습니다. 한글에서 HWPX 형식으로 저장했는지 확인하세요.');
     }
     const order = sectionOrder(files);

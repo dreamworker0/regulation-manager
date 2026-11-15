@@ -24,6 +24,7 @@ jest.mock('firebase-functions/v2/https', () => ({
 // ── Firestore / Storage Mock ──
 const mockOrgSet = jest.fn().mockResolvedValue(undefined);
 const mockFileSave = jest.fn().mockResolvedValue(undefined);
+const mockFileDelete = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('firebase-admin/firestore', () => ({
     getFirestore: () => ({
@@ -40,7 +41,7 @@ jest.mock('firebase-admin/storage', () => ({
     getStorage: () => ({
         bucket: () => ({
             name: 'test-bucket',
-            file: () => ({ save: mockFileSave }),
+            file: () => ({ save: mockFileSave, delete: mockFileDelete }),
         }),
     }),
 }));
@@ -140,6 +141,31 @@ describe('submitOrgApplication — MIME 화이트리스트', () => {
             expect(mockOrgSet).not.toHaveBeenCalled();
         }
     );
+
+    it.each(['a/b@example.com', 'no-at-sign', `${'a'.repeat(250)}@x.com`, 'a@b'])(
+        '이메일 형식·길이가 틀리면(%s) 레이트 리밋 전에 거부한다',
+        async (applicantEmail) => {
+            const { checkRateLimitByUid } = require('../utils/rateLimit');
+            await expect(capturedHandler(makeRequest({ applicantEmail }))).rejects.toMatchObject({ code: 'invalid-argument' });
+            expect(checkRateLimitByUid).not.toHaveBeenCalled();
+            expect(mockFileSave).not.toHaveBeenCalled();
+        }
+    );
+
+    it('Base64 문자열이 5MB 상한을 넘으면 디코딩 전에 거부한다', async () => {
+        const fromSpy = jest.spyOn(Buffer, 'from');
+        await expect(
+            capturedHandler(makeRequest({ imageBase64: 'A'.repeat(Math.ceil((5 * 1024 * 1024) / 3) * 4 + 200) }))
+        ).rejects.toMatchObject({ code: 'out-of-range' });
+        expect(fromSpy).not.toHaveBeenCalledWith(expect.any(String), 'base64');
+        fromSpy.mockRestore();
+    });
+
+    it('기관 문서 저장이 실패하면 올린 증빙서류를 지운다', async () => {
+        mockOrgSet.mockRejectedValueOnce(new Error('firestore down'));
+        await expect(capturedHandler(makeRequest())).rejects.toMatchObject({ code: 'internal' });
+        expect(mockFileDelete).toHaveBeenCalledWith({ ignoreNotFound: true });
+    });
 
     it('빈 MIME 문자열 → invalid-argument 거부 (필수값 검증)', async () => {
         await expect(

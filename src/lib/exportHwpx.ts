@@ -63,6 +63,9 @@ export function regulationBlocks(
                 blocks.push({ kind: 'body', runs: [{ text: `[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, style: 'bold' }] });
                 blocks.push(richTableBlock(t));
             }
+        } else if (a.note) {
+            // 깨진 리치 비고도 버리지 않고 원문 그대로 남긴다(화면 noteToLines와 같게)
+            blocks.push({ kind: 'body', runs: [{ text: a.note, style: 'meta' }] });
         }
     }
     return blocks;
@@ -71,6 +74,8 @@ export function regulationBlocks(
 /** 신구조문대비표 — 제목·버전·경고·사유 뒤에 현행 | 개정안 | 개정 내용 및 사유 표 */
 export function comparisonBlocks(opts: { regulationName: string; baseLabel: string; targetLabel: string; reason: string; warning: string | null; groups: CompareGroup[] }): Block[] {
     const cellText = (lines: CompareGroup['before']) => lines.map((l) => `${'  '.repeat(l.indent)}${l.text}`).join('\n');
+    // 바뀐 줄은 굵게 — 화면·HTML의 색 구분을 인쇄물에서도 알아보게(2026-11-15)
+    const cell = (lines: CompareGroup['before']) => ({ text: cellText(lines), boldLines: lines.flatMap((l) => l.text.split('\n').map(() => l.changed)) });
     return [
         { kind: 'title', runs: [{ text: `${opts.regulationName} 신구조문대비표`, style: 'title' }] },
         { kind: 'meta', runs: [{ text: `${opts.baseLabel} → ${opts.targetLabel}`, style: 'meta' }] },
@@ -87,7 +92,7 @@ export function comparisonBlocks(opts: { regulationName: string; baseLabel: stri
                     { text: '개정안', header: true },
                     { text: '개정 내용 및 사유', header: true },
                 ],
-                ...opts.groups.map((g) => [{ text: cellText(g.before) }, { text: cellText(g.after) }, { text: g.summary }]),
+                ...opts.groups.map((g) => [cell(g.before), cell(g.after), { text: g.summary }]),
             ],
         },
     ];

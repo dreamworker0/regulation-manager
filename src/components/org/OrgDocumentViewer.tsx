@@ -37,7 +37,7 @@ export function OrgDocumentViewer({ orgId, storagePath }: { orgId: string; stora
     }
     if (!url) {
         return (
-            <p className="mt-2 text-xs text-surface-400 dark:text-surface-500" role="status">
+            <p className="mt-2 text-xs text-surface-500 dark:text-surface-400" role="status">
                 증빙서류 불러오는 중…
             </p>
         );

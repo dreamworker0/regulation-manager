@@ -21,6 +21,7 @@ import {
     getRegulation,
     loadDraftState,
     loadState,
+    loadHistoryUpTo,
     writeDraftRevision,
     guardedUpdate,
     draftPointerUpdate,
@@ -71,7 +72,9 @@ function throwOpError(e: OpError): never {
  * 연습용 규정은 만든 사람만 보는 '나만의 연습판'이다. 이름·편집자·공개 범위·보관을 바꾸면 다른 직원에게 보이거나
  * 30일 자동 삭제 대상인 채로 실제 규정처럼 쓰일 수 있어 막는다(2026-11-14 검토). 지우기는 deleteRegulation.
  */
-function rejectPractice(reg: Pick<RegulationDoc, "practice">): void {
+function rejectPractice(reg: Pick<RegulationDoc, "practice"> & { status?: RegulationDoc["status"] }): void {
+    // 지우는 중인 규정은 어떤 설정도 바꾸지 않는다(2026-11-15)
+    if (reg.status === "deleting") throw new HttpsError("failed-precondition", "삭제 중인 규정입니다. 새로고침해 주세요.");
     if (reg.practice) throw new HttpsError("failed-precondition", "연습용 규정은 이름·편집자·공개 범위·보관을 바꿀 수 없습니다. 연습을 마치면 연습 안내에서 지우세요.");
 }
 
@@ -178,7 +181,21 @@ export const createPracticeRegulation = onCall(
         await requireActiveMember(actor, orgId);
         // 2026-11-14 전에는 무작위 ID로 만들었으므로 먼저 찾아본다
         const mine = await db.collection(`organizations/${orgId}/regulations`).where("practiceOwnerUid", "==", actor.uid).limit(1).get();
-        if (!mine.empty) return { regId: mine.docs[0]!.id, existing: true };
+        if (!mine.empty) {
+            // 떠났다가 다시 합류해 편집자·열람자 목록에서 빠져 있으면 본인을 되돌린다 — 본인 연습판이 잠기지 않게(2026-11-15)
+            const doc = mine.docs[0]!;
+            const eds = (doc.get("editorUids") as string[] | undefined) ?? [];
+            const vws = (doc.get("viewerUids") as string[] | undefined) ?? [];
+            if (doc.get("status") !== "deleting" && (!eds.includes(actor.uid) || !vws.includes(actor.uid))) {
+                await doc.ref.update({
+                    editorUids: FieldValue.arrayUnion(actor.uid),
+                    editorsRevision: FieldValue.increment(1),
+                    viewerUids: FieldValue.arrayUnion(actor.uid),
+                    viewersRevision: FieldValue.increment(1),
+                });
+            }
+            return { regId: doc.id, existing: true };
+        }
         // 고정 ID(practice_{uid}) — 버튼을 두 번 눌러 요청이 겹쳐도 하나만 생긴다
         const practiceId = `practice_${actor.uid}`;
         let ref;
@@ -350,16 +367,20 @@ export const archiveRegulation = onCall(
         const { orgId, regId } = target(request.data);
         await requireOrgAdmin(actor, orgId);
         const archived = request.data?.archived !== false;
-        const snap = await regRef(orgId, regId).get();
-        if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
-        rejectPractice(snap.data() as RegulationDoc);
-        await regRef(orgId, regId).update({
-            status: archived ? "archived" : "active",
-            updatedAt: FieldValue.serverTimestamp(),
-            updatedBy: stamp(actor),
+        // 읽고 확인하고 바꾸기를 한 트랜잭션으로 — 그 사이 삭제가 시작돼 'deleting'이 'active'로 되돌아가지 않게(2026-11-15)
+        const name = await db.runTransaction(async (tx) => {
+            const snap = await tx.get(regRef(orgId, regId));
+            if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+            rejectPractice(snap.data() as RegulationDoc);
+            tx.update(snap.ref, {
+                status: archived ? "archived" : "active",
+                updatedAt: FieldValue.serverTimestamp(),
+                updatedBy: stamp(actor),
+            });
+            return (snap.get("name") as string | undefined) ?? null;
         });
         await writeChangeEntries([
-            { organizationId: orgId, action: archived ? "regulation.archive" : "regulation.unarchive", actorUid: actor.uid, regId, regTitle: snap.get("name") ?? null },
+            { organizationId: orgId, action: archived ? "regulation.archive" : "regulation.unarchive", actorUid: actor.uid, regId, regTitle: name },
         ]);
         return { ok: true };
     }),
@@ -386,8 +407,9 @@ export const deleteRegulation = onCall(
         if (practice) {
             // 연습용 규정: 만든 사람 또는 기관관리자, 확정본이 있어도 지운다(실제 규정이 아니다)
             requireOrgMember(actor, orgId);
-            if (actor.role !== "admin" && first.get("practiceOwnerUid") !== actor.uid) throw new HttpsError("permission-denied", "본인이 만든 연습용 규정만 지울 수 있습니다.");
+            // 역할은 사용자 문서에서 다시 확인한 값으로 — 강등된 전 관리자의 옛 토큰을 믿지 않는다(2026-11-15)
             await requireActiveMember(actor, orgId);
+            if (actor.role !== "admin" && first.get("practiceOwnerUid") !== actor.uid) throw new HttpsError("permission-denied", "본인이 만든 연습용 규정만 지울 수 있습니다.");
         } else {
             await requireOrgAdmin(actor, orgId);
             const committed = await ref.collection("commits").where("status", "==", "COMMITTED").limit(1).get();
@@ -657,13 +679,20 @@ export const applyCorrection = onCall(
  */
 export const getVersionView = onCall(
     OPTS,
-    wrapCallableHandler("getVersionView", {}, async (request: CallableRequest<RegTarget & { commitId: string }>) => {
+    wrapCallableHandler("getVersionView", WRITE, async (request: CallableRequest<RegTarget & { commitId: string }>) => {
         const actor = actorOf(request);
         const { orgId, regId } = target(request.data);
-        if (actor.orgId !== orgId) throw new HttpsError("permission-denied", "이 기관의 규정에 접근할 권한이 없습니다.");
+        const commitId = str(request.data.commitId, "commitId");
+        requireOrgMember(actor, orgId);
+        // 비활성화·강등 직후의 옛 토큰을 믿지 않는다 — 최신 역할로 공개 범위를 판단(2026-11-15)
+        await requireActiveMember(actor, orgId);
         const { ref, reg } = await getRegulation(orgId, regId);
+        if (reg.status === "deleting") throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
         if (!canViewSync(actor, orgId, reg)) throw new HttpsError("permission-denied", "공개 범위에 포함되지 않은 규정입니다.");
-        const state = await loadState(orgId, regId, ref, reg);
-        return buildVersionView(state, str(request.data.commitId, "commitId"));
+        // 그 확정본까지의 이력만 읽는다(초안·이후 확정본은 읽지 않음)
+        const commitSnap = await ref.collection("commits").doc(commitId).get();
+        if (!commitSnap.exists || commitSnap.get("status") !== "COMMITTED") throw new HttpsError("not-found", "확정본을 찾을 수 없습니다.");
+        const sources = await loadHistoryUpTo(ref, Number(commitSnap.get("sequence")));
+        return buildVersionView(sources, commitId);
     }),
 );

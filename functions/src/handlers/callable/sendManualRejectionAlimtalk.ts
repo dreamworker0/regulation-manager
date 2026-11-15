@@ -5,17 +5,20 @@
  * 서버 환경변수(ALIMTALK_PROXY_URL/TOKEN)를 사용하여 알림톡을 발송합니다.
  */
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
-import { onCall } from "firebase-functions/v2/https";
+import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { sendRejectionAlimtalk } from "../../services/alimtalk/sendAlimtalk";
 import { loadOrgForManualAlimtalk } from "../../services/alimtalk/manualSendHelpers";
-import { requireSuperAdmin } from "../../utils/helpers";
+import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { getKSTDateString } from "../../utils/kstDate";
 import { ALIMTALK_PROXY_TOKEN } from "../../core/params";
 
 export const sendManualRejectionAlimtalk = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [ALIMTALK_PROXY_TOKEN] },
-    async (request) => {
+    wrapHandler("sendManualRejectionAlimtalk", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        // 수동 발송도 시간당 상한(2026-11-15) — 비용이 드는 외부 발송이라 실수로 반복 눌러도 쏟아지지 않게
+        await checkRateLimitByUid("sendManualRejectionAlimtalk", request.auth.uid, 30, 3600);
 
         const { orgId, reason } = request.data as { orgId: string; reason?: string };
         const { org, phone, name, orgName } = await loadOrgForManualAlimtalk(orgId);
@@ -42,5 +45,5 @@ export const sendManualRejectionAlimtalk = onCall(
             success: result.success,
             message: result.message,
         };
-    }
+    }),
 );

@@ -8,7 +8,8 @@
  * - 변경 내용 추적의 삭제분(w:del)과 필드 코드(w:instrText)는 읽지 않는다.
  * - 표: 가로 병합은 gridSpan, 세로 병합은 vMerge(restart가 시작, 값 없는 vMerge는 이어짐 — 가려지는 칸이라 빼고 시작 칸의 rowspan을 늘린다).
  */
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
+import { ArchiveLimitError, unzipSelected } from './zipLimits';
 import { tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
 
 export class DocxReadError extends Error {}
@@ -195,8 +196,10 @@ export function tableToRich(tbl: Element, num: ReturnType<typeof numberer>): Ric
 export function readDocx(bytes: Uint8Array): { text: string; tables: RichTable[] } {
     let files: Record<string, Uint8Array>;
     try {
-        files = unzipSync(bytes);
-    } catch {
+        // 본문과 번호 매기기 XML만 푼다 — 그림(word/media) 등은 풀지 않는다
+        files = unzipSelected(bytes, (n) => n === 'word/document.xml' || n === 'word/numbering.xml');
+    } catch (e) {
+        if (e instanceof ArchiveLimitError) throw new DocxReadError(e.message);
         throw new DocxReadError('DOCX 파일을 열 수 없습니다. 워드에서 .docx 형식으로 저장했는지 확인하세요.');
     }
     const docXml = files['word/document.xml'];

@@ -10,6 +10,14 @@ jest.mock("../core/gemini", () => ({ generateAiContent: (...a: unknown[]) => moc
 jest.mock("../core/params", () => ({ GEMINI_API_KEY: "key" }));
 jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined), checkGlobalBudget: jest.fn().mockResolvedValue(false) }));
 jest.mock("../utils/helpers", () => ({ log: jest.fn() }));
+// 활성 확인은 regulation/access 단위 테스트가 맡는다 — 여기서는 호출 여부만 본다
+const mockRequireActive = jest.fn().mockResolvedValue({ role: "employee", organizationId: "org1" });
+jest.mock("../regulation/access", () => ({
+    actorOf: (req: { auth: { uid: string; token: Record<string, unknown> } }) => ({ uid: req.auth.uid, name: "", email: "", orgId: String(req.auth.token.orgId ?? ""), role: String(req.auth.token.role ?? "employee") }),
+    requireActiveMember: (...a: unknown[]) => mockRequireActive(...a),
+    canViewSync: (actor: { orgId: string; role: string; uid: string }, orgId: string, reg: { visibility?: string; viewerUids?: string[]; editorUids?: string[] }) =>
+        actor.orgId === orgId && (actor.role === "admin" || reg.visibility !== "restricted" || (reg.viewerUids ?? []).includes(actor.uid) || (reg.editorUids ?? []).includes(actor.uid)),
+}));
 jest.mock("firebase-functions/v2/https", () => {
     class HttpsError extends Error {
         constructor(public code: string, message: string) {

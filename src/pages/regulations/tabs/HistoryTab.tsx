@@ -8,13 +8,17 @@ import { useReg } from '../RegulationPage';
 import { loadCommitRecord, loadDraft, type CommitMeta } from '../../../lib/regulationData';
 import { callFn, errorMessage } from '../../../lib/callables';
 import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
-import { Card, Notice, Spinner } from '../../../components/common/ui';
+import { Card, Notice, Spinner, BusySpinner } from '../../../components/common/ui';
+import { WordDiffText } from '../../../components/regulation/WordDiff';
 
-function Value({ a }: { a: Article | null }) {
-    if (!a) return <span className="text-surface-400 dark:text-surface-500">(없음)</span>;
+/** 변경 전후 값 — other가 있으면 본문 안의 바뀐 어절을 따로 강조한다 */
+function Value({ a, other, side }: { a: Article | null; other?: Article | null; side?: 'before' | 'after' }) {
+    if (!a) return <span className="text-surface-500 dark:text-surface-400">(없음)</span>;
+    const mine = `${articleHead(a)} ${a.body}`;
+    const theirs = other ? `${articleHead(other)} ${other.body}` : null;
     return (
         <span className="whitespace-pre-wrap">
-            {articleHead(a)} {a.body}
+            {theirs !== null && side ? <WordDiffText before={side === 'before' ? mine : theirs} after={side === 'before' ? theirs : mine} side={side} /> : mine}
             {a.note && <span className="block text-xs text-surface-500 dark:text-surface-400">[비고] {a.note.startsWith('@@') ? '(별지 표·원문 연혁)' : a.note}</span>}
         </span>
     );
@@ -28,6 +32,9 @@ export default function HistoryTab() {
     const [error, setError] = useState<string | null>(null);
     const [confirmText, setConfirmText] = useState('');
     const [restoreMsg, setRestoreMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
+    // 복원 중복 클릭 방지·조문 이력 불러오는 중 표시(2026-11-15)
+    const [restoring, setRestoring] = useState(false);
+    const [trailLoading, setTrailLoading] = useState<string | null>(null);
     const ordered = [...commits].reverse();
 
     useEffect(() => {
@@ -40,13 +47,21 @@ export default function HistoryTab() {
     }, [orgId, reg.id, selected]);
 
     async function showArticle(id: string, title: string) {
-        const all = await Promise.all(commits.map((c) => loadCommitRecord(orgId, reg.id, c)));
-        setArticleTrail({ title, entries: articleHistory(all, id) });
+        setTrailLoading(id);
+        try {
+            const all = await Promise.all(commits.map((c) => loadCommitRecord(orgId, reg.id, c)));
+            setArticleTrail({ title, entries: articleHistory(all, id) });
+        } catch (e) {
+            setError(errorMessage(e));
+        } finally {
+            setTrailLoading(null);
+        }
     }
 
     async function restore() {
-        if (!selected) return;
+        if (!selected || restoring) return;
         setRestoreMsg(null);
+        setRestoring(true);
         try {
             const draft = await loadDraft(orgId, reg);
             await callFn('restoreCommitToDraft', { orgId, regId: reg.id, commitId: selected.id, expectedHash: await hashArticles(draft), confirmText });
@@ -54,6 +69,8 @@ export default function HistoryTab() {
             setConfirmText('');
         } catch (e) {
             setRestoreMsg({ tone: 'error', text: errorMessage(e) });
+        } finally {
+            setRestoring(false);
         }
     }
 
@@ -67,6 +84,7 @@ export default function HistoryTab() {
                         key={c.id}
                         type="button"
                         onClick={() => setSelected(c)}
+                        aria-current={selected?.id === c.id ? 'true' : undefined}
                         className={`w-full rounded-xl border px-4 py-3 text-left ${selected?.id === c.id ? 'border-primary-400 dark:border-primary-600 bg-primary-50 dark:bg-primary-900/30' : 'border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 hover:border-primary-200 dark:hover:border-primary-800'}`}
                     >
                         <div className="flex flex-wrap items-center gap-2">
@@ -75,7 +93,7 @@ export default function HistoryTab() {
                             <span className="text-sm text-surface-500 dark:text-surface-400">시행 {c.effective} · 승인 {c.approved}</span>
                         </div>
                         <p className="mt-1 line-clamp-2 text-sm text-surface-600 dark:text-surface-300">{c.reason}</p>
-                        <p className="mt-1 text-xs text-surface-400 dark:text-surface-500">
+                        <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">
                             {c.mode === 'BASELINE'
                                 ? `${c.changeCount}개 항목 이관`
                                 : `신설 ${c.changeSummary.added} · 수정 ${c.changeSummary.modified} · 삭제 ${c.changeSummary.deleted} · 이동 ${c.changeSummary.moved}`}
@@ -114,15 +132,16 @@ export default function HistoryTab() {
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <span className={KIND_BADGE[ch.kind] ?? 'badge-neutral'}>{ch.kind}</span>
                                                     <span className="font-medium">{a.type} {articleHead(a)}</span>
-                                                    {ch.fields.length > 0 && <span className="text-surface-400 dark:text-surface-500">({ch.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
-                                                    <button type="button" className="ml-auto text-xs text-primary-700 dark:text-primary-300 underline" onClick={() => void showArticle(ch.articleId, `${a.type} ${articleHead(a)}`)}>
-                                                        이 조문의 이력
+                                                    {ch.fields.length > 0 && <span className="text-surface-500 dark:text-surface-400">({ch.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
+                                                    <button type="button" className="ml-auto text-xs text-primary-700 dark:text-primary-300 underline" disabled={trailLoading !== null} onClick={() => void showArticle(ch.articleId, `${a.type} ${articleHead(a)}`)}>
+                                                        <BusySpinner on={trailLoading === ch.articleId} />
+                                                        {trailLoading === ch.articleId ? '불러오는 중…' : '이 조문의 이력'}
                                                     </button>
                                                 </div>
                                                 {(ch.kind === '수정' || ch.kind === '이동') && (
                                                     <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                                                        <div className="diff-del rounded p-2 pl-3"><Value a={ch.before} /></div>
-                                                        <div className="diff-add rounded p-2 pl-3"><Value a={ch.after} /></div>
+                                                        <div className="diff-del rounded p-2 pl-3"><Value a={ch.before} other={ch.after} side="before" /></div>
+                                                        <div className="diff-add rounded p-2 pl-3"><Value a={ch.after} other={ch.before} side="after" /></div>
                                                     </div>
                                                 )}
                                             </li>
@@ -152,8 +171,8 @@ export default function HistoryTab() {
                                 <div className="mt-2 flex gap-2">
                                     <label className="sr-only" htmlFor="restore-confirm">확인 문구</label>
                                     <input id="restore-confirm" className="input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={RESTORE_CONFIRM_TEXT} />
-                                    <button type="button" className="btn-danger shrink-0" disabled={confirmText !== RESTORE_CONFIRM_TEXT} onClick={() => void restore()}>
-                                        복원
+                                    <button type="button" className="btn-danger shrink-0" disabled={confirmText !== RESTORE_CONFIRM_TEXT || restoring} onClick={() => void restore()}>
+                                        <BusySpinner on={restoring} />{restoring ? '복원 중…' : '복원'}
                                     </button>
                                 </div>
                                 {restoreMsg && <div className="mt-2"><Notice tone={restoreMsg.tone}>{restoreMsg.text}</Notice></div>}

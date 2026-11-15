@@ -156,33 +156,49 @@ export const joinOrganization = onCall(
                 preRegDocId = preRegDoc.id;
             }
 
-            // 7. admin 존재 여부 확인
-            const hasAdmin = membersSnap.docs.some(
-                (d) => d.data().role === "admin"
-            );
-            const role = hasAdmin ? "employee" : "admin";
-
-            // 8. 사용자 문서 생성
+            // 7·8. 역할 판정과 사용자 문서 저장을 한 트랜잭션으로(2026-11-15).
+            //   새 기관에 두 사람이 동시에 합류해도 첫 관리자는 한 명만 되도록, 기관마다 잠금 문서
+            //   (organizations/{orgId}/_internal/joinLock)를 읽고 쓰게 해 합류를 한 줄로 세운다 —
+            //   빈 조회 결과는 잠기지 않으므로 관리자 조회만으로는 동시 합류를 막지 못한다.
+            //   재가입이면 기존 사용자 문서를 덮어쓰지 않고 합친다(전화번호·생성 시각 등은 유지).
             const finalName =
                 matchedMember?.data().name || preRegName || displayName || "";
+            const userRef = db.collection("users").doc(uid);
+            const lockRef = db.collection("organizations").doc(orgId).collection("_internal").doc("joinLock");
+            const adminQuery = db.collection("users")
+                .where("organizationId", "==", orgId)
+                .where("role", "==", "admin")
+                .limit(1);
 
-            await db
-                .collection("users")
-                .doc(uid)
-                .set({
+            const role = await db.runTransaction(async (tx) => {
+                const [userSnap, adminSnap] = await Promise.all([tx.get(userRef), tx.get(adminQuery), tx.get(lockRef)]);
+                const cur = userSnap.exists ? userSnap.data() ?? {} : null;
+                // 트랜잭션 밖에서 본 뒤 그 사이 바뀌었을 수 있어 다시 확인한다
+                if (cur?.status === "disabled") {
+                    throw new HttpsError("permission-denied", "비활성화된 계정입니다. 기관 관리자에게 문의해 주세요.");
+                }
+                if (cur?.role === "superAdmin") {
+                    throw new HttpsError("failed-precondition", "시스템관리자 계정은 기관에 합류할 수 없습니다. 다른 Google 계정으로 로그인해 주세요.");
+                }
+                if (cur?.organizationId) throw new HttpsError("already-exists", "이미 기관에 소속되어 있습니다.");
+
+                const r = adminSnap.empty ? "admin" : "employee";
+                tx.set(userRef, {
                     email,
                     name: finalName,
-                    role,
+                    role: r,
                     organizationId: orgId,
-                    phone: "",
                     // 이용약관 동의 기록 — 동의 일시는 클라이언트 시각을 신뢰하지 않고 서버에서 찍는다.
                     consent: {
                         terms: true,
                         termsVersion,
                         agreedAt: FieldValue.serverTimestamp(),
                     },
-                    createdAt: FieldValue.serverTimestamp(),
-                });
+                    ...(cur ? { updatedAt: FieldValue.serverTimestamp() } : { phone: "", createdAt: FieldValue.serverTimestamp() }),
+                }, { merge: true });
+                tx.set(lockRef, { lastJoinAt: FieldValue.serverTimestamp() });
+                return r;
+            });
 
             // Claims를 즉시 설정 (onDocumentWritten 트리거 대기 없이)
             // → 클라이언트의 getIdToken(true)에서 최신 Claims를 받을 수 있도록

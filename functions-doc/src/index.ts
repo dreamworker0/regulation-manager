@@ -14,7 +14,7 @@ import { setGlobalOptions } from "firebase-functions/v2/options";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { kordocItems, type KordocBlock } from "../../shared/regulation/kordocBlocks";
 import { checkHwpInput, hwpLimitPlan, MAX_BYTES } from "./validate";
-import { checkLimits, LimitError } from "./limits";
+import { checkActiveMember, checkLimits, LimitError } from "./limits";
 
 setGlobalOptions({ region: "asia-northeast3", maxInstances: 5 });
 
@@ -28,6 +28,8 @@ const load = async () => (kordoc ??= (await import("kordoc")) as unknown as NonN
 
 export interface HwpDeps {
     checkLimits: typeof checkLimits;
+    /** 사용자·기관 활성 확인 — 없으면 건너뛴다(단위 테스트용) */
+    checkMember?: typeof checkActiveMember;
     parse: (buf: ArrayBuffer) => Promise<KordocResult>;
 }
 
@@ -40,6 +42,19 @@ export async function handleReadHwp(auth: { uid: string; token: Record<string, u
 
     const input = checkHwpInput((data as { file?: unknown } | null | undefined)?.file);
     if (!input.ok) throw new HttpsError("invalid-argument", input.message);
+
+    // 비활성화된 직원·삭제된 기관은 옛 토큰으로도 쓰지 못하게(2026-11-15). 시스템관리자(기관 없음)는 건너뛴다
+    if (orgId && deps.checkMember) {
+        let state: Awaited<ReturnType<typeof checkActiveMember>>;
+        try {
+            state = await deps.checkMember(auth.uid, orgId);
+        } catch (err) {
+            console.error("[readHwpFile] 사용자 확인 실패", (err as Error).message);
+            throw new HttpsError("unavailable", "지금은 HWP를 읽을 수 없습니다. 잠시 후 다시 시도해 주세요.");
+        }
+        if (state === "inactive") throw new HttpsError("permission-denied", "이 기관에서 사용할 수 있는 상태가 아닙니다.");
+        if (state === "orgDeleted") throw new HttpsError("failed-precondition", "삭제된 기관입니다. 운영자에게 문의하세요.");
+    }
 
     try {
         await deps.checkLimits(hwpLimitPlan(auth.uid, orgId));
@@ -66,9 +81,12 @@ export async function handleReadHwp(auth: { uid: string; token: Record<string, u
     return { items };
 }
 
-export const readHwpFile = onCall({ memory: "1GiB", timeoutSeconds: 60, enforceAppCheck: ENFORCE_APP_CHECK }, (request) =>
+// concurrency 2 — 7MB HWP 압축 해제가 한 인스턴스(1GiB)에 여러 개 몰려 메모리가 넘치지 않게(2026-11-15).
+// 더 몰리면 새 인스턴스가 뜨고(maxInstances 5), 그 위는 대기·거절된다.
+export const readHwpFile = onCall({ memory: "1GiB", cpu: 1, concurrency: 2, timeoutSeconds: 60, enforceAppCheck: ENFORCE_APP_CHECK }, (request) =>
     handleReadHwp(request.auth ? { uid: request.auth.uid, token: request.auth.token as Record<string, unknown> } : undefined, request.data, {
         checkLimits,
+        checkMember: checkActiveMember,
         parse: async (buf) => (await load()).parse(buf),
     }),
 );

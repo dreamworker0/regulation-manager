@@ -176,6 +176,35 @@ export function validateArticles(rows: readonly Article[]): ValidationIssue[] {
     return issues;
 }
 
+/**
+ * 본칙(부칙·별표 밖)에서 서로 다른 장·절 아래 같은 조 번호 — 예) 제1장 제3조와 제2장 제3조(2026-11-15).
+ * 같은 부모 아래 중복은 DUPLICATE_SIBLING_NUMBER가 잡으므로 여기서는 부모가 다른 경우만 돌려준다.
+ * 장마다 번호를 새로 매긴 기존 규정도 있을 수 있어 validateArticles 오류에 넣지 않고 호출한 쪽이 경고로 쓴다.
+ */
+export function duplicateMainArticleNumbers(rows: readonly Article[]): { id: string; number: string }[] {
+    const byId = new Map(rows.map((a) => [a.id, a]));
+    const inSupplementOrAnnex = (a: Article): boolean => {
+        const guard = new Set<string>();
+        let cur: Article | undefined = a;
+        while (cur && !guard.has(cur.id)) {
+            if (cur.type === '부칙' || cur.type === '별표') return true;
+            guard.add(cur.id);
+            cur = cur.parent ? byId.get(cur.parent) : undefined;
+        }
+        return false;
+    };
+    const firstParent = new Map<string, string>();
+    const out: { id: string; number: string }[] = [];
+    for (const a of [...rows].sort((x, y) => x.order - y.order)) {
+        if (a.type !== '조' || blank(a.number) || inSupplementOrAnnex(a)) continue;
+        const key = compactNumber(a.number);
+        const prev = firstParent.get(key);
+        if (prev === undefined) firstParent.set(key, a.parent);
+        else if (prev !== a.parent) out.push({ id: a.id, number: a.number });
+    }
+    return out;
+}
+
 export function assertValidArticles(rows: readonly Article[]): void {
     const issues = validateArticles(rows);
     if (issues.length) throw new RegulationValidationError(issues);

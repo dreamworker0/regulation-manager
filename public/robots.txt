@@ -1,0 +1,4 @@
+# 소개·약관·안내만 검색에 노출한다. 로그인 뒤 화면(규정·관리)은 색인하지 않는다.
+User-agent: *
+Disallow: /app/
+Disallow: /super/

@@ -62,8 +62,11 @@ export async function loadDraft(ref: DocumentReference, reg: RegulationDoc): Pro
     return rows;
 }
 
-export async function loadCommits(ref: DocumentReference): Promise<(CommitRecord & { doc: CommitDoc })[]> {
-    const snap = await ref.collection("commits").where("status", "==", "COMMITTED").orderBy("sequence").get();
+/** 확정본들 — maxSequence를 주면 그 순번까지만(특정 버전 보기에 그 뒤 이력은 필요 없다) */
+export async function loadCommits(ref: DocumentReference, maxSequence?: number): Promise<(CommitRecord & { doc: CommitDoc })[]> {
+    let q = ref.collection("commits").where("status", "==", "COMMITTED");
+    if (maxSequence !== undefined) q = q.where("sequence", "<=", maxSequence);
+    const snap = await q.orderBy("sequence").get();
     return Promise.all(
         snap.docs.map(async (d) => {
             const doc = d.data() as CommitDoc;
@@ -97,6 +100,24 @@ export async function loadCommits(ref: DocumentReference): Promise<(CommitRecord
  */
 export async function loadDraftState(orgId: string, regId: string, ref: DocumentReference, reg: RegulationDoc): Promise<Pick<RegulationState, "regulationId" | "draft">> {
     return { regulationId: `${orgId}/${regId}`, draft: await loadDraft(ref, reg) };
+}
+
+/**
+ * 특정 확정본 보기(getVersionView)에 필요한 이력만 — 초안은 읽지 않고, 그 버전 이후 확정본도 읽지 않는다(2026-11-15).
+ */
+export async function loadHistoryUpTo(ref: DocumentReference, maxSequence: number) {
+    const [commits, corr, special, preserved] = await Promise.all([
+        loadCommits(ref, maxSequence),
+        ref.collection("corrections").orderBy("seq").get(),
+        ref.collection("specialHistory").get(),
+        ref.collection("preservedHistory").get(),
+    ]);
+    return {
+        commits,
+        corrections: corr.docs.map((d) => d.data() as CorrectionRecord),
+        specialHistory: special.docs.map((d) => d.data() as SpecialHistoryRecord),
+        preservedHistory: preserved.docs.map((d) => d.data() as PreservedHistoryRecord),
+    };
 }
 
 export async function loadState(orgId: string, regId: string, ref: DocumentReference, reg: RegulationDoc): Promise<RegulationState> {

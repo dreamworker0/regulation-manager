@@ -89,6 +89,8 @@ export async function sendAlimtalk<K extends AlimtalkTemplateKey>(
 
     try {
         const response = await fetch(proxyUrl, {
+            // 프록시가 답하지 않아도 함수가 매달리지 않게(2026-11-15)
+            signal: AbortSignal.timeout(15_000),
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

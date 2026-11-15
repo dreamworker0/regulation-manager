@@ -159,7 +159,7 @@ export default function InviteCodePage() {
                                 maxLength={6}
                                 aria-describedby="invite-code-help"
                             />
-                            <p id="invite-code-help" className="mt-1 text-xs text-surface-400 dark:text-surface-500">
+                            <p id="invite-code-help" className="mt-1 text-xs text-surface-500 dark:text-surface-400">
                                 승인 안내 메일·알림톡이나 기관 관리자에게 받은 코드입니다.
                             </p>
                         </div>

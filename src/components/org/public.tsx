@@ -108,7 +108,7 @@ export function LegalDocLayout({
                 <article className="space-y-8 rounded-2xl bg-white dark:bg-surface-900 p-5 shadow-sm sm:p-8">
                     <header className="border-b border-surface-100 dark:border-surface-800 pb-6 text-center">
                         <h1 className="mb-1 text-2xl font-bold text-surface-900 dark:text-surface-100">{title}</h1>
-                        {effectiveDate && <p className="text-sm text-surface-400 dark:text-surface-500">시행일: {effectiveDate}</p>}
+                        {effectiveDate && <p className="text-sm text-surface-500 dark:text-surface-400">시행일: {effectiveDate}</p>}
                     </header>
                     {placeholder && (
                         <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-4 py-3 text-sm text-red-800 dark:text-red-200" role="alert">

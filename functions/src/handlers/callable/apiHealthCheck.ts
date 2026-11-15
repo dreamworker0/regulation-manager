@@ -40,7 +40,7 @@ async function pingGemini() {
     const key = GEMINI_API_KEY.value();
     if (!key) throw new NotConfigured("GEMINI_API_KEY 미설정");
     // 모델 목록 조회 — 토큰 비용이 없다
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1`, { headers: { "x-goog-api-key": key } });
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1`, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
@@ -48,21 +48,26 @@ async function pingDiscord() {
     const url = discordWebhookUrl.value();
     if (!url) throw new NotConfigured("DISCORD_WEBHOOK_URL 미설정");
     // 웹훅 GET은 메시지를 보내지 않고 웹훅 정보만 돌려준다
-    const res = await fetch(url, { method: "GET" });
+    const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
 async function pingAlimtalk() {
     const url = process.env.ALIMTALK_PROXY_URL;
     if (!url) throw new NotConfigured("ALIMTALK_PROXY_URL 미설정");
-    const res = await fetch(url, { method: "HEAD" });
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(10_000) });
     // 프록시는 HEAD에 405 등을 줄 수 있다 — 서버가 살아서 답하면 정상으로 본다
     if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
 }
 
 async function pingGmail() {
     if (!isGmailConfigured()) throw new NotConfigured("GMAIL_USER·GMAIL_APP_PASSWORD 미설정");
-    await createGmailTransporter().verify();
+    const t = createGmailTransporter();
+    try {
+        await t.verify();
+    } finally {
+        t.close();
+    }
 }
 
 export const apiHealthCheck = onCall(

@@ -173,7 +173,7 @@ export default function TermsPage() {
                 </ul>
             </Article>
 
-            <footer className="space-y-2 border-t border-surface-100 dark:border-surface-800 pt-4 text-center text-xs text-surface-400 dark:text-surface-500">
+            <footer className="space-y-2 border-t border-surface-100 dark:border-surface-800 pt-4 text-center text-xs text-surface-500 dark:text-surface-400">
                 <p>본 약관은 {EFFECTIVE_DATE}부터 시행됩니다.</p>
                 {/* 지난 개정의 날짜는 고정 문자열로 남긴다 — EFFECTIVE_DATE로 쓰면 다음 개정 때 과거 내용이 새 날짜로 바뀐다 */}
                 <p>개정 이력 · {EFFECTIVE_DATE} 최초 시행</p>

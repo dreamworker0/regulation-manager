@@ -6,19 +6,44 @@
  */
 import { onDocumentWritten } from "firebase-functions/firestore";
 import { generateAiContent } from "../../core/gemini";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, type Firestore } from "firebase-admin/firestore";
 import { sendApprovalAlimtalk } from "../../services/alimtalk/sendAlimtalk";
 import { sanitizePromptValue } from "../../utils/helpers";
 import { generateInviteCode } from "../../utils/inviteCode";
 import { GEMINI_API_KEY, GMAIL_APP_PASSWORD, ALIMTALK_PROXY_TOKEN } from "../../core/params";
 import {
-    maskName, maskEmail,
     downloadFileAsBase64,
     sendApprovalEmailServer, sendRejectionEmail,
 } from "../../services/orgVerification/verifyHelpers";
 import {
-    ScreenResult, isNonProfitDocument, normalizeStoredScreen, parseScreenResponse, buildOcrPrompt,
+    ScreenResult, isAutoApprovable, normalizeStoredScreen, parseScreenResponse, buildOcrPrompt, SCREEN_AI_CONFIG,
 } from "../../services/orgVerification/documentScreen";
+
+/**
+ * 아직 심사 대기(pending)이고 판독 결과가 없을 때만 결과를 저장한다(트랜잭션) — 저장했으면 true.
+ * 판독하는 사이 시스템관리자가 직접 승인·반려했거나 같은 트리거가 겹쳐 돌았으면 덮어쓰지 않고,
+ * 메일·알림톡도 보내지 않는다(2026-11-15).
+ */
+async function saveIfPending(db: Firestore, orgId: string, data: Record<string, unknown>): Promise<boolean> {
+    const ref = db.doc(`organizations/${orgId}`);
+    return db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const cur = snap.exists ? snap.data() : undefined;
+        if (!cur || cur.status !== "pending" || cur.aiVerifyDetail) return false;
+        tx.update(ref, data);
+        return true;
+    });
+}
+
+/** 다른 기관(상태 무관)과 겹치지 않는 초대 코드 — regenerateInviteCode와 같은 기준 */
+async function uniqueInviteCode(db: Firestore): Promise<string> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const candidate = generateInviteCode();
+        const dup = await db.collection("organizations").where("inviteCode", "==", candidate).limit(1).get();
+        if (dup.empty) return candidate;
+    }
+    throw new Error("겹치지 않는 초대 코드를 만들지 못했습니다.");
+}
 
 // 화이트리스트 자동 승인은 테스트 프로젝트 전용 (ALLOW_TEST_WHITELIST=true).
 // 프로덕션은 기본적으로 정식 AI 검증 경로를 타야 하며, 화이트리스트가 승인 절차를
@@ -85,8 +110,8 @@ export const autoVerifyDocument = onDocumentWritten(
         if (whitelistMatch) {
             console.log(`[AutoVerify] ✅ 화이트리스트 기관 감지: ${orgName} (${orgId})`);
             const db = getFirestore();
-            const inviteCode = generateInviteCode();
-            await db.doc(`organizations/${orgId}`).update({
+            const inviteCode = await uniqueInviteCode(db);
+            const saved = await saveIfPending(db, orgId, {
                 aiVerified: true,
                 aiVerifyDetail: {
                     documentType: "고유번호증",
@@ -102,6 +127,10 @@ export const autoVerifyDocument = onDocumentWritten(
                 approvedAt: new Date(),
                 inviteCode,
             });
+            if (!saved) {
+                console.log(`[AutoVerify] 이미 처리된 신청이라 건너뜀: ${orgId}`);
+                return;
+            }
 
             // 초대코드는 재사용 가능한 민감정보이므로 로그에는 마스킹하여 남긴다
             console.log(`[AutoVerify] 화이트리스트 자동 승인: ${orgName} (${orgId}), 초대코드: ${inviteCode.slice(0, 2)}****`);
@@ -123,14 +152,14 @@ export const autoVerifyDocument = onDocumentWritten(
             const reason = `${blockedMatch.category}는 현재 서비스 대상이 아닙니다.`;
             console.log(`[AutoVerify] 🚫 ${blockedMatch.category} 감지 → 자동 거절: ${orgName} (${orgId})`);
             const db = getFirestore();
-            await db.doc(`organizations/${orgId}`).update({
+            const saved = await saveIfPending(db, orgId, {
                 aiVerified: false,
                 aiVerifyDetail: { rejected: true, reason },
                 status: "rejected",
                 rejectedAt: new Date(),
             });
 
-            if (applicantEmail) {
+            if (saved && applicantEmail) {
                 await sendRejectionEmail(applicantEmail, orgName, reason);
             }
             return;
@@ -157,7 +186,9 @@ export const autoVerifyDocument = onDocumentWritten(
                     {
                         mimeType: fileInfo.mimeType,
                         data: fileInfo.base64,
-                    }
+                    },
+                    undefined,
+                    { ...SCREEN_AI_CONFIG }
                 );
 
                 result = parseScreenResponse(text);
@@ -168,39 +199,36 @@ export const autoVerifyDocument = onDocumentWritten(
             const bizScore = result.bizScore;
 
             const isForProfit = finalDocType === "사업자등록증(영리)";
-            // "판독불가"·"기타"는 비영리로 인정하지 않는다 → 자동 승인 없이 수동 심사로 남는다.
-            const aiVerified = isNonProfitDocument(finalDocType) && result.uniqueNumber != null;
+            // 자동 승인은 비영리 증빙 + 번호 형식 + 기관명 일치일 때만(2026-11-15). "판독불가"·"기타"·이름 불일치는
+            // 수동 심사로 남는다.
+            const aiVerified = isAutoApprovable(result);
 
-            // Firestore 업데이트
             const db = getFirestore();
+            const detail: Record<string, unknown> = {
+                documentType: finalDocType,
+                uniqueNumber: result.uniqueNumber,
+                extractedName: result.extractedName,
+                nameMatch: result.nameMatch,
+                address: result.address,
+                bizScore,
+            };
             const updateData: Record<string, unknown> = {
                 aiVerified,
-                aiVerifyDetail: {
-                    documentType: finalDocType,
-                    uniqueNumber: result.uniqueNumber,
-                    extractedName: result.extractedName,
-                    nameMatch: result.nameMatch,
-                    address: result.address,
-                    bizScore,
-                } as Record<string, unknown>,
+                aiVerifyDetail: detail,
                 uniqueNumber: result.uniqueNumber || "",
                 address: result.address || "",
             };
+            /** 저장이 끝난 뒤에 보낼 알림 — 상태를 먼저 확정하고 보낸다 */
+            let notify: (() => Promise<unknown>) | null = null;
 
             // 영리 사업자등록증이면 자동 거부
             if (isForProfit) {
+                const reason = "영리 목적의 사업자등록증이 제출되었습니다. 본 서비스는 비영리단체 전용입니다.";
                 updateData.status = "rejected";
                 updateData.rejectedAt = new Date();
-                (updateData.aiVerifyDetail as Record<string, unknown>).rejected = true;
-                (updateData.aiVerifyDetail as Record<string, unknown>).reason =
-                    "영리 목적의 사업자등록증이 제출되었습니다. 본 서비스는 비영리단체 전용입니다.";
-
-                if (applicantEmail) {
-                    await sendRejectionEmail(
-                        applicantEmail, orgName,
-                        (updateData.aiVerifyDetail as Record<string, unknown>).reason as string
-                    );
-                }
+                detail.rejected = true;
+                detail.reason = reason;
+                if (applicantEmail) notify = () => sendRejectionEmail(applicantEmail, orgName, reason);
             }
 
             // 고유번호 중복 체크
@@ -214,48 +242,50 @@ export const autoVerifyDocument = onDocumentWritten(
                 if (realDuplicates.length > 0) {
                     const existingOrg = realDuplicates[0].data();
                     const existingStatus = existingOrg.status === "approved" ? "승인된" : "대기 중인";
-                    const existingApplicant = maskName(existingOrg.applicantName as string);
-                    const existingEmail = maskEmail(existingOrg.applicantEmail as string);
+                    // 신청자에게 가는 사유에는 다른 기관 신청자의 이름·이메일을 넣지 않는다(2026-11-15)
+                    const reason = `동일한 고유번호(${result.uniqueNumber})로 이미 ${existingStatus} 기관이 있습니다. 기관 내 담당자에게 확인하시거나 운영자에게 문의해 주세요.`;
                     updateData.status = "rejected";
                     updateData.rejectedAt = new Date();
                     updateData.aiVerified = false;
-                    (updateData.aiVerifyDetail as Record<string, unknown>).rejected = true;
-                    (updateData.aiVerifyDetail as Record<string, unknown>).reason =
-                        `동일한 고유번호(${result.uniqueNumber})로 이미 ${existingStatus} 기관이 있습니다. (신청자: ${existingApplicant}, 이메일: ${existingEmail})`;
+                    detail.rejected = true;
+                    detail.reason = reason;
+                    detail.duplicateOfOrgId = realDuplicates[0].id;
 
                     console.log(
-                        `[AutoVerify] 기관 ${orgName} (${orgId}) 중복 고유번호 거절: ${result.uniqueNumber} (기존 기관: ${existingOrg.name})`
+                        `[AutoVerify] 기관 ${orgName} (${orgId}) 중복 고유번호 거절: ${result.uniqueNumber} (기존 기관: ${realDuplicates[0].id})`
                     );
-
-                    if (applicantEmail) {
-                        await sendRejectionEmail(
-                            applicantEmail, orgName,
-                            (updateData.aiVerifyDetail as Record<string, unknown>).reason as string
-                        );
-                    }
+                    if (applicantEmail) notify = () => sendRejectionEmail(applicantEmail, orgName, reason);
                 }
             }
 
             // AI 검증 통과 시 자동 승인
+            let inviteCode: string | null = null;
             if (aiVerified && updateData.status !== "rejected") {
-                const inviteCode = generateInviteCode();
+                inviteCode = await uniqueInviteCode(db);
                 updateData.status = "approved";
                 updateData.approvedAt = new Date();
                 updateData.inviteCode = inviteCode;
-
-                console.log(`[AutoVerify] 기관 ${orgName} (${orgId}) AI 자동 승인! 초대코드: ${inviteCode.slice(0, 2)}****`);
-
-                if (applicantEmail) {
-                    await sendApprovalEmailServer(applicantEmail, orgName, inviteCode, applicantName);
-                } else {
-                    console.warn(`[AutoVerify] 신청자 이메일 없음, 이메일 발송 스킵`);
-                }
-                if (applicantPhone) {
-                    await sendApprovalAlimtalk(applicantPhone, applicantName || orgName, orgName, inviteCode);
-                }
+                const code = inviteCode;
+                notify = async () => {
+                    if (applicantEmail) {
+                        await sendApprovalEmailServer(applicantEmail, orgName, code, applicantName);
+                    } else {
+                        console.warn(`[AutoVerify] 신청자 이메일 없음, 이메일 발송 스킵`);
+                    }
+                    if (applicantPhone) {
+                        await sendApprovalAlimtalk(applicantPhone, applicantName || orgName, orgName, code);
+                    }
+                };
             }
 
-            await db.doc(`organizations/${orgId}`).update(updateData);
+            // 아직 대기 중일 때만 저장 — 그 사이 사람이 처리했으면 결과도 알림도 버린다
+            const saved = await saveIfPending(db, orgId, updateData);
+            if (!saved) {
+                console.log(`[AutoVerify] 기관 ${orgId} 판독 중 상태가 바뀌어 결과를 저장하지 않음`);
+                return;
+            }
+            if (inviteCode) console.log(`[AutoVerify] 기관 ${orgName} (${orgId}) AI 자동 승인! 초대코드: ${inviteCode.slice(0, 2)}****`);
+            if (notify) await notify();
 
             console.log(
                 `[AutoVerify] 기관 ${orgName} (${orgId}) AI 분석 완료:`,

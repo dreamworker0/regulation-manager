@@ -46,9 +46,14 @@ export const purgeDeletedOrgsScheduled = onSchedule(
     async () => {
         const r = await purgeDueOrganizations(getStorage().bucket() as unknown as PurgeBucket);
         log("INFO", "purgeDeletedOrgs", "삭제 기관 파기 배치 끝", { candidates: r.candidates, purged: r.purged.length, failed: r.failed.length });
-        // heartbeat는 본 작업(기관 파기)이 예외 없이 끝났을 때만 남긴다 — 예전에는 finally에서 남겨 실패해도
-        // 상태 점검에 '정상'으로 보였다(2026-11-14). 아래 부가 정리의 실패는 본 작업 결과와 따로 기록한다.
-        await recordHeartbeat("orgPurge");
+        // heartbeat는 본 작업(기관 파기)이 모두 성공했을 때만 남긴다 — 예전에는 finally에서 남겨 실패해도
+        // 상태 점검에 '정상'으로 보였다(2026-11-14). 일부 기관 파기가 실패하면(failed) 남기지 않고 오류로 알린다 —
+        // 그래야 헬스체크가 '오래 안 돈 작업'으로 잡는다(2026-11-15). 아래 부가 정리의 실패는 따로 기록한다.
+        if (r.failed.length > 0) {
+            log("ERROR", "purgeDeletedOrgs", "일부 기관 파기 실패 — heartbeat를 남기지 않음", { failed: r.failed });
+        } else {
+            await recordHeartbeat("orgPurge");
+        }
         // 이어서: 만든 지 30일이 지난 연습용 규정 삭제
         try {
             const p = await purgeOldPracticeRegulations(db);

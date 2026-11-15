@@ -11,6 +11,8 @@ import { onAuthStateChanged, signInWithPopup, signOut as fbSignOut, type User } 
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db, googleProvider } from '../lib/firebase';
 import { clearDriveToken } from '../lib/exportGoogleDocs';
+import { clearCommitCache } from '../lib/regulationData';
+import { clearOrgLogoCache } from '../lib/orgLogo';
 
 export type Role = 'superAdmin' | 'admin' | 'employee';
 
@@ -63,11 +65,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // 로그인 상태가 바뀔 때마다 1씩 늘린다. await 뒤에 값이 달라졌으면 그사이 계정이 바뀐 것이라 이전 계정의
         // 클레임·구독을 반영하지 않는다 — 늦게 끝난 이전 계정 처리가 새 계정 상태를 덮거나 구독이 새는 것을 막는다(2026-11-14)
         let gen = 0;
+        let lastUid: string | null = null;
         const unsubAuth = onAuthStateChanged(auth, async (u) => {
             const my = ++gen;
             unsubDoc?.();
             unsubDoc = null;
             setUser(u);
+            // 로그아웃하거나 다른 계정으로 바뀌면 이전 계정의 캐시(확정본 본문·로고)를 비운다(2026-11-15)
+            if ((u?.uid ?? null) !== lastUid) {
+                if (lastUid !== null) {
+                    clearCommitCache();
+                    clearOrgLogoCache();
+                    clearDriveToken();
+                }
+                lastUid = u?.uid ?? null;
+            }
             if (!u) {
                 clearDriveToken();
                 setUserDoc(null);

@@ -139,7 +139,7 @@ export default function OrgApplicationPage() {
                                 aria-describedby="applicantEmail-help"
                                 required
                             />
-                            <p id="applicantEmail-help" className="mt-1 text-xs text-surface-400 dark:text-surface-500">
+                            <p id="applicantEmail-help" className="mt-1 text-xs text-surface-500 dark:text-surface-400">
                                 승인 결과와 초대 코드를 받을 주소입니다.
                             </p>
                         </div>
@@ -160,7 +160,7 @@ export default function OrgApplicationPage() {
                                 aria-describedby="applicantPhone-help"
                                 required
                             />
-                            <p id="applicantPhone-help" className="mt-1 text-xs text-surface-400 dark:text-surface-500">
+                            <p id="applicantPhone-help" className="mt-1 text-xs text-surface-500 dark:text-surface-400">
                                 승인·반려 결과를 카카오 알림톡으로 안내합니다.
                             </p>
                         </div>
@@ -239,7 +239,7 @@ export default function OrgApplicationPage() {
                                         <p className="text-sm text-surface-600 dark:text-surface-300">
                                             {isDragging ? '여기에 놓으세요' : '눌러서 선택하거나 파일을 끌어다 놓으세요'}
                                         </p>
-                                        <p className="text-xs text-surface-400 dark:text-surface-500">JPG·PNG·WebP·PDF, 5MB 이하</p>
+                                        <p className="text-xs text-surface-500 dark:text-surface-400">JPG·PNG·WebP·PDF, 5MB 이하</p>
                                     </div>
                                 )}
                             </div>
@@ -252,7 +252,7 @@ export default function OrgApplicationPage() {
                                 onChange={handleFileChange}
                                 className="hidden"
                             />
-                            <p id="doc-help" className="mt-2 text-xs text-surface-400 dark:text-surface-500">
+                            <p id="doc-help" className="mt-2 text-xs text-surface-500 dark:text-surface-400">
                                 ※ 사회복지시설 신고증은 증빙서류로 인정되지 않습니다. 고유번호증 또는 사업자등록증을 올려 주세요.
                                 <br />※ 글자가 흐리거나 서류 일부만 찍히면 확인되지 않습니다. 밝은 곳에서 서류 전체가 나오게 촬영하거나 발급받은
                                 PDF 원본을 올려 주세요.
@@ -273,7 +273,7 @@ export default function OrgApplicationPage() {
                                 maxLength={500}
                                 rows={3}
                             />
-                            <p className="mt-1 text-right text-xs text-surface-400 dark:text-surface-500" aria-live="polite">
+                            <p className="mt-1 text-right text-xs text-surface-500 dark:text-surface-400" aria-live="polite">
                                 {form.message.length}/500
                             </p>
                         </div>

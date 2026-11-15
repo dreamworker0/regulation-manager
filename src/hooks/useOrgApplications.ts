@@ -97,12 +97,10 @@ export default function useOrgApplications() {
         setLoading(true);
         setLoadError('');
         try {
-            const [pending, approved, rejected] = await Promise.all([
-                fetchByStatus('pending'),
-                fetchByStatus('approved'),
-                fetchByStatus('rejected'),
-            ]);
-            setLists({ pending, approved, rejected });
+            // 승인된 기관은 이 화면에 탭이 없다(기관 관리 화면에서 본다) — 최대 500건을 읽지 않는다(2026-11-15).
+            // 이 화면에서 승인한 건만 approved 목록에 잠시 옮겨 둔다(moveApp)
+            const [pending, rejected] = await Promise.all([fetchByStatus('pending'), fetchByStatus('rejected')]);
+            setLists((prev) => ({ pending, approved: prev.approved, rejected }));
         } catch (e) {
             setLoadError(errorMessage(e));
         } finally {
@@ -151,6 +149,8 @@ export default function useOrgApplications() {
             else {
                 try {
                     await callFn('sendApprovalEmail', {
+                        // 서버는 orgId로 기관 문서를 읽어 보낸다(아래 값은 옛 서버 호환용)
+                        orgId: app.id,
                         recipientEmail: app.applicantEmail,
                         orgName: app.name,
                         inviteCode,
@@ -182,6 +182,7 @@ export default function useOrgApplications() {
             else {
                 try {
                     await callFn('sendRejectionEmail', {
+                        orgId: app.id,
                         recipientEmail: app.applicantEmail,
                         orgName: app.name,
                         applicantName: app.applicantName ?? '',

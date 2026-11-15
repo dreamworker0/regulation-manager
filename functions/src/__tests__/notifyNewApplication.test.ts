@@ -84,12 +84,12 @@ describe('notifyNewApplication', () => {
     });
 
     describe('신규 신청', () => {
-        it('Discord에 연락처와 함께 알리고 운영 메일로 보낸다', async () => {
+        it('Discord에는 연락처를 가려서 알리고(외부 서비스), 운영 메일로 보낸다', async () => {
             await run(null, { ...applicant, status: 'pending', createdAt: { seconds: 1_760_000_000 } });
 
             expect(mockSendDiscordAlert.mock.calls[0][0].fields).toEqual([
-                { name: '신청자 연락처', value: '010-0000-0000', inline: true },
-                { name: '기관 이메일', value: 'a@b.c', inline: true },
+                { name: '신청자 연락처', value: '010****0000', inline: true },
+                { name: '기관 이메일', value: 'a***@b.c', inline: true },
             ]);
             expect(mockSendMail).toHaveBeenCalledWith(expect.objectContaining({
                 to: 'ops@example.com',
@@ -113,7 +113,7 @@ describe('notifyNewApplication', () => {
 
         it('빈 신청 정보는 대체 문구로 채운다', async () => {
             await run(null, { status: 'pending' });
-            expect(mockSendDiscordAlert.mock.calls[0][0].description).toContain('**이름 없음** (이름: 이름 없음)');
+            expect(mockSendDiscordAlert.mock.calls[0][0].description).toContain('**이름 없음** (이름: 알 수 없음)');
         });
 
         it('메일 설정이 없으면 Discord만 보낸다', async () => {

@@ -187,6 +187,20 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
         });
     });
 
+    describe('safeKeySegment() — 문서 ID 키 정규화', () => {
+        it('슬래시·점·콜론을 바꾸고, 길면 해시로 줄인다', async () => {
+            const { safeKeySegment } = await import('../utils/rateLimit');
+            expect(safeKeySegment('a/b.c:d')).toBe('a_b_c_d');
+            expect(safeKeySegment('uid-abc')).toBe('uid-abc');
+            const long = safeKeySegment('x'.repeat(500));
+            expect(long.length).toBeLessThanOrEqual(60);
+            expect(long).not.toContain('/');
+            expect(safeKeySegment('x'.repeat(500))).toBe(long);
+            expect(safeKeySegment('y'.repeat(500))).not.toBe(long);
+            expect(safeKeySegment('')).not.toBe('');
+        });
+    });
+
     describe('checkDailyOcrQuota() — OCR 일일 누적 한도 (사용자/조직)', () => {
         const USER_LIMIT = { max: 20, windowSec: 86400 };
         const ORG_LIMIT = { max: 50, windowSec: 86400 };

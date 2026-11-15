@@ -115,7 +115,7 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                                 가져오기
                             </NavLink>
                         </span>
-                        <span className="hidden text-surface-400 dark:text-surface-500 sm:inline" aria-hidden>
+                        <span className="hidden text-surface-500 dark:text-surface-400 sm:inline" aria-hidden>
                             →
                         </span>
                         <span className="inline-flex items-center gap-1">

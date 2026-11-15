@@ -8,7 +8,7 @@
  * - 미소속 → /join (초대 링크로 왔으면 from의 /join?code=… 그대로)
  */
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { readPendingInviteCode } from '../../lib/inviteCode';
 import { BackButton, BrandMark, GoogleLogo, InAppBrowserNotice, LegalLinks } from '../../components/org/public';
@@ -102,9 +102,9 @@ export default function LoginPage() {
 
                     <p className="text-center text-xs text-surface-500 dark:text-surface-400">
                         아직 기관 등록 전이라면{' '}
-                        <a href="/apply" className="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-2">
+                        <Link to="/apply" className="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-2">
                             기관 신청
-                        </a>
+                        </Link>
                         을 먼저 해 주세요.
                     </p>
                 </div>

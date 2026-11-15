@@ -76,7 +76,10 @@ export function computeDashboardStats(input: { orgs: OrgRow[]; users: UserRow[];
     const approvedIds = new Set(approvedOrgs.map((o) => o.id));
 
     const membersByOrg = countBy(users.filter((u) => u.status !== "disabled"), (u) => u.organizationId);
-    const regsByOrg = countBy(regulations.filter((r) => r.status !== "archived"), (r) => r.orgId);
+    // 활성 규정 — 보관·삭제 중 규정, 삭제된 기관의 규정은 빼고 센다(2026-11-15)
+    const deletedOrgIds = new Set(orgs.filter((o) => o.status === "deleted").map((o) => o.id));
+    const liveRegs = regulations.filter((r) => r.status !== "archived" && r.status !== "deleting" && !deletedOrgIds.has(r.orgId));
+    const regsByOrg = countBy(liveRegs, (r) => r.orgId);
     const commitsByOrg = countBy(committed, (c) => c.orgId);
     const lastCommitByOrg = new Map<string, number>();
     for (const c of committed) {
@@ -151,8 +154,8 @@ export function computeDashboardStats(input: { orgs: OrgRow[]; users: UserRow[];
                 disabled: users.filter((u) => u.status === "disabled").length,
             },
             regulations: {
-                active: regulations.filter((r) => r.status !== "archived").length,
-                archived: regulations.filter((r) => r.status === "archived").length,
+                active: liveRegs.length,
+                archived: regulations.filter((r) => r.status === "archived" && !deletedOrgIds.has(r.orgId)).length,
             },
             commits: {
                 total: committed.length,

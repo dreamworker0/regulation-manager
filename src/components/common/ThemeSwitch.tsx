@@ -2,6 +2,7 @@
  * 화면 모드 선택 — 라이트 / 다크 / 시스템 세 칸 버튼.
  */
 import { useThemeMode, type ThemeMode } from '../../lib/theme';
+import { rovingKeyDown } from '../../lib/rovingFocus';
 
 const OPTIONS: { value: ThemeMode; label: string; icon: string }[] = [
     {
@@ -24,7 +25,12 @@ const OPTIONS: { value: ThemeMode; label: string; icon: string }[] = [
 export function ThemeSwitch({ className = '' }: { className?: string }) {
     const [mode, setMode] = useThemeMode();
     return (
-        <div role="radiogroup" aria-label="화면 모드" className={`flex rounded-xl bg-surface-100 p-1 dark:bg-surface-800 ${className}`}>
+        <div
+            role="radiogroup"
+            aria-label="화면 모드"
+            className={`flex rounded-xl bg-surface-100 p-1 dark:bg-surface-800 ${className}`}
+            onKeyDown={(e) => rovingKeyDown(e, OPTIONS.map((o) => o.value), mode, setMode)}
+        >
             {OPTIONS.map((o) => {
                 const active = mode === o.value;
                 return (
@@ -32,6 +38,8 @@ export function ThemeSwitch({ className = '' }: { className?: string }) {
                         key={o.value}
                         type="button"
                         role="radio"
+                        data-roving
+                        tabIndex={active ? 0 : -1}
                         aria-checked={active}
                         onClick={() => setMode(o.value)}
                         className={`flex min-h-[36px] flex-1 items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${

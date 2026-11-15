@@ -8,6 +8,9 @@
 import { useEffect, useState } from 'react';
 import { collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, where, type Timestamp } from 'firebase/firestore';
 import { db } from './firebase';
+import { DataCorruptedError, joinChunks, type StoredChunk } from './chunkJoin';
+
+export { DataCorruptedError };
 import {
     applyCorrections,
     compareOrderId,
@@ -69,7 +72,6 @@ export interface CommitMeta {
     createdAt?: Timestamp;
 }
 
-export class DataCorruptedError extends Error {}
 
 export { canViewRegulation, isOthersPractice } from './regulationAccess';
 
@@ -125,11 +127,7 @@ export function useCommits(orgId: string | null, regId: string | undefined) {
 
 async function readChunks<T>(path: string, count: number): Promise<T[]> {
     const s = await getDocs(collection(db, path));
-    const docs = s.docs.map((d) => d.data() as { index: number; items: T[] }).sort((a, b) => a.index - b.index);
-    if (docs.length !== count || docs.some((d, i) => d.index !== i)) {
-        throw new DataCorruptedError('저장된 데이터의 묶음 개수가 맞지 않습니다. 관리자에게 백업 복구를 요청하세요.');
-    }
-    return docs.flatMap((d) => d.items);
+    return joinChunks(s.docs.map((d) => d.data() as StoredChunk<T>), count);
 }
 
 export async function loadDraft(orgId: string, reg: RegulationMeta): Promise<Article[]> {
@@ -144,7 +142,14 @@ export async function loadDraft(orgId: string, reg: RegulationMeta): Promise<Art
     return rows;
 }
 
+/** 확정본은 불변이라 캐시한다 — 오래 열어 둬도 메모리가 끝없이 늘지 않게 최근 것만(먼저 넣은 것부터 버림) */
+const COMMIT_CACHE_MAX = 60;
 const commitCache = new Map<string, CommitRecord>();
+
+/** 로그아웃·계정 전환 때 비운다 — 다음 계정이 이전 계정이 읽은 규정 본문을 캐시로 보지 않게 */
+export function clearCommitCache() {
+    commitCache.clear();
+}
 
 /** 확정본 하나의 스냅샷·변경 이력 (불변이라 캐시해도 된다) */
 export async function loadCommitRecord(orgId: string, regId: string, meta: CommitMeta): Promise<CommitRecord> {
@@ -171,6 +176,7 @@ export async function loadCommitRecord(orgId: string, regId: string, meta: Commi
         changes,
     };
     commitCache.set(key, rec);
+    while (commitCache.size > COMMIT_CACHE_MAX) commitCache.delete(commitCache.keys().next().value!);
     return rec;
 }
 

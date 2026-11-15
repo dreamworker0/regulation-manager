@@ -29,7 +29,7 @@ interface Props {
 function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
     return (
         <div className={`min-w-0 ${wide ? 'sm:col-span-2' : ''}`}>
-            <dt className="inline text-surface-400 dark:text-surface-500">{label}: </dt>
+            <dt className="inline text-surface-500 dark:text-surface-400">{label}: </dt>
             <dd className="inline break-words text-surface-700 dark:text-surface-200">{children}</dd>
         </div>
     );
@@ -177,14 +177,14 @@ export default memo(function OrgAppCard({
                             </div>
                             <dl className="grid grid-cols-1 gap-1.5 text-sm sm:grid-cols-2">
                                 <div>
-                                    <dt className="inline text-surface-400 dark:text-surface-500">문서 유형: </dt>
+                                    <dt className="inline text-surface-500 dark:text-surface-400">문서 유형: </dt>
                                     <dd className={`inline font-medium ${isNonProfitDocType(detail.documentType) ? 'text-accent-700 dark:text-accent-300' : 'text-red-700 dark:text-red-300'}`}>
                                         {detail.documentType || '확인 불가'}
                                     </dd>
                                 </div>
                                 {detail.extractedName && (
                                     <div>
-                                        <dt className="inline text-surface-400 dark:text-surface-500">추출 기관명: </dt>
+                                        <dt className="inline text-surface-500 dark:text-surface-400">추출 기관명: </dt>
                                         <dd className={`inline font-medium ${detail.nameMatch ? 'text-accent-700 dark:text-accent-300' : 'text-red-700 dark:text-red-300'}`}>
                                             {detail.extractedName} {detail.nameMatch ? '(일치)' : '(불일치)'}
                                         </dd>
@@ -192,13 +192,13 @@ export default memo(function OrgAppCard({
                                 )}
                                 {detail.uniqueNumber && (
                                     <div>
-                                        <dt className="inline text-surface-400 dark:text-surface-500">{detail.documentType === '고유번호증' ? '고유번호' : '사업자번호'}: </dt>
+                                        <dt className="inline text-surface-500 dark:text-surface-400">{detail.documentType === '고유번호증' ? '고유번호' : '사업자번호'}: </dt>
                                         <dd className="inline font-mono text-surface-700 dark:text-surface-200">{detail.uniqueNumber}</dd>
                                     </div>
                                 )}
                                 {detail.address && (
                                     <div className="sm:col-span-2">
-                                        <dt className="inline text-surface-400 dark:text-surface-500">주소: </dt>
+                                        <dt className="inline text-surface-500 dark:text-surface-400">주소: </dt>
                                         <dd className="inline text-surface-700 dark:text-surface-200">{detail.address}</dd>
                                     </div>
                                 )}

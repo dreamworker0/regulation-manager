@@ -8,17 +8,17 @@
  * 3. 계획을 확인하고 반영 — 서버는 계획을 한 번 더 계산해 미리보기와 같을 때만 저장한다(TX-05)
  * 확정본과 이력은 바뀌지 않는다. 초안만 바뀐다.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
-import { assembleImport, attachTables, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
-import { HwpxReadError, readHwpx } from '../../../lib/importHwpx';
-import { DocxReadError, readDocx } from '../../../lib/importDocx';
+import { assembleImport, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
+import { fileSizeProblem } from '../../../lib/zipLimits';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
-import { articleHead, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
+import { articleHead, articleText, KIND_BADGE, FIELD_LABEL } from '../../../components/regulation/articleView';
+import { BeforeAfter } from '../../../components/regulation/WordDiff';
 import { Card, Notice, BusySpinner } from '../../../components/common/ui';
 import { PRACTICE_SAMPLE } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
@@ -61,18 +61,31 @@ export default function ImportTab() {
         if (!text.trim()) setTables([]);
     }, [text]);
 
-    // 분석 + 표 붙이기. 표가 붙은 조문에는 '표 모양이 남지 않는다'는 경고가 맞지 않으므로 뺀다
+    // 분석 + 표 붙이기 — 표는 분석기 안에서 연혁 분리·검증보다 먼저 붙는다(조문 끝 연혁 + [표 n]도 바르게, 2026-11-15).
+    // 분석은 늦춘 값(useDeferredValue)으로 — 30만 자 원문에서도 글자를 칠 때 입력이 밀리지 않게
+    const deferredText = useDeferredValue(text);
+    const analyzing = deferredText !== text;
     const parsed = useMemo(() => {
-        if (!text.trim()) return null;
-        const base = parseRegulationText(text, { preamble });
-        if (tables.length === 0) return base;
-        const { rows, issues } = attachTables(base.rows, tables);
-        const withTable = new Set(rows.filter((a, i) => a.note !== base.rows[i]!.note).map((a) => a.id));
-        const kept = base.issues.filter((i) => !(i.articleId && withTable.has(i.articleId) && (i.code === 'ANNEX_TABLE_NOT_PRESERVED' || i.code === 'TABLE_LIKE_TEXT')));
-        return { ...base, rows, issues: [...kept, ...issues] };
-    }, [text, preamble, tables]);
+        if (!deferredText.trim()) return null;
+        return parseRegulationText(deferredText, { preamble, tables });
+    }, [deferredText, preamble, tables]);
+    const textRef = useRef<HTMLTextAreaElement>(null);
+    const fileRef = useRef<HTMLInputElement>(null);
+    const [dragOver, setDragOver] = useState(false);
+    /** 오류의 N행을 누르면 원문 칸의 그 줄로 이동해 선택한다 */
+    function jumpToLine(line: number) {
+        const ta = textRef.current;
+        if (!ta) return;
+        const lines = ta.value.split('\n');
+        const start = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0);
+        const end = start + (lines[line - 1]?.length ?? 0);
+        ta.focus();
+        ta.setSelectionRange(start, end);
+        const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24;
+        ta.scrollTop = Math.max(0, (line - 3) * lh);
+    }
     // 입력·방식·위치가 바뀌면 이전 계획은 무효
-    useEffect(() => setPlan(null), [text, preamble, mode, anchorId, reg.draftHash]);
+    useEffect(() => setPlan(null), [text, deferredText, preamble, mode, anchorId, reg.draftHash]);
 
     const counts = useMemo(() => {
         const c: Record<string, number> = {};
@@ -83,6 +96,12 @@ export default function ImportTab() {
     async function readFile(f: File) {
         setMsg(null);
         const name = f.name.toLowerCase();
+        // 파일 크기를 먼저 본다 — HWPX·DOCX 20MB, TXT 5MB(브라우저가 멈추지 않게, 2026-11-15)
+        const tooBig = fileSizeProblem(name, f.size);
+        if (tooBig) {
+            setMsg({ tone: 'warning', text: tooBig });
+            return;
+        }
         if (name.endsWith('.hwp')) {
             // 옛 한글 형식은 서버에서 읽는다(7MB까지) — 결과는 HWPX·DOCX와 같은 줄·표 모양
             if (f.size > 7 * 1024 * 1024) {
@@ -110,14 +129,23 @@ export default function ImportTab() {
         }
         if (name.endsWith('.hwpx') || name.endsWith('.docx')) {
             const isDocx = name.endsWith('.docx');
+            setBusy(true);
             try {
-                const bytes = new Uint8Array(await f.arrayBuffer());
-                const r = isDocx ? readDocx(bytes) : readHwpx(bytes);
-                setText(r.text);
-                setTables(r.tables);
+                // 읽기 모듈은 파일을 열 때만 내려받는다(첫 화면 묶음을 가볍게)
+                const [{ HwpxReadError, readHwpx }, { DocxReadError, readDocx }] = await Promise.all([import('../../../lib/importHwpx'), import('../../../lib/importDocx')]);
+                try {
+                    const bytes = new Uint8Array(await f.arrayBuffer());
+                    const r = isDocx ? readDocx(bytes) : readHwpx(bytes);
+                    setText(r.text);
+                    setTables(r.tables);
+                } catch (e) {
+                    const known = e instanceof HwpxReadError || e instanceof DocxReadError;
+                    setMsg({ tone: 'error', text: known ? (e as Error).message : `${isDocx ? 'DOCX' : 'HWPX'}를 읽지 못했습니다. (${errorMessage(e)})` });
+                }
             } catch (e) {
-                const known = e instanceof HwpxReadError || e instanceof DocxReadError;
-                setMsg({ tone: 'error', text: known ? (e as Error).message : `${isDocx ? 'DOCX' : 'HWPX'}를 읽지 못했습니다. (${errorMessage(e)})` });
+                setMsg({ tone: 'error', text: `파일 읽기 기능을 불러오지 못했습니다. 새로고침 후 다시 시도하세요. (${errorMessage(e)})` });
+            } finally {
+                setBusy(false);
             }
             return;
         }
@@ -203,33 +231,60 @@ export default function ImportTab() {
                 </p>
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
-                    <textarea id="imp-text" className="input min-h-56 font-[inherit]" value={text} onChange={(e) => setText(e.target.value)} placeholder={'제1장 총칙\n제1조(목적) 이 규정은 …'} />
+                    {/* 파일을 끌어다 놓아도 연다 */}
+                    <div
+                        onDragOver={(e) => {
+                            if (!e.dataTransfer.types.includes('Files')) return;
+                            e.preventDefault();
+                            setDragOver(true);
+                        }}
+                        onDragLeave={() => setDragOver(false)}
+                        onDrop={(e) => {
+                            if (!e.dataTransfer.files.length) return;
+                            e.preventDefault();
+                            setDragOver(false);
+                            void readFile(e.dataTransfer.files[0]!);
+                        }}
+                        className={`rounded-xl ${dragOver ? 'ring-2 ring-primary-500 ring-offset-2 dark:ring-offset-surface-900' : ''}`}
+                    >
+                        <textarea
+                            ref={textRef}
+                            id="imp-text"
+                            className="input min-h-56 font-[inherit]"
+                            value={text}
+                            onChange={(e) => setText(e.target.value)}
+                            placeholder={'제1장 총칙\n제1조(목적) 이 규정은 …\n\n(파일을 여기로 끌어다 놓아도 됩니다)'}
+                        />
+                    </div>
                     <div className="flex flex-wrap items-center gap-3 text-sm">
                         {reg.practice && (
                             <button type="button" className="btn-primary btn-sm" onClick={() => setText(PRACTICE_SAMPLE)}>
                                 예문 넣기
                             </button>
                         )}
-                        <label className="btn-secondary btn-sm cursor-pointer">
+                        {/* 키보드로도 포커스 링이 보이도록 진짜 버튼이 숨긴 파일 칸을 연다 */}
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => fileRef.current?.click()}>
                             파일 열기
-                            <input
-                                type="file"
-                                accept=".txt,.hwpx,.hwp,.docx,.doc,text/plain"
-                                className="sr-only"
-                                onChange={(e) => {
-                                    const f = e.target.files?.[0];
-                                    e.target.value = ''; // 같은 파일을 다시 골라도 읽게
-                                    if (f) void readFile(f);
-                                }}
-                            />
-                        </label>
+                        </button>
+                        <input
+                            ref={fileRef}
+                            type="file"
+                            accept=".txt,.hwpx,.hwp,.docx,.doc,text/plain"
+                            hidden
+                            onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                e.target.value = ''; // 같은 파일을 다시 골라도 읽게
+                                if (f) void readFile(f);
+                            }}
+                        />
                         {aiCleanup && text.trim() && (
                             <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void cleanWithAi()}>
                                 <BusySpinner on={busy && !plan} />{busy && !plan ? 'AI가 정리하는 중…' : 'AI로 줄 정리'}
                             </button>
                         )}
                         {tables.length > 0 && <span className="badge-primary">표 {tables.length}개 읽음 — 원문의 [표 n] 줄 자리에 붙습니다</span>}
-                        <span className="text-surface-400 dark:text-surface-500">{text.length.toLocaleString()} / 300,000자</span>
+                        <span className="text-surface-500 dark:text-surface-400">{text.length.toLocaleString()} / 300,000자</span>
+                        {analyzing && <span className="text-surface-500 dark:text-surface-400" role="status">분석 중…</span>}
                     </div>
                     {cleanMsg && (
                         <Notice tone={cleanMsg.tone}>
@@ -273,7 +328,17 @@ export default function ImportTab() {
                             {parsed.issues.map((i, k) => (
                                 <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
                                     {i.level === 'error' ? '오류' : '경고'}
-                                    {'line' in i && i.line ? ` ${i.line}행` : ''}: {i.message}
+                                    {'line' in i && i.line ? (
+                                        <>
+                                            {' '}
+                                            <button type="button" className="font-semibold underline" onClick={() => jumpToLine(i.line!)} title="원문의 이 줄로 이동">
+                                                {i.line}행
+                                            </button>
+                                        </>
+                                    ) : (
+                                        ''
+                                    )}
+                                    : {i.message}
                                 </li>
                             ))}
                         </ul>
@@ -301,7 +366,7 @@ export default function ImportTab() {
                             </select>
                         </div>
                     </div>
-                    <button type="button" className="btn-primary mt-4" disabled={busy} onClick={() => void requestPlan()}>
+                    <button type="button" className="btn-primary mt-4" disabled={busy || analyzing} onClick={() => void requestPlan()}>
                         <BusySpinner on={busy && !plan} />{busy && !plan ? '계산 중…' : '기존 초안과 비교하기'}
                     </button>
                 </Card>
@@ -322,12 +387,18 @@ export default function ImportTab() {
                                 {changedItems.map((it) => {
                                     const a = (it.after ?? it.before)!;
                                     return (
-                                        <li key={it.articleId} className="flex items-start gap-2">
-                                            <span className={KIND_BADGE[it.status] ?? 'badge-neutral'}>{it.status}</span>
-                                            <span>
-                                                {a.type} {articleHead(a) || a.body.slice(0, 30)}
-                                                {it.fields.length > 0 && <span className="text-surface-400 dark:text-surface-500"> ({it.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
-                                            </span>
+                                        <li key={it.articleId}>
+                                            {/* 눌러서 전후 본문을 펼쳐 본다 — 바뀐 어절은 따로 강조(2026-11-15) */}
+                                            <details>
+                                                <summary className="flex cursor-pointer items-start gap-2">
+                                                    <span className={KIND_BADGE[it.status] ?? 'badge-neutral'}>{it.status}</span>
+                                                    <span>
+                                                        {a.type} {articleHead(a) || a.body.slice(0, 30)}
+                                                        {it.fields.length > 0 && <span className="text-surface-500 dark:text-surface-400"> ({it.fields.map((f) => FIELD_LABEL[f]).join('·')})</span>}
+                                                    </span>
+                                                </summary>
+                                                <BeforeAfter before={articleText(it.before)} after={articleText(it.after)} />
+                                            </details>
                                         </li>
                                     );
                                 })}

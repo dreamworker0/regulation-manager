@@ -15,7 +15,8 @@
  *   → setCustomClaims 트리거가 클레임을 맞추고, 규정 편집자 목록에서도 뺀다.
  * - 안내 재발송: sendApprovalEmail, sendManualApprovalAlimtalk / 초대 코드 재발급: regenerateInviteCode
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { mapLimit } from '../../lib/concurrency';
 import {
     collection,
     deleteField,
@@ -61,6 +62,9 @@ async function fetchOrgs(status: 'approved' | 'deleted'): Promise<OrgRow[]> {
     return s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<OrgRow, 'id'>) })).reverse();
 }
 
+/** 기관별 사람 수를 한꺼번에 세지 않고 몇 개씩 — 기관이 수백 곳이면 동시 요청 수백 개가 됐다(2026-11-15) */
+const COUNT_CONCURRENCY = 8;
+
 async function countMembers(orgId: string) {
     return (await getCountFromServer(query(collection(db, 'users'), where('organizationId', '==', orgId)))).data().count;
 }
@@ -81,7 +85,8 @@ function OrgCard({
     org: OrgRow;
     memberCount: number;
     tab: Tab;
-    onChanged: () => void;
+    /** 바뀐 기관 — 그 기관의 사람 수만 다시 센다 */
+    onChanged: (orgId: string) => void;
     setFlash: (f: { tone: 'success' | 'error' | 'warning'; text: string }) => void;
 }) {
     const { user } = useAuth();
@@ -110,7 +115,7 @@ function OrgCard({
         try {
             await fn();
             setFlash({ tone: 'success', text: ok });
-            if (reload) onChanged();
+            if (reload) onChanged(org.id);
         } catch (e) {
             setFlash({ tone: 'error', text: errorMessage(e) });
         } finally {
@@ -326,11 +331,17 @@ export default function OrgManagementPage() {
     const [error, setError] = useState('');
     const [flash, setFlash] = useState<{ tone: 'success' | 'error' | 'warning'; text: string } | null>(null);
 
-    const load = useCallback(async () => {
+    // changedOrgId가 있으면 그 기관만 다시 세고, 나머지는 이미 센 값을 쓴다(목록에 새로 나온 기관은 센다)
+    const countsRef = useRef<Record<string, number>>({});
+    const load = useCallback(async (changedOrgId?: string) => {
         setError('');
         try {
             const [a, d] = await Promise.all([fetchOrgs('approved'), fetchOrgs('deleted')]);
-            const c = Object.fromEntries(await Promise.all([...a, ...d].map(async (o) => [o.id, await countMembers(o.id)] as const)));
+            const known = countsRef.current;
+            const need = [...a, ...d].filter((o) => o.id === changedOrgId || known[o.id] === undefined);
+            const fresh = Object.fromEntries(await mapLimit(need, COUNT_CONCURRENCY, async (o) => [o.id, await countMembers(o.id)] as const));
+            const c = { ...known, ...fresh };
+            countsRef.current = c;
             setApproved(a);
             setDeleted(d);
             setCounts(c);
@@ -373,7 +384,7 @@ export default function OrgManagementPage() {
                 title="기관 관리"
                 subtitle="승인된 기관과 소속 사용자를 관리합니다. 미활성 기관은 승인됐지만 아직 아무도 합류하지 않은 기관입니다."
                 actions={
-                    <button type="button" className="btn-secondary" onClick={() => void load()}>
+                    <button type="button" className="btn-secondary" onClick={() => { countsRef.current = {}; void load(); }}>
                         새로고침
                     </button>
                 }
@@ -406,7 +417,7 @@ export default function OrgManagementPage() {
             ) : (
                 <div className="space-y-3" role="tabpanel">
                     {shown.map((o) => (
-                        <OrgCard key={o.id} org={o} memberCount={counts[o.id] ?? 0} tab={tab} onChanged={() => void load()} setFlash={setFlash} />
+                        <OrgCard key={o.id} org={o} memberCount={counts[o.id] ?? 0} tab={tab} onChanged={(id) => void load(id)} setFlash={setFlash} />
                     ))}
                 </div>
             )}

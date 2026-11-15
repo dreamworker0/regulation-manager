@@ -23,7 +23,7 @@ import { wrapCallableHandler, sanitizePromptValue } from "../../utils/helpers";
 import { MAX_BASE64_SIZE, getRateLimits } from "../../utils/constants";
 import { checkDailyOcrQuota, checkGlobalBudget } from "../../utils/rateLimit";
 import { writeAuditEntry } from "../../services/audit/writeAuditEntry";
-import { buildOcrPrompt, parseScreenResponse, isNonProfitDocument, type ScreenResult } from "../../services/orgVerification/documentScreen";
+import { buildOcrPrompt, parseScreenResponse, isAutoApprovable, SCREEN_AI_CONFIG, type ScreenResult } from "../../services/orgVerification/documentScreen";
 
 /** 화면(OrgApplicationList [AI 재분석])이 기관 문서의 aiVerifyDetail로 저장하는 모양 */
 interface OcrResult extends ScreenResult {
@@ -135,13 +135,15 @@ export const ocrDocument = onCall(
             {
                 mimeType: fileMimeType,
                 data: base64Data,
-            }
+            },
+            undefined,
+            { ...SCREEN_AI_CONFIG }
         );
 
         const screen = parseScreenResponse(text);
         const result: OcrResult = {
             ...screen,
-            aiVerified: isNonProfitDocument(screen.documentType) && screen.uniqueNumber != null,
+            aiVerified: isAutoApprovable(screen),
             raw: text,
         };
 

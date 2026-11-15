@@ -9,10 +9,12 @@
  * |---|---|
  * | 첫 확정(제정·기준본 이관) | 자동 연혁 없음. 원문에서 가져온 연혁은 유지 |
  * | 신설 | `<신설 …>` — 상위 조문이 같은 커밋에서 함께 신설됐으면 생략 |
- * | 본문·비고·번호·구분·부모 변경 | `<개정 …>` |
+ * | 본문·비고·번호·구분 변경 | `<개정 …>` |
+ * | 상위 편제(장·절)만 바뀜 | 연혁 없음 — 장·절 신설·통폐합으로 조문이 옮겨 갔을 뿐 조문 자체는 그대로다(2026-11-15) |
  * | 제목만 변경 | `[제목개정 …]` (별도 줄) |
  * | 수동 전문개정 | `[전문개정 …]` (별도 줄), 그 커밋의 일반 개정은 생략. 조문 자체 변경이 없어도 표시 |
- * | 삭제 | `제7조 삭제 <…>` 행을 원래 자리에 표시 — 상위가 같은 커밋에서 함께 삭제됐으면 생략 |
+ * | 삭제 | `제7조 삭제 <…>` 행을 원래 자리에 표시 — 상위가 같은 커밋에서 함께 삭제됐으면 생략,
+ * |      | 대상 버전에 같은 자리·같은 번호의 조문이 새로 있으면 생략(삭제 뒤 같은 번호로 다시 만든 경우) |
  * | 이동·단순 정정 | 연혁 없음 |
  *
  * 같은 유형은 날짜를 중복 없이 묶는다: `<개정 2020. 1. 1., 2023. 5. 1.>`
@@ -26,6 +28,7 @@ import type { Article } from './types';
 import type { ChangeKind } from './diff';
 import type { MeaningField } from './types';
 import { compareOrderId } from './hash';
+import { compactNumber } from './numbering';
 import { formatHistoryTag, type HistoryKind } from './originalHistory';
 import { formatLawDate, isValidDate } from './dates';
 import { parseRichNote, serializeRichNote } from './richNote';
@@ -177,22 +180,56 @@ function formatEvents(events: readonly HistoryEvent[]): { inline: string; block:
     return { inline: render(INLINE_KINDS), block: render(BLOCK_KINDS) };
 }
 
-function isSpecial(sources: HistorySources, commitId: string, articleId: string) {
-    return (sources.specialHistory ?? []).some((s) => s.commitId === commitId && s.articleId === articleId && s.type === '전문개정');
+/**
+ * 연혁 계산용 색인 — 커밋 배열을 한 번만 훑어 Map·Set으로 만든다(2026-11-15).
+ * 예전에는 조문마다 모든 커밋의 변경 목록을 선형 탐색해(조문 N × 커밋 C × 변경 M) 큰 규정에서 느렸다.
+ */
+interface HistoryIndex {
+    /** 커밋 순번(upto 안의 위치)별 articleId → 변경 */
+    changes: Map<string, CommitChange>[];
+    /** 커밋별 그 커밋에서 신설·삭제된 조항ID */
+    added: Set<string>[];
+    deleted: Set<string>[];
+    /** 커밋별 보존 연혁 */
+    preserved: (Readonly<Record<string, string>> | undefined)[];
+    /** `${commitId}\u0000${articleId}` — 수동 전문개정 */
+    special: Set<string>;
 }
 
+function indexHistory(sources: HistorySources, upto: readonly CommitRecord[]): HistoryIndex {
+    const preservedBy = new Map<string, Readonly<Record<string, string>>>();
+    for (const p of sources.preservedHistory ?? []) if (!preservedBy.has(p.commitId)) preservedBy.set(p.commitId, p.entries);
+    const special = new Set<string>();
+    for (const s of sources.specialHistory ?? []) if (s.type === '전문개정') special.add(`${s.commitId}\u0000${s.articleId}`);
+    const changes: Map<string, CommitChange>[] = [];
+    const added: Set<string>[] = [];
+    const deleted: Set<string>[] = [];
+    for (const c of upto) {
+        const m = new Map<string, CommitChange>();
+        const a = new Set<string>();
+        const d = new Set<string>();
+        for (const ch of c.changes) {
+            if (!m.has(ch.articleId)) m.set(ch.articleId, ch); // 예전 find와 같게 첫 변경을 쓴다
+            if (ch.kind === '신설') a.add(ch.articleId);
+            else if (ch.kind === '삭제') d.add(ch.articleId);
+        }
+        changes.push(m);
+        added.push(a);
+        deleted.push(d);
+    }
+    return { changes, added, deleted, preserved: upto.map((c) => preservedBy.get(c.id)), special };
+}
+
+/** 상위 편제(장·절)만 바뀐 수정인가 — 이때는 개정 연혁을 붙이지 않는다 */
+const parentOnly = (fields: readonly MeaningField[]) => fields.length > 0 && fields.every((f) => f === 'parent');
+
 /** 한 조항의 연혁 사건 (대상 커밋까지) */
-function historyEventsFor(
-    sources: HistorySources,
-    upto: readonly CommitRecord[],
-    articleId: string,
-    rowNote: string,
-): HistoryEvent[] {
+function historyEventsFor(idx: HistoryIndex, upto: readonly CommitRecord[], articleId: string, rowNote: string): HistoryEvent[] {
     // 가장 최근 보존 연혁
     let preservedIdx = -1;
     let preservedText = '';
-    upto.forEach((c, i) => {
-        const p = (sources.preservedHistory ?? []).find((x) => x.commitId === c.id)?.entries[articleId];
+    idx.preserved.forEach((entries, i) => {
+        const p = entries?.[articleId];
         if (p !== undefined) {
             preservedIdx = i;
             preservedText = p;
@@ -210,17 +247,18 @@ function historyEventsFor(
     upto.forEach((c, i) => {
         if (i === 0 || i <= preservedIdx) return; // 첫 확정은 자동 연혁 없음, 보존 연혁에 이미 포함
         const date = c.approved;
-        if (isSpecial(sources, c.id, articleId)) {
+        if (idx.special.has(`${c.id}\u0000${articleId}`)) {
             events.push({ kind: '전문개정', date });
             return; // 그 커밋의 일반 개정 표기는 생략
         }
-        const ch = c.changes.find((x) => x.articleId === articleId);
+        const ch = idx.changes[i]!.get(articleId);
         if (!ch) return;
         if (ch.kind === '신설') {
             const parent = ch.after?.parent;
-            const parentAdded = parent && c.changes.some((x) => x.articleId === parent && x.kind === '신설');
+            const parentAdded = parent && idx.added[i]!.has(parent);
             if (!parentAdded) events.push({ kind: '신설', date });
         } else if (ch.kind === '수정') {
+            if (parentOnly(ch.fields)) return; // 장·절 개편으로 옮겨 갔을 뿐 — 연혁 없음
             const titleOnly = ch.fields.length === 1 && ch.fields[0] === 'title';
             events.push({ kind: titleOnly ? '제목개정' : '개정', date });
         }
@@ -241,12 +279,16 @@ export function buildVersionView(sources: HistorySources, commitId: string | nul
     const target = commits[targetIdx]!;
     const upto = commits.slice(0, targetIdx + 1);
 
+    const idx = indexHistory(sources, upto);
     const current = applyCorrections(target, sources.corrections).sort(compareOrderId);
     const rows: DisplayRow[] = current.map((a) => {
-        const h = formatEvents(historyEventsFor(sources, upto, a.id, a.note));
+        const h = formatEvents(historyEventsFor(idx, upto, a.id, a.note));
         return { ...a, inlineHistory: h.inline, blockHistory: h.block, deleted: false };
     });
     const presentIds = new Set(current.map((a) => a.id));
+    // 대상 버전에 있는 (상위·구분·번호) — 삭제한 번호로 새 조문을 만들었으면 삭제 행을 함께 보이지 않는다
+    const slotKey = (a: Pick<Article, 'parent' | 'type' | 'number'>) => `${a.parent}\u0000${a.type}\u0000${compactNumber(a.number)}`;
+    const presentSlots = new Set(current.filter((a) => a.number.trim()).map(slotKey));
 
     // 삭제 행: 커밋마다, 삭제 직전 스냅샷 순서에서 "뒤따르던 조문" 중 대상 버전에 남아 있는 첫 조문 앞에 둔다
     interface Marker {
@@ -256,6 +298,10 @@ export function buildVersionView(sources: HistorySources, commitId: string | nul
     }
     const markers = new Map<string, Marker>();
     upto.forEach((c, i) => {
+        if (!c.changes.some((ch) => ch.kind === '삭제')) {
+            for (const ch of c.changes) if (ch.kind === '신설' || ch.kind === '기준본 이관') markers.delete(ch.articleId);
+            return;
+        }
         const prev = i > 0 ? [...commits[i - 1]!.snapshot].sort(compareOrderId) : [];
         const prevIdx = new Map(prev.map((a, k) => [a.id, k]));
         for (const ch of c.changes) {
@@ -265,7 +311,9 @@ export function buildVersionView(sources: HistorySources, commitId: string | nul
             }
             if (ch.kind !== '삭제' || !ch.before) continue;
             const b = ch.before;
-            if (b.parent && c.changes.some((x) => x.articleId === b.parent && x.kind === '삭제')) continue;
+            if (b.parent && idx.deleted[i]!.has(b.parent)) continue;
+            // 삭제한 번호로 대상 버전에 새 조문이 있으면 "제N조 삭제" 행을 나란히 두지 않는다
+            if (b.number.trim() && presentSlots.has(slotKey(b))) continue;
             const start = prevIdx.get(b.id);
             let anchor: string | null = null;
             if (start !== undefined) {

@@ -7,7 +7,18 @@ import { db } from "../core/firebase";
 const CACHE_MS = 24 * 3600 * 1000;
 const memo = new Map<string, { at: number; value: unknown }>();
 
-export async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+/** 같은 키를 동시에 여러 번 물으면 법제처에는 한 번만 묻는다(병렬 조회 중 같은 법령 공유) */
+const inflight = new Map<string, Promise<unknown>>();
+
+export function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const running = inflight.get(key);
+    if (running) return running as Promise<T>;
+    const p = cachedOnce(key, load).finally(() => inflight.delete(key));
+    inflight.set(key, p);
+    return p;
+}
+
+async function cachedOnce<T>(key: string, load: () => Promise<T>): Promise<T> {
     const now = Date.now();
     const m = memo.get(key);
     if (m && now - m.at < CACHE_MS) return m.value as T;
@@ -15,9 +26,14 @@ export async function cached<T>(key: string, load: () => Promise<T>): Promise<T>
     const snap = await ref.get();
     const exp = snap.get("expiresAt") as { toMillis?: () => number } | undefined;
     if (snap.exists && exp?.toMillis && exp.toMillis() > now) {
-        const value = JSON.parse(String(snap.get("value"))) as T;
-        memo.set(key, { at: now, value });
-        return value;
+        // 저장된 값이 깨졌으면 없는 것으로 보고 다시 묻는다(예외로 점검 전체를 실패시키지 않게, 2026-11-15)
+        try {
+            const value = JSON.parse(String(snap.get("value"))) as T;
+            memo.set(key, { at: now, value });
+            return value;
+        } catch {
+            /* 아래에서 새로 읽어 덮어쓴다 */
+        }
     }
     const value = await load();
     memo.set(key, { at: now, value });

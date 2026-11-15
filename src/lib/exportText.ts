@@ -41,7 +41,7 @@ export function regulationTxt(name: string, commit: Commit, rows: DisplayArticle
             for (const [i, t] of note.value.tables.entries()) {
                 out.push(`${pad}[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, ...tableLines(t).map((l) => pad + l));
             }
-        }
+        } else if (a.note) out.push(pad + a.note); // 깨진 리치 비고도 원문 그대로
     }
     return out.join('\r\n') + '\r\n';
 }
@@ -85,6 +85,7 @@ export function regulationMd(name: string, commit: Commit, rows: DisplayArticle[
         }
         if (a.blockHistory) out.push(`*${mdText(a.blockHistory)}*`, '');
         const note = parseRichNote(a.note);
+        if (!note.ok && a.note) out.push(`> ${mdText(a.note)}`, ''); // 깨진 리치 비고도 원문 그대로
         if (note.ok) {
             if (note.value.plainNote) out.push(`> ${mdText(note.value.plainNote)}`, '');
             for (const [i, t] of note.value.tables.entries()) {
@@ -96,7 +97,18 @@ export function regulationMd(name: string, commit: Commit, rows: DisplayArticle[
 }
 
 export function htmlText(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+/**
+ * 로고 <img> — data:image/png·jpeg Base64만 넣는다(2026-11-15). 저장된 값이 다른 스킴(javascript: 등)이거나
+ * 따옴표가 섞여 있으면 HTML 파일에 넣지 않는다.
+ */
+export function logoImg(branding: Branding | undefined, maxHeight: number, maxWidth: number): string {
+    const logo = branding?.logo;
+    if (!logo || !/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(logo.dataUrl)) return '';
+    const s = printSize(logo, maxHeight, maxWidth);
+    return `<img src="${logo.dataUrl}" width="${s.width}" height="${s.height}" alt="${htmlText(branding?.orgName ?? '')} 로고">`;
 }
 
 function htmlTable(t: RichTable, i: number): string {
@@ -130,15 +142,14 @@ export function regulationHtml(name: string, commit: Commit, rows: DisplayArticl
         }
         if (a.blockHistory) body.push(`<p class="hist l${level}">${htmlText(a.blockHistory)}</p>`);
         const note = parseRichNote(a.note);
+        // 깨진 리치 비고도 원문 그대로
+        if (!note.ok && a.note) body.push(`<p class="note">${htmlText(a.note).replace(/\n/g, '<br>')}</p>`);
         if (note.ok) {
             if (note.value.plainNote) body.push(`<p class="note">${htmlText(note.value.plainNote).replace(/\n/g, '<br>')}</p>`);
             note.value.tables.forEach((t, i) => body.push(htmlTable(t, i)));
         }
     }
-    const logo = branding?.logo ? (() => {
-        const s = printSize(branding.logo, 40, 160);
-        return `<img src="${branding.logo.dataUrl}" width="${s.width}" height="${s.height}" alt="${htmlText(branding.orgName)} 로고">`;
-    })() : '';
+    const logo = logoImg(branding, 40, 160);
     const header = branding?.orgName ? `<header>${logo}<span>${htmlText(branding.orgName)}</span></header>` : '';
     return `<!doctype html>
 <html lang="ko">
@@ -234,12 +245,7 @@ export function comparisonHtml(o: ComparisonText, branding?: Branding): string {
     const rows = o.groups
         .map((g) => `<tr><td>${cell(g.before, 'before')}</td><td>${cell(g.after, 'after')}</td><td>${htmlText(g.summary)}</td></tr>`)
         .join('\n');
-    const logo = branding?.logo
-        ? (() => {
-              const s = printSize(branding.logo, 40, 160);
-              return `<img src="${branding.logo.dataUrl}" width="${s.width}" height="${s.height}" alt="${htmlText(branding.orgName)} 로고">`;
-          })()
-        : '';
+    const logo = logoImg(branding, 40, 160);
     const header = branding?.orgName ? `<header>${logo}<span>${htmlText(branding.orgName)}</span></header>` : '';
     return `<!doctype html>
 <html lang="ko">

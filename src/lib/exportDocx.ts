@@ -44,6 +44,8 @@ function brandingHeaders(d: Docx, b: Branding | undefined) {
 
 const INDENT_TWIP: Record<string, number> = { 항: 400, 호: 800, 목: 1200 };
 const FONT = '맑은 고딕';
+/** A4 용지(twips) — 국내 표준. 가로 쪽은 orientation으로 돌린다 */
+const A4 = { width: 11906, height: 16838 } as const;
 
 function save(blob: Blob, name: string) {
     const url = URL.createObjectURL(blob);
@@ -131,9 +133,13 @@ export async function buildRegulationDocx(regulationName: string, commit: Commit
                 children.push(new d.Paragraph({ children: [new d.TextRun({ text: `[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, bold: true, font: FONT })] }));
                 children.push(await tableFrom(t));
             }
+        } else if (a.note) {
+            // 깨진 리치 비고도 버리지 않고 원문 그대로 남긴다
+            children.push(new d.Paragraph({ children: [new d.TextRun({ text: a.note, size: 20, color: '555555', font: FONT })] }));
         }
     }
-    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, branding), children }] });
+    // 용지는 A4(11906×16838 twips)로 적어 둔다 — 라이브러리 기본값에 기대지 않는다
+    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, branding), properties: { page: { size: { width: A4.width, height: A4.height } } }, children }] });
     return { blob: await d.Packer.toBlob(doc), name: regulationFileName(regulationName, commit.version, commit.effective) };
 }
 
@@ -155,8 +161,9 @@ export async function downloadComparisonDocx(opts: ComparisonDocxInput) {
 /** 신구조문대비표 DOCX(가로) — 내려받기와 Google 문서로 열기가 같이 쓴다 */
 export async function buildComparisonDocx(opts: ComparisonDocxInput): Promise<{ blob: Blob; name: string }> {
     const d = await import('docx');
-    const cellText = (lines: { text: string; indent: number }[]) =>
-        lines.map((l) => new d.Paragraph({ indent: { left: l.indent * 300 }, children: [new d.TextRun({ text: l.text, font: FONT, size: 20 })] }));
+    const cellText = (lines: { text: string; indent: number; changed: boolean }[]) =>
+        // 바뀐 줄은 굵게 — 화면·HTML의 색 구분을 인쇄물에서도 알아보게(2026-11-15)
+        lines.map((l) => new d.Paragraph({ indent: { left: l.indent * 300 }, children: [new d.TextRun({ text: l.text, font: FONT, size: 20, bold: l.changed })] }));
     const headerCell = (t: string) =>
         new d.TableCell({ shading: { fill: 'EEF2F7', type: d.ShadingType.CLEAR, color: 'auto' }, children: [new d.Paragraph({ alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ text: t, bold: true, font: FONT })] })] });
     const table = new d.Table({
@@ -183,7 +190,7 @@ export async function buildComparisonDocx(opts: ComparisonDocxInput): Promise<{ 
         new d.Paragraph({ text: '' }),
         table,
     ];
-    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, opts.branding), properties: { page: { size: { orientation: d.PageOrientation.LANDSCAPE } } }, children }] });
+    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, opts.branding), properties: { page: { size: { width: A4.width, height: A4.height, orientation: d.PageOrientation.LANDSCAPE } } }, children }] });
     return { blob: await d.Packer.toBlob(doc), name: comparisonFileName(opts.regulationName, opts.baseLabel, opts.targetLabel) };
 }
 

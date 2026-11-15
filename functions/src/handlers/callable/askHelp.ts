@@ -11,6 +11,7 @@ import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { GEMINI_API_KEY } from "../../core/params";
 import { generateAiContent } from "../../core/gemini";
 import { checkGlobalBudget, checkRateLimitByUid } from "../../utils/rateLimit";
+import { actorOf, requireActiveMember } from "../../regulation/access";
 import { log } from "../../utils/helpers";
 import { HELP_GUIDE, HELP_SECTIONS } from "../../../../shared/help/guide";
 
@@ -94,6 +95,10 @@ export const askHelp = onCall(
         const token = request.auth.token as { orgId?: unknown; role?: unknown };
         if (!(typeof token.orgId === "string" && token.orgId) && token.role !== "superAdmin") {
             throw new HttpsError("permission-denied", "기관에 가입한 뒤 사용할 수 있습니다.");
+        }
+        // 기관 직원은 지금도 활성인지 문서로 확인한다 — 비활성화 직후 옛 토큰으로 Gemini를 부르지 못하게(2026-11-15)
+        if (typeof token.orgId === "string" && token.orgId && token.role !== "superAdmin") {
+            await requireActiveMember(actorOf(request as CallableRequest<unknown>), token.orgId);
         }
         const question = typeof request.data?.question === "string" ? request.data.question.trim() : "";
         if (!question) throw new HttpsError("invalid-argument", "질문을 입력해 주세요.");

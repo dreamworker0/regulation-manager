@@ -237,14 +237,15 @@ describe('setCustomClaims — 기관을 떠나면 규정 편집자 목록에서 
     afterEach(() => jest.restoreAllMocks());
 
     it.each([
-        ['소속 기관이 비워짐', { role: 'employee', organizationId: 'orgA' }, { role: 'employee', organizationId: null }, 'orgA'],
-        ['다른 기관으로 옮김', { role: 'employee', organizationId: 'orgA' }, { role: 'employee', organizationId: 'orgB' }, 'orgA'],
-        ['비활성화', { role: 'employee', organizationId: 'orgA', status: 'active' }, { role: 'employee', organizationId: 'orgA', status: 'disabled' }, 'orgA'],
-        ['사용자 문서 삭제', { role: 'admin', organizationId: 'orgA' }, null, 'orgA'],
-    ])('%s → 이전 기관(%s)에서 정리', async (_label, before, after, orgId) => {
+        ['소속 기관이 비워짐', { role: 'employee', organizationId: 'orgA' }, { role: 'employee', organizationId: null }, 'orgA', false],
+        ['다른 기관으로 옮김', { role: 'employee', organizationId: 'orgA' }, { role: 'employee', organizationId: 'orgB' }, 'orgA', false],
+        // 일시 비활성화는 본인 연습용 규정을 남긴다(다시 활성화되면 이어서 쓴다, 2026-11-15)
+        ['비활성화', { role: 'employee', organizationId: 'orgA', status: 'active' }, { role: 'employee', organizationId: 'orgA', status: 'disabled' }, 'orgA', true],
+        ['사용자 문서 삭제', { role: 'admin', organizationId: 'orgA' }, null, 'orgA', false],
+    ])('%s → 이전 기관(%s)에서 정리', async (_label, before, after, orgId, keepOwnPractice) => {
         await run(before, after);
         expect(mockRemoveEditor).toHaveBeenCalledTimes(1);
-        expect(mockRemoveEditor).toHaveBeenCalledWith(orgId, 'u1');
+        expect(mockRemoveEditor).toHaveBeenCalledWith(orgId, 'u1', { keepOwnPractice });
     });
 
     it.each([
@@ -268,7 +269,7 @@ describe('setCustomClaims — 기관을 떠나면 규정 편집자 목록에서 
     it('Auth 계정이 없어 Claims가 실패해도 정리는 이미 끝나 있다', async () => {
         mockSetCustomUserClaims.mockRejectedValueOnce({ code: 'auth/user-not-found' });
         await run({ role: 'employee', organizationId: 'orgA' }, null);
-        expect(mockRemoveEditor).toHaveBeenCalledWith('orgA', 'u1');
+        expect(mockRemoveEditor).toHaveBeenCalledWith('orgA', 'u1', { keepOwnPractice: false });
     });
 
     describe('비활성 사용자 — 기관 권한 회수', () => {

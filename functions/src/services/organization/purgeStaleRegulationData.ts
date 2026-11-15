@@ -12,6 +12,7 @@
  * (Cloud Scheduler는 작업 3개까지 무료). 기관·규정마다 조회해 컬렉션 그룹 색인이 필요 없다.
  * 한 번에 MAX_DELETES개까지만 지우고 나머지는 다음 날 이어서 지운다(밀린 것이 많아도 시간 제한에 걸리지 않게).
  */
+import { mapLimit } from "../../utils/concurrency";
 import type { Firestore } from "firebase-admin/firestore";
 
 export const STALE_HOURS = 24;
@@ -21,6 +22,9 @@ const millis = (v: unknown): number | null => {
     const f = (v as { toMillis?: () => number } | undefined)?.toMillis;
     return typeof f === "function" ? f.call(v) : null;
 };
+
+/** 규정 동시 처리 수 */
+const STALE_CONCURRENCY = 6;
 
 export async function purgeStaleRegulationData(
     db: Firestore,
@@ -35,17 +39,27 @@ export async function purgeStaleRegulationData(
     let commits = 0;
     const budgetLeft = () => revisions + commits < MAX_DELETES;
 
+    // 규정은 몇 개씩 동시에 훑는다(기관·규정이 많으면 차례대로는 함수 제한 시간에 걸렸다, 2026-11-15).
+    // 지우는 수 상한(MAX_DELETES)은 함께 센다 — 동시에 도는 만큼 한도를 조금 넘을 수 있지만 다음 날 이어서 지운다
+    let more = false;
     const orgs = await db.collection("organizations").select().get();
     for (const org of orgs.docs) {
+        if (!budgetLeft()) return { revisions, commits, more: true };
         const regs = await org.ref.collection("regulations").select("draftRevId", "headCommitId").get();
-        for (const reg of regs.docs) {
-            if (!budgetLeft()) return { revisions, commits, more: true };
+        await mapLimit(regs.docs, STALE_CONCURRENCY, async (reg) => {
+            if (!budgetLeft()) {
+                more = true;
+                return;
+            }
             const draftRevId = reg.get("draftRevId");
             const headCommitId = reg.get("headCommitId");
 
             const revs = await reg.ref.collection("draftRevisions").where("createdAt", "<", new Date(cutoff)).get();
             for (const r of revs.docs) {
-                if (!budgetLeft()) return { revisions, commits, more: true };
+                if (!budgetLeft()) {
+                    more = true;
+                    return;
+                }
                 if (r.id === draftRevId || r.get("state") === "active") continue;
                 await db.recursiveDelete(r.ref); // 묶음(chunks)까지
                 revisions++;
@@ -53,12 +67,16 @@ export async function purgeStaleRegulationData(
 
             const failed = await reg.ref.collection("commits").where("status", "in", ["PREPARING", "FAILED"]).get();
             for (const c of failed.docs) {
-                if (!budgetLeft()) return { revisions, commits, more: true };
+                if (!budgetLeft()) {
+                    more = true;
+                    return;
+                }
                 if (c.id === headCommitId || !old(c.get("createdAt"))) continue;
                 await db.recursiveDelete(c.ref); // snapshotChunks·changeChunks까지
                 commits++;
             }
-        }
+        });
+        if (more) return { revisions, commits, more: true };
     }
     return { revisions, commits, more: false };
 }

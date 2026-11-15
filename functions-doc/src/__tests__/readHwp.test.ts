@@ -40,6 +40,19 @@ describe('hwpLimitPlan', () => {
 });
 
 describe('handleReadHwp', () => {
+    it('비활성 사용자·삭제된 기관은 한도를 세거나 파싱하기 전에 막는다', async () => {
+        const checkLimits = vi.fn().mockResolvedValue(undefined);
+        const parse = vi.fn(okParse);
+        await expect(handleReadHwp(AUTH, { file: b64(OLE) }, { checkLimits, parse, checkMember: vi.fn().mockResolvedValue('inactive') })).rejects.toMatchObject({ code: 'permission-denied' });
+        await expect(handleReadHwp(AUTH, { file: b64(OLE) }, { checkLimits, parse, checkMember: vi.fn().mockResolvedValue('orgDeleted') })).rejects.toMatchObject({ code: 'failed-precondition' });
+        await expect(handleReadHwp(AUTH, { file: b64(OLE) }, { checkLimits, parse, checkMember: vi.fn().mockRejectedValue(new Error('down')) })).rejects.toMatchObject({ code: 'unavailable' });
+        expect(checkLimits).not.toHaveBeenCalled();
+        expect(parse).not.toHaveBeenCalled();
+        const checkMember = vi.fn().mockResolvedValue('ok');
+        await expect(handleReadHwp(AUTH, { file: b64(OLE) }, { checkLimits, parse, checkMember })).resolves.toBeTruthy();
+        expect(checkMember).toHaveBeenCalledWith('u1', 'o1');
+    });
+
     it('정상 파일: 한도를 센 뒤 읽고, 기록에는 크기·개수만 남긴다', async () => {
         const logs: string[] = [];
         vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => void logs.push(a.join(' ')));

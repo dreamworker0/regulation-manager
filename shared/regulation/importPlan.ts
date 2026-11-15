@@ -105,6 +105,90 @@ export function mergeNotes(oldNote: string, newNote: string): string {
     });
 }
 
+/**
+ * 부칙 제목의 공포·시행 날짜 표기("<개정 2023. 3. 1.>", "<2023.3.1>")를 정규화한 식별값. 날짜가 없으면 ''.
+ */
+export function supplementKey(title: string): string {
+    const dates = [...title.matchAll(/(\d{4})\s*(?:[.\-/]|년)\s*(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})/g)].map(
+        (m) => `${m[1]}-${m[2]!.padStart(2, '0')}-${m[3]!.padStart(2, '0')}`,
+    );
+    return dates.join(',');
+}
+
+/**
+ * 입력 부칙의 경로를 날짜 표기로 다시 맞춘다(2026-11-15).
+ *
+ * 부칙 경로는 등장 순서(`부칙:부칙`, `부칙:부칙#2`)라, 개정 부칙 하나만 병합하면 첫 부칙(제정 부칙) 경로와 겹쳐
+ * 제정 부칙을 덮어썼다. 입력 부칙 제목에 날짜가 있으면
+ * - 같은 날짜의 기존 부칙이 있으면 그 경로로 맞추고,
+ * - 순서상 겹치는 기존 부칙이 다른 날짜를 달고 있으면 겹치지 않는 새 경로(`부칙:부칙#N`)로 옮겨 새 부칙으로 넣는다.
+ * 날짜가 없는 쪽이 있으면 예전처럼 순서로 맞춘다(제목을 고쳐 다시 가져오는 경우).
+ */
+function alignSupplementPaths(
+    incoming: readonly Article[],
+    inPaths: Map<string, string>,
+    base: readonly Article[],
+    basePaths: ReadonlyMap<string, string>,
+    isRoot: (a: Article) => boolean,
+): void {
+    const baseSupps = base.filter((b) => b.type === '부칙' && !b.parent);
+    if (!baseSupps.length) return;
+    const baseByPath = new Map(baseSupps.map((b) => [basePaths.get(b.id)!, b]));
+    const pathByKey = new Map<string, string>();
+    for (const b of baseSupps) {
+        const k = supplementKey(b.title);
+        if (k && !pathByKey.has(k)) pathByKey.set(k, basePaths.get(b.id)!);
+    }
+    const taken = new Set<string>([...baseByPath.keys(), ...incoming.filter((a) => a.type === '부칙' && isRoot(a)).map((a) => inPaths.get(a.id)!)]);
+    let fresh = baseSupps.length + 1;
+    const nextFresh = () => {
+        let p: string;
+        do p = `부칙:부칙#${fresh++}`;
+        while (taken.has(p));
+        taken.add(p);
+        return p;
+    };
+
+    const remap = new Map<string, { from: string; to: string }>(); // 입력 부칙 ID → 경로 바꿈
+    const claimed = new Set<string>();
+    for (const a of incoming) {
+        if (a.type !== '부칙' || !isRoot(a)) continue;
+        const k = supplementKey(a.title);
+        const from = inPaths.get(a.id)!;
+        if (!k) {
+            claimed.add(from);
+            continue;
+        }
+        let to = pathByKey.get(k);
+        if (to && claimed.has(to)) to = undefined;
+        if (!to) {
+            const atSame = baseByPath.get(from);
+            const sameKey = atSame ? supplementKey(atSame.title) : '';
+            to = atSame && sameKey && sameKey !== k ? nextFresh() : from;
+        }
+        claimed.add(to);
+        if (to !== from) remap.set(a.id, { from, to });
+    }
+    if (!remap.size) return;
+
+    const byId = new Map(incoming.map((a) => [a.id, a]));
+    const rootOf = (a: Article) => {
+        let cur = a;
+        const guard = new Set<string>();
+        while (!isRoot(cur) && !guard.has(cur.id)) {
+            guard.add(cur.id);
+            cur = byId.get(cur.parent) ?? cur;
+        }
+        return cur;
+    };
+    const next = new Map<string, string>();
+    for (const a of incoming) {
+        const r = remap.get(rootOf(a).id);
+        if (r) next.set(a.id, r.to + inPaths.get(a.id)!.slice(r.from.length));
+    }
+    for (const [id, p] of next) inPaths.set(id, p);
+}
+
 export async function newImportedId(draftHash: string, path: string): Promise<string> {
     return 'N-' + (await sha256Hex(`${draftHash}|${path}`)).slice(0, 18);
 }
@@ -183,6 +267,8 @@ export async function buildImportPlan(input: ImportPlanInput): Promise<ImportPla
     const incomingIds = new Set(incoming.map((a) => a.id));
     const isRoot = (a: Article) => !a.parent || !incomingIds.has(a.parent);
     const inPaths = buildPaths(incoming, anchorPath);
+    // 부칙은 순서가 아니라 공포·시행 날짜로 맞춘다 — 개정 부칙 병합이 제정 부칙을 덮지 않게(부분 입력이 아닐 때만)
+    if (!anchorId) alignSupplementPaths(incoming, inPaths, base, basePaths, isRoot);
 
     // 입력 안의 중복 경로
     const seenPath = new Map<string, string>();

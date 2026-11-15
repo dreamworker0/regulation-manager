@@ -5,6 +5,7 @@
  * 기간·종류·검색으로 좁히고, 점검 근거로 남기도록 CSV로 내려받을 수 있다.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { toCsv } from '../../lib/csv';
 import type { QueryDocumentSnapshot } from 'firebase/firestore';
 import {
     actionLabel,
@@ -41,11 +42,6 @@ const BADGE: Record<Exclude<AccessLogKind, 'all'>, string> = {
     login: 'badge-primary',
     change: 'badge-warning',
     read: 'badge-neutral',
-};
-
-const csvCell = (v: unknown) => {
-    const s = String(v ?? '');
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 export function AccessLogList({ orgId }: { orgId: string | null }) {
@@ -141,7 +137,7 @@ export function AccessLogList({ orgId }: { orgId: string | null }) {
             actionLabel(l),
             detailOf(l, nameOf),
         ]);
-        const text = '﻿' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
+        const text = toCsv([head, ...rows]); // 수식 주입 방어 포함(lib/csv)
         const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
         const a = document.createElement('a');
         a.href = url;
@@ -169,8 +165,9 @@ export function AccessLogList({ orgId }: { orgId: string | null }) {
                 </button>
             </div>
 
-            <SegmentTabs label="기간" tabs={DAYS.map((d) => ({ key: d.key, label: `최근 ${d.label}` }))} value={days} onChange={setDays} />
+            <SegmentTabs filter label="기간" tabs={DAYS.map((d) => ({ key: d.key, label: `최근 ${d.label}` }))} value={days} onChange={setDays} />
             <SegmentTabs
+                filter
                 label="기록 종류"
                 tabs={KINDS.map((k) => ({ key: k.key, label: logs ? `${k.label} ${counts[k.key]}` : k.label }))}
                 value={kind}

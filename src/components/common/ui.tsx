@@ -1,6 +1,7 @@
 /**
  * 공용 UI 조각 — 버튼·입력 스타일은 index.css의 컴포넌트 클래스(btn-primary, input, badge-*)를 쓴다.
  */
+import { rovingKeyDown } from '../../lib/rovingFocus';
 import { useEffect, useRef, type ReactNode } from 'react';
 
 /**
@@ -27,7 +28,9 @@ export function Modal({ labelledBy, onClose, children, className = '' }: { label
         return () => {
             dialog.removeEventListener('cancel', onCancel);
             if (dialog.open) dialog.close();
-            opener?.focus?.();
+            // 연 버튼이 그 사이 화면에서 사라졌으면(목록이 다시 그려짐 등) 본문으로 포커스를 돌린다(2026-11-15)
+            if (opener?.isConnected) opener.focus?.();
+            else (document.getElementById('main-content') ?? document.body).focus?.();
         };
     }, []);
 
@@ -117,19 +120,48 @@ export function SegmentTabs<K extends string>({
     value,
     onChange,
     label,
+    filter = false,
 }: {
     tabs: { key: K; label: ReactNode }[];
     value: K;
     onChange: (k: K) => void;
     label: string;
+    /** 탭 패널을 바꾸는 탭이 아니라 목록을 거르는 조건이면 true — role="group" + aria-pressed 토글 버튼으로 그린다 */
+    filter?: boolean;
 }) {
+    if (filter) {
+        return (
+            <div className="mb-4 flex gap-1 rounded-xl bg-surface-100 p-1 dark:bg-surface-800" role="group" aria-label={label}>
+                {tabs.map((t) => (
+                    <button
+                        key={t.key}
+                        type="button"
+                        aria-pressed={value === t.key}
+                        onClick={() => onChange(t.key)}
+                        className={`min-h-[44px] flex-1 rounded-lg px-2 text-sm font-medium ${
+                            value === t.key ? 'bg-white text-surface-900 shadow-sm dark:bg-surface-700 dark:text-white' : 'text-surface-500 hover:text-surface-800 dark:text-surface-400 dark:hover:text-surface-100'
+                        }`}
+                    >
+                        {t.label}
+                    </button>
+                ))}
+            </div>
+        );
+    }
     return (
-        <div className="mb-4 flex gap-1 rounded-xl bg-surface-100 p-1 dark:bg-surface-800" role="tablist" aria-label={label}>
+        <div
+            className="mb-4 flex gap-1 rounded-xl bg-surface-100 p-1 dark:bg-surface-800"
+            role="tablist"
+            aria-label={label}
+            onKeyDown={(e) => rovingKeyDown(e, tabs.map((t) => t.key), value, onChange)}
+        >
             {tabs.map((t) => (
                 <button
                     key={t.key}
                     type="button"
                     role="tab"
+                    data-roving
+                    tabIndex={value === t.key ? 0 : -1}
                     aria-selected={value === t.key}
                     onClick={() => onChange(t.key)}
                     className={`min-h-[44px] flex-1 rounded-lg px-2 text-sm font-medium ${

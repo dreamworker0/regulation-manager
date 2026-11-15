@@ -58,3 +58,21 @@ export function installPrintLightMode() {
     // 인쇄 전 상태를 기억하지 않고 저장된 설정으로 되돌린다 — 다른 코드가 먼저 dark를 떼어도 color-scheme이 남지 않게
     window.addEventListener('afterprint', () => applyTheme(readThemeMode()));
 }
+
+/**
+ * 지금 다크 모드인가 — <html class="dark">를 지켜본다(설정·시스템 변경·인쇄 전환 모두 따라간다).
+ * 차트처럼 CSS 클래스를 못 쓰는 곳의 색을 고를 때 쓴다(2026-11-15).
+ */
+export function useIsDark(): boolean {
+    const read = () => typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
+    const [dark, setDark] = useState(read);
+    useEffect(() => {
+        const ob = new MutationObserver(() => setDark(read()));
+        ob.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        return () => ob.disconnect();
+    }, []);
+    return dark;
+}
+
+/** 차트 축·범례 글자색 — 라이트 #6b7280(흰 바탕 4.8:1), 다크 #9ca3af */
+export const chartTextColor = (dark: boolean) => (dark ? '#9ca3af' : '#6b7280');

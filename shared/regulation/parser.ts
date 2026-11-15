@@ -17,10 +17,12 @@
 import type { Article, ArticleType } from './types';
 import { LIMITS, fmt } from './limits';
 import { extractTrailingHistory } from './originalHistory';
-import { serializeRichNote } from './richNote';
+import { parseRichNote, serializeRichNote, type RichTable } from './richNote';
 import { normalizeArticles } from './normalize';
-import { validateArticles } from './validate';
+import { duplicateMainArticleNumbers, validateArticles } from './validate';
 import { RegulationValidationError } from './errors';
+import { buildPaths } from './paths';
+import { attachTables, type AttachIssue } from './importTables';
 
 export const MAX_IMPORT_CHARS = 300_000;
 
@@ -39,7 +41,9 @@ export interface ParseIssue {
         | 'TABLE_LIKE_TEXT'
         | 'ANNEX_TABLE_NOT_PRESERVED'
         | 'DUPLICATE_PATH'
-        | 'VALIDATION';
+        | 'DUPLICATE_ARTICLE_NUMBER'
+        | 'VALIDATION'
+        | AttachIssue['code'];
     message: string;
     /** 1부터 시작하는 원문 줄 번호 */
     line?: number;
@@ -54,6 +58,11 @@ export interface ParseOptions {
      * - `keep`: `기타` 항목 하나로 맨 앞에 보존한다
      */
     preamble?: 'error' | 'exclude' | 'keep';
+    /**
+     * 파일에서 읽은 표 — 원문의 "[표 n]" 줄 자리 조문에 붙인다. 원문 연혁 분리·검증보다 **먼저** 붙여서,
+     * 조문 끝이 "…<개정 2023. 5. 1.>\n[표 1]"이어도 표 줄을 뺀 뒤 연혁이 제대로 떨어지게 한다(2026-11-15).
+     */
+    tables?: readonly RichTable[];
 }
 
 export interface ParseResult {
@@ -81,8 +90,12 @@ const RE = {
     // 별지 1의2 / 별지 제1호 서식 / 별지 제1호의2 서식(법령식 — '호' 뒤에 '의N') 모두 번호로 잡는다
     form: /^[<\[]?\s*(별지\s*(?:제\s*)?\d+(?:\s*호)?(?:\s*의\s*\d+)?(?:\s*호)?(?:\s*서식)?)\s*[>\]]?\s*(.*)$/,
     annex: /^\[?\s*(별표\s*\d+(?:\s*의\s*\d+)?)\s*\]?\s*(.*)$/,
-    // 번호 뒤에 조사("제5조의", "제5조에")가 붙으면 조문 인용이지 새 조가 아니다
-    article: /^(제\s*\d+\s*조(?:\s*의\s*\d+)?)(?=\s|\(|$)\s*(?:\(([^)]*)\))?\s*(.*)$/,
+    // 번호 없는 하나뿐인 별표·별지 — 본문 속 "별표에 따른…"과 헷갈리지 않게 대괄호로 감싼 경우만(2026-11-15)
+    formBare: /^\[\s*(별지(?:\s*서식)?)\s*\]\s*(.*)$/,
+    annexBare: /^\[\s*(별표)\s*\]\s*(.*)$/,
+    // 번호 뒤에 조사("제5조의", "제5조에")가 붙으면 조문 인용이지 새 조가 아니다.
+    // 제목은 (목적)·【목적】·[목적] 모두 받고, 괄호 안 괄호(휴직(육아휴직 등))는 splitArticleTitle이 짝을 맞춰 자른다
+    article: /^(제\s*\d+\s*조(?:\s*의\s*\d+)?)(?=\s|\(|【|\[|$)\s*(.*)$/,
     paragraph: new RegExp(`^(${CIRCLED}|\\(\\d+\\))\\s*(.*)$`),
     // 가지 호(1의2.)도 호다 — 예전에는 앞 호의 본문 끝에 붙어 버렸다(2026-11-14)
     item: /^(\d+(?:\s*의\s*\d+)?\s*[.)．])\s*(.*)$/,
@@ -91,6 +104,40 @@ const RE = {
 };
 
 const stripParens = (s: string) => s.trim().replace(/^\((.*)\)$/, '$1').trim();
+
+const TITLE_CLOSE: Record<string, string> = { '(': ')', '【': '】', '[': ']' };
+
+/**
+ * 조 번호 뒤 문자열 → [제목, 나머지]. 제목 괄호가 없으면 제목은 undefined.
+ * 여는 괄호와 짝이 맞는 닫는 괄호까지를 제목으로 본다 — "(휴직(육아휴직 등))"처럼 안에 괄호가 있어도 된다.
+ * "[표 1]"·"[별표 …]"는 제목이 아니다(표 표시·별표 인용).
+ */
+export function splitArticleTitle(rest: string): [string | undefined, string] {
+    const open = rest[0];
+    const close = open ? TITLE_CLOSE[open] : undefined;
+    if (!open || !close) return [undefined, rest];
+    if (open === '[' && /^\[\s*(?:표|별표|별지)/.test(rest)) return [undefined, rest];
+    let depth = 0;
+    for (let i = 0; i < rest.length; i++) {
+        const ch = rest[i];
+        if (ch === open) depth++;
+        else if (ch === close) {
+            depth--;
+            if (depth === 0) return [rest.slice(1, i), rest.slice(i + 1).trim()];
+        }
+    }
+    // 괄호가 닫히지 않았다 — 소괄호면 예전처럼 첫 ')'까지만(그것도 없으면 제목 없음)
+    if (open === '(') {
+        const end = rest.indexOf(')');
+        if (end > 0) return [rest.slice(1, end), rest.slice(end + 1).trim()];
+    }
+    return [undefined, rest];
+}
+
+/** 원문자 바로 뒤(띄어 쓰지 않고)에 붙은 조사·기호 — 이것이 오면 본문 속 인용이다("②의 시설", "②에 따라") */
+const CITED_AFTER = /^(?:의|에|와|과|및|을|를|은|는|이|가|으로|로|·|,|\)|부터|까지)/;
+/** 새 항 앞의 문장 끝 — 마침표·"다"·닫는 괄호(연혁 꼬리표 등) */
+const SENTENCE_END = /[.다)>\]」』】〉]$/;
 
 export function preprocess(text: string): string {
     return text
@@ -111,7 +158,15 @@ function splitInlineParagraphs(rest: string): [string, string][] | null {
     for (;;) {
         if (num + 1 > 35) break;
         const next = circledChar(num + 1);
-        const idx = rest.indexOf(` ${next}`, cursor);
+        // 다음 번호가 '문장이 끝난 뒤' 나오고 조사가 붙지 않았을 때만 새 항으로 본다 —
+        // "별표 ① 또는 ②의 시설" 같은 본문 속 인용을 항으로 쪼개지 않게(2026-11-15)
+        let idx = rest.indexOf(` ${next}`, cursor);
+        while (idx >= 0) {
+            const before = rest.slice(cursor, idx).trim();
+            const after = rest.slice(idx + 1 + next.length);
+            if (SENTENCE_END.test(before) && !CITED_AFTER.test(after)) break;
+            idx = rest.indexOf(` ${next}`, idx + 1);
+        }
         if (idx < 0) break;
         parts.push([label, rest.slice(cursor, idx).trim()]);
         label = next;
@@ -202,18 +257,24 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             chapter = section = supplement = '';
             resetBelowTop();
             form = id;
-        } else if ((m = l.match(RE.annex))) {
+        } else if ((m = l.match(RE.formBare))) {
+            const id = add('별표', m[1]!.replace(/\s/g, ''), m[2]!, '', '', ln);
+            chapter = section = supplement = '';
+            resetBelowTop();
+            form = id;
+        } else if ((m = l.match(RE.annex)) || (m = l.match(RE.annexBare))) {
             const id = add('별표', m[1]!.replace(/\s/g, ''), m[2]!, '', '', ln);
             chapter = section = supplement = '';
             resetBelowTop();
             annex = id;
             warn('ANNEX_TABLE_NOT_PRESERVED', '텍스트로는 별표의 표 모양이 남지 않고 칸 내용이 줄글로 들어갑니다. 표가 있으면 HWP·HWPX·DOCX 파일로 여세요.', ln, id);
-        } else if ((m = l.match(RE.article)) && !(supplement && m[2] === undefined && m[3] && !/^삭제/.test(m[3]))) {
+        } else if ((m = l.match(RE.article)) && isArticleLine(m[2]!, supplement)) {
             // 부칙 안에서 제목 괄호 없이 "제5조 및 제6조는…"으로 시작하는 줄은 본문 인용으로 본다
+            const [title, afterTitle] = splitArticleTitle(m[2]!);
             const parent = section || chapter || supplement;
-            article = add('조', m[1]!.replace(/\s/g, ''), m[2] ?? '', '', parent, ln);
+            article = add('조', m[1]!.replace(/\s/g, ''), title ?? '', '', parent, ln);
             paragraph = item = form = annex = '';
-            const rest = m[3] ?? '';
+            const rest = afterTitle;
             const inline = splitInlineParagraphs(rest);
             if (inline) {
                 for (const [label, body] of inline) {
@@ -265,16 +326,40 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
         }
     }
 
-    // 원문 연혁 분리 (IMPORT-02)
+    // 파일에서 읽은 표 붙이기 — 연혁 분리·검증보다 먼저(표 줄이 조문 끝 연혁을 가리지 않게)
+    if (options.tables?.length) {
+        const before = rows.map((a) => a.note);
+        const att = attachTables(rows, options.tables);
+        att.rows.forEach((a, i) => (rows[i] = a));
+        byId.clear();
+        for (const a of rows) byId.set(a.id, a);
+        // 표가 붙은 조문에는 '표 모양이 남지 않는다'는 경고가 맞지 않으므로 뺀다
+        const withTable = new Set(rows.filter((a, i) => a.note !== before[i]).map((a) => a.id));
+        for (let k = issues.length - 1; k >= 0; k--) {
+            const x = issues[k]!;
+            if (x.articleId && withTable.has(x.articleId) && (x.code === 'ANNEX_TABLE_NOT_PRESERVED' || x.code === 'TABLE_LIKE_TEXT')) issues.splice(k, 1);
+        }
+        for (const x of att.issues) issues.push({ ...x, line: x.articleId ? lineOf[x.articleId] : undefined });
+    }
+
+    // 원문 연혁 분리 (IMPORT-02) — 이미 붙은 표는 그대로 두고 연혁만 더한다
     for (const a of rows) {
         const h = extractTrailingHistory(a.body);
         a.body = h.body;
-        if (h.tags.length) a.note = serializeRichNote({ version: 1, tables: [], plainNote: '', originalHistory: h.tags });
+        if (!h.tags.length) continue;
+        const cur = a.note ? parseRichNote(a.note, a.id) : null;
+        const base = cur?.ok ? cur.value : { version: 1 as const, tables: [], plainNote: a.note, originalHistory: [] };
+        a.note = serializeRichNote({ ...base, originalHistory: [...base.originalHistory, ...h.tags] });
     }
 
     // 사후 검사: 중복 경로 + 전체 검증 (필수값 누락 포함)
     for (const dup of duplicatePaths(rows)) {
         err('DUPLICATE_PATH', `같은 위치에 같은 번호의 조문이 두 번 나옵니다: ${dup.path}`, lineOf[dup.id], dup.id);
+    }
+    // 본칙의 서로 다른 장·절 아래 같은 조 번호 — 법제 관례상 본칙 조 번호는 하나뿐이다.
+    // 기존 규정 중 장마다 번호를 새로 매긴 것도 있을 수 있어 막지 않고 알린다
+    for (const d of duplicateMainArticleNumbers(rows)) {
+        warn('DUPLICATE_ARTICLE_NUMBER', `본칙에 ${d.number}가 두 번 이상 나옵니다. 장·절이 달라도 조 번호는 겹치지 않게 매기는 것이 관례입니다.`, lineOf[d.id], d.id);
     }
     try {
         for (const v of validateArticles(normalizeArticles(rows))) {
@@ -293,24 +378,28 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
     return { rows, issues, preamble, lineOf, ok: !issues.some((x) => x.level === 'error') };
 }
 
-/** 조/항/호/목의 같은 부모·같은 번호 중복 (경로 기준) */
+/**
+ * 조 줄인지 — 부칙 안에서 제목 괄호 없이 "제5조 및 제6조는…"으로 시작하는 줄은 본문 인용으로 본다.
+ * (부칙 밖의 제목 없는 조는 조로 인식하고 검증에서 "제목이 필요합니다" 오류를 낸다 — T20)
+ */
+function isArticleLine(afterNumber: string, supplement: string): boolean {
+    if (!supplement) return true;
+    const [title, rest] = splitArticleTitle(afterNumber);
+    return !(title === undefined && rest && !/^삭제/.test(rest));
+}
+
+/**
+ * 조/항/호/목의 같은 부모·같은 번호 중복 — paths.ts buildPaths와 같은 경로를 쓴다(2026-11-15).
+ * buildPaths는 같은 부모 아래 같은 번호가 다시 나오면 `#2`를 붙이므로, 그 접미사가 붙은 조·항·호·목이 곧 중복이다.
+ * 부칙이 여러 개(`부칙:부칙`, `부칙:부칙#2`)여도 각 부칙의 제1조는 서로 다른 경로라 중복이 아니다.
+ */
 function duplicatePaths(rows: readonly Article[]): { id: string; path: string }[] {
-    const byId = new Map(rows.map((a) => [a.id, a]));
-    const seen = new Set<string>();
+    const paths = buildPaths(rows);
     const out: { id: string; path: string }[] = [];
     for (const a of rows) {
         if (!['조', '항', '호', '목'].includes(a.type)) continue;
-        const parts: string[] = [];
-        let cur: Article | undefined = a;
-        const guard = new Set<string>();
-        while (cur && !guard.has(cur.id)) {
-            guard.add(cur.id);
-            parts.unshift(`${cur.type}:${cur.number.replace(/\s/g, '')}`);
-            cur = cur.parent ? byId.get(cur.parent) : undefined;
-        }
-        const path = parts.join('/');
-        if (seen.has(path)) out.push({ id: a.id, path });
-        seen.add(path);
+        const p = paths.get(a.id) ?? '';
+        if (/#\d+$/.test(p)) out.push({ id: a.id, path: p.replace(/#\d+$/, '') });
     }
     return out;
 }

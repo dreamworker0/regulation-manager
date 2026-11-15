@@ -37,6 +37,8 @@ export interface TextBlock {
 export interface TableCell {
     text: string;
     header?: boolean;
+    /** 줄마다 굵게 할지(신구조문대비표의 바뀐 줄) — text를 \n으로 나눈 줄 순서와 같다 */
+    boldLines?: boolean[];
     rowspan?: number;
     colspan?: number;
 }
@@ -62,6 +64,8 @@ export interface HwpxInput {
     header?: { orgName: string; logo: HwpxLogo | null };
     /** 가로 쪽 (신구조문대비표) */
     landscape?: boolean;
+    /** 문서 정보 날짜 — 시험용(없으면 지금) */
+    now?: Date;
 }
 
 /** 1px(96dpi) = 75 HWPUNIT (7200 HWPUNIT = 1인치) */
@@ -71,14 +75,22 @@ export const TEXT_WIDTH = 42520;
 /** 가로 쪽 본문 너비 — 긴 변 84186에서 같은 좌우 여백을 뺀다 */
 export const TEXT_WIDTH_LANDSCAPE = 84186 - 8504 * 2;
 
-/** XML 1.0에서 쓸 수 없는 제어 문자를 지우고 특수문자를 바꾼다 */
+/**
+ * XML 1.0에서 쓸 수 없는 문자를 지우고 특수문자를 바꾼다(2026-11-15 보강).
+ * - 제어 문자, 비문자 U+FFFE·U+FFFF(이스케이프로 적어 둔다 — 소스에 글자 그대로 두면 편집기에서 사라지기 쉽다)
+ * - 짝 없는 서로게이트(깨진 붙여넣기) — 그대로 두면 잘못된 UTF-8이 되어 한글이 파일을 열지 못한다
+ * - 속성값에 넣어도 안전하도록 따옴표까지 바꾼다
+ */
 export function xmlText(s: string): string {
     return s
-        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
+        .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
         .replace(/\t/g, ' ')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
 }
 
 function runXml(r: Run): string {
@@ -108,7 +120,7 @@ export function layoutTable(rows: TableCell[][]): { cells: PlacedCell[]; colCoun
             const rowspan = Math.max(1, Math.min(cell.rowspan ?? 1, rows.length - r));
             const colspan = Math.max(1, cell.colspan ?? 1);
             for (let i = 0; i < rowspan; i++) for (let j = 0; j < colspan; j++) taken.add(`${r + i}:${c + j}`);
-            cells.push({ text: cell.text, header: !!cell.header, rowspan, colspan, row: r, col: c });
+            cells.push({ text: cell.text, header: !!cell.header, boldLines: cell.boldLines ?? [], rowspan, colspan, row: r, col: c });
             c += colspan;
             colCount = Math.max(colCount, c);
         }
@@ -143,7 +155,7 @@ function tableXml(t: TableBlock, nextId: () => number, textWidth: number): strin
                 const ch = c.header ? 'cellBold' : 'cell';
                 const lines = (c.text || '').split('\n');
                 const ps = lines
-                    .map((l) => `<hp:p id="${nextId()}" paraPrIDRef="${PARA[para]}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${runXml({ text: l, style: ch })}</hp:p>`)
+                    .map((l, i) => `<hp:p id="${nextId()}" paraPrIDRef="${PARA[para]}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${runXml({ text: l, style: c.boldLines[i] ? 'cellBold' : ch })}</hp:p>`)
                     .join('');
                 return (
                     `<hp:tc name="" header="${c.header ? 1 : 0}" hasMargin="0" protect="0" editable="0" dirty="1" borderFillIDRef="${c.header ? BORDER.tableHead : BORDER.tableLine}">` +
@@ -238,12 +250,18 @@ export function buildHwpxFiles(input: HwpxInput): Zippable {
     const head = input.landscape ? sectionHead.replace('landscape="WIDELY"', 'landscape="NARROWLY"') : sectionHead;
     const section = head.replace('<!--HEADER-->', header) + input.blocks.map((b) => blockXml(b, nextId, textWidth)).join('') + '</hs:sec>';
     const logo = input.header?.orgName ? input.header.logo : null;
+    // 문서 정보의 만든·고친 날짜는 내보낸 시각으로(틀에 남은 고정 날짜를 쓰지 않는다)
+    const now = (input.now ?? new Date()).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const dated = contentHpf
+        .replace(/(<opf:meta name="CreatedDate" content="text">)[^<]*(<\/opf:meta>)/, `$1${now}$2`)
+        .replace(/(<opf:meta name="ModifiedDate" content="text">)[^<]*(<\/opf:meta>)/, `$1${now}$2`)
+        .replace(/(<opf:meta name="date" content="text">)[^<]*(<\/opf:meta>)/, `$1${now.slice(0, 10)}$2`);
     const hpf = logo
-        ? contentHpf.replace(
+        ? dated.replace(
               '</opf:manifest>',
               `<opf:item id="BIN0001" href="BinData/BIN0001.${logo.type}" media-type="image/${logo.type === 'png' ? 'png' : 'jpeg'}" isEmbeded="1"/></opf:manifest>`,
           )
-        : contentHpf;
+        : dated;
     const files: Zippable = {
         mimetype: [strToU8('application/hwp+zip'), { level: 0 }],
         'version.xml': strToU8(versionXml),

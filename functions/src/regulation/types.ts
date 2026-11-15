@@ -14,7 +14,8 @@ export interface RegulationDoc {
     orgId: string;
     name: string;
     nameRevision: number;
-    status: "active" | "archived";
+    /** deleting — deleteRegulation이 지우는 중(중간에 실패하면 이 상태로 남고, 다시 누르면 이어서 지운다) */
+    status: "active" | "archived" | "deleting";
     editorUids: string[];
     editorsRevision: number;
     /** 공개 범위 — 없으면 'all'(전체 직원). 'restricted'면 기관관리자·편집자·viewerUids만 본문을 본다 */

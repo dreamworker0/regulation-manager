@@ -15,7 +15,14 @@
 const mockOrgUpdate = jest.fn().mockResolvedValue(undefined);
 const mockDocPath = jest.fn((_p: string) => ({ update: mockOrgUpdate }));
 const mockDuplicateGet = jest.fn().mockResolvedValue({ docs: [] });
-const mockWhere = jest.fn(() => ({ where: mockWhere, get: mockDuplicateGet }));
+const mockInviteDupGet = jest.fn().mockResolvedValue({ empty: true });
+const mockWhere = jest.fn(() => ({ where: mockWhere, get: mockDuplicateGet, limit: () => ({ get: mockInviteDupGet }) }));
+/** 트랜잭션 안에서 읽는 현재 기관 문서 — 기본은 아직 대기 중 */
+let mockCurrentOrg: Record<string, unknown> | null = { status: 'pending' };
+const mockRunTransaction = jest.fn(async (fn: (tx: unknown) => unknown) => fn({
+    get: async () => ({ exists: mockCurrentOrg !== null, data: () => mockCurrentOrg ?? undefined }),
+    update: (_ref: unknown, data: unknown) => mockOrgUpdate(data),
+}));
 const mockGenerateAiContent = jest.fn();
 const mockDownload = jest.fn().mockResolvedValue({ base64: 'aW1n', mimeType: 'image/png' });
 const mockApprovalEmail = jest.fn().mockResolvedValue(true);
@@ -23,7 +30,7 @@ const mockRejectionEmail = jest.fn().mockResolvedValue(true);
 const mockApprovalAlimtalk = jest.fn().mockResolvedValue({ success: true });
 
 jest.mock('firebase-admin/firestore', () => ({
-    getFirestore: () => ({ doc: mockDocPath, collection: () => ({ where: mockWhere }) }),
+    getFirestore: () => ({ doc: mockDocPath, collection: () => ({ where: mockWhere }), runTransaction: mockRunTransaction }),
 }));
 jest.mock('../core/gemini', () => ({ generateAiContent: (...a: unknown[]) => mockGenerateAiContent(...a) }));
 jest.mock('../core/params', () => ({ GEMINI_API_KEY: {}, GMAIL_APP_PASSWORD: {}, ALIMTALK_PROXY_TOKEN: {} }));
@@ -56,6 +63,8 @@ const env = { ...process.env };
 beforeEach(() => {
     jest.clearAllMocks();
     mockDuplicateGet.mockResolvedValue({ docs: [] });
+    mockInviteDupGet.mockResolvedValue({ empty: true });
+    mockCurrentOrg = { status: 'pending' };
     mockDownload.mockResolvedValue({ base64: 'aW1n', mimeType: 'image/png' });
     delete process.env.ALLOW_TEST_WHITELIST;
     jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -180,6 +189,38 @@ describe('판독', () => {
         expect(lastUpdate().status).toBeUndefined();
         expect(mockApprovalEmail).not.toHaveBeenCalled();
         expect(mockRejectionEmail).not.toHaveBeenCalled();
+    });
+
+    it('기관명이 서류와 다르면 자동 승인하지 않고 수동 심사로 남긴다', async () => {
+        gemini({ documentType: '고유번호증', uniqueNumber: '123-82-00001', extractedName: '다른복지관', nameMatch: false });
+        await run(null, applied());
+        expect(lastUpdate()).toMatchObject({ aiVerified: false });
+        expect(lastUpdate().status).toBeUndefined();
+        expect(mockApprovalEmail).not.toHaveBeenCalled();
+    });
+
+    it('고유번호 형식이 아니면 자동 승인하지 않는다', async () => {
+        gemini({ documentType: '고유번호증', uniqueNumber: '12382000', extractedName: '행복복지관', nameMatch: true });
+        await run(null, applied());
+        expect(lastUpdate().aiVerified).toBe(false);
+        expect(lastUpdate().status).toBeUndefined();
+    });
+
+    it('판독하는 사이 사람이 처리했으면 결과를 저장하지 않고 알림도 보내지 않는다', async () => {
+        mockCurrentOrg = { status: 'approved' };
+        gemini({ documentType: '고유번호증', uniqueNumber: '123-82-00001', extractedName: '행복복지관', nameMatch: true });
+        await run(null, applied());
+        expect(mockOrgUpdate).not.toHaveBeenCalled();
+        expect(mockApprovalEmail).not.toHaveBeenCalled();
+        expect(mockApprovalAlimtalk).not.toHaveBeenCalled();
+    });
+
+    it('초대 코드가 다른 기관과 겹치면 다시 만든다', async () => {
+        mockInviteDupGet.mockResolvedValueOnce({ empty: false }).mockResolvedValueOnce({ empty: true });
+        gemini({ documentType: '고유번호증', uniqueNumber: '123-82-00001', extractedName: '행복복지관', nameMatch: true });
+        await run(null, applied());
+        expect(mockInviteDupGet).toHaveBeenCalledTimes(2);
+        expect(lastUpdate().status).toBe('approved');
     });
 
     it('비영리 증빙이라도 고유번호를 못 읽으면 자동 승인하지 않는다', async () => {

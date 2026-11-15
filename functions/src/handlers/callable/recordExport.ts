@@ -12,6 +12,8 @@ import { getFirestore } from "firebase-admin/firestore";
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { writeAuditEntry } from "../../services/audit/writeAuditEntry";
+import { actorOf, canViewSync, requireActiveMember } from "../../regulation/access";
+import type { RegulationDoc } from "../../regulation/types";
 
 export const EXPORT_FORMATS = ["hwpx", "docx", "gdoc", "txt", "html", "md"] as const;
 export const EXPORT_DATASETS = ["view", "compare"] as const;
@@ -40,9 +42,13 @@ export const recordExport = onCall(
         if (request.auth.token.orgId !== orgId) throw new HttpsError("permission-denied", "이 기관의 규정이 아닙니다.");
 
         await checkRateLimitByUid("recordExport", uid, 120, 3600);
+        // 비활성화·강등 직후의 옛 토큰은 믿지 않는다 — 최신 역할로 공개 범위를 본다(2026-11-15)
+        const actor = actorOf(request as CallableRequest<unknown>);
+        await requireActiveMember(actor, orgId);
 
         const reg = await getFirestore().doc(`organizations/${orgId}/regulations/${regId}`).get();
         if (!reg.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
+        if (!canViewSync(actor, orgId, (reg.data() ?? {}) as RegulationDoc)) throw new HttpsError("permission-denied", "공개 범위에 포함되지 않은 규정입니다.");
 
         await writeAuditEntry({
             docId: `export_${uid}_${regId}_${Date.now()}`,

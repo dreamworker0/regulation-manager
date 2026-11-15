@@ -26,7 +26,7 @@ export default function DisabledPage() {
                 <p className="mb-8 text-sm text-surface-600 dark:text-surface-300">
                     기관 관리자가 이 계정의 사용을 중지했습니다. 다시 사용하려면 소속 기관의 관리자에게 문의해 주세요.
                 </p>
-                <p className="mb-6 truncate text-xs text-surface-400 dark:text-surface-500">{user.email}</p>
+                <p className="mb-6 truncate text-xs text-surface-500 dark:text-surface-400">{user.email}</p>
                 <button
                     type="button"
                     onClick={() => void signOut().then(() => navigate('/', { replace: true }))}

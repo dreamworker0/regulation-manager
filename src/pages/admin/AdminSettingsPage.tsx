@@ -21,6 +21,7 @@ import { isGoogleDocsExportEnabled } from '../../lib/exportGoogleDocs';
 import { formatPhoneNumber } from '../../lib/imageFile';
 import { Card, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
 import { confirmDialog } from '../../components/common/ConfirmDialog';
+import { useUnsavedWarning } from '../../hooks/useUnsavedWarning';
 
 interface OrgDoc {
     name?: string;
@@ -246,6 +247,11 @@ export default function AdminSettingsPage() {
     // 기관 정보를 못 읽으면 스피너에 멈추지 않고 이유와 [다시 불러오기]를 보여 준다(2026-11-14)
     const [loadError, setLoadError] = useState<string | null>(null);
     const [loadTry, setLoadTry] = useState(0);
+    // 기관 정보를 고치고 저장하지 않은 채 떠나면 묻는다(아래 저장 버튼의 dirty와 같은 기준, 2026-11-15)
+    useUnsavedWarning(
+        !!org &&
+            ((!org.address && form.address.trim() !== '') || form.adminEmail.trim() !== (org.adminEmail ?? '') || form.phone !== (org.phone ?? '')),
+    );
     useEffect(() => {
         if (!orgId) return;
         setLoadError(null);
@@ -305,7 +311,21 @@ export default function AdminSettingsPage() {
     return (
         <div className="max-w-3xl">
             <PageHeader title="설정" subtitle="기관 정보와 계정을 관리합니다." />
-            {flash && <div className="mb-4"><Notice tone={flash.tone}>{flash.text}</Notice></div>}
+            {/* 알림은 화면 아래에 떠 있게 — 아래쪽 설정(로고·기능 토글)을 바꿔도 보인다(2026-11-15) */}
+            <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-4 bottom-6 z-50 flex justify-center print:hidden">
+                {flash && (
+                    <div className="pointer-events-auto w-full max-w-md shadow-lg">
+                        <Notice tone={flash.tone}>
+                            <span className="flex items-start justify-between gap-3">
+                                <span>{flash.text}</span>
+                                <button type="button" className="shrink-0 text-sm underline" onClick={() => setFlash(null)}>
+                                    닫기
+                                </button>
+                            </span>
+                        </Notice>
+                    </div>
+                )}
+            </div>
 
             <div className="space-y-8">
                 <Section title="기관 관리">

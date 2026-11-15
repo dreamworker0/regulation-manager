@@ -1,0 +1,41 @@
+# 자동 검사(2026-11-15) — push·PR마다 배포 전 빠른 검사(npm run verify:quick)를 돌린다.
+# 배포는 지금처럼 이 PC에서 firebase deploy로 직접 한다(이 워크플로는 배포하지 않고, 비밀값도 쓰지 않는다).
+# verify:quick = 약관 버전 확인, 웹·서버·HWP 타입 검사, Vitest·Jest 단위 테스트, 함수·웹 빌드(에뮬레이터 검사는 건너뜀).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-quick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+            functions-doc/package-lock.json
+      - name: 의존성 설치(웹)
+        run: npm ci
+      - name: 의존성 설치(서버 함수)
+        run: npm ci
+        working-directory: functions
+      - name: 의존성 설치(HWP 함수)
+        run: npm ci
+        working-directory: functions-doc
+      - name: 빠른 검사
+        run: npm run verify:quick

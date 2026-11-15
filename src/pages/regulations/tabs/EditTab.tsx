@@ -5,14 +5,18 @@
  *   그 사이 다른 화면에서 초안이 바뀌었으면 서버가 거부한다.
  * - 초안이 바뀌어도 열려 있는 폼에 새 해시를 몰래 끼워 넣지 않는다(DRAFT-02). "다시 불러오기"를 눌러야 한다.
  * - 초안은 공식 규정이 아니다. 저장해도 현행 규정은 바뀌지 않는다(CORE-01).
+ * - 2026-11-15: [저장 후 다음 조문], 하위·같은 수준 추가, 단축키(Ctrl/⌘+S 저장, Alt+↑/↓ 이전·다음 조문),
+ *   저장하지 않은 입력의 임시 보관(sessionStorage — 탭을 닫으면 사라진다), 리치 비고의 표 보기·일반 비고 편집·표 비우기.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
-import { ARTICLE_TYPES, ALLOWED_PARENTS, isRichNote, parseRichNote, type Article, type ArticleType } from '../../../../shared/regulation';
+import { ARTICLE_TYPES, ALLOWED_PARENTS, isRichNote, parseRichNote, serializeRichNote, type Article, type ArticleType } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { loadDraft } from '../../../lib/regulationData';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
-import { articleHead } from '../../../components/regulation/articleView';
+import { articleHead, RichTableView } from '../../../components/regulation/articleView';
+import { matchesTerms, searchTerms } from '../../../lib/regulationSearch';
+import { childTypeOf, suggestNumber } from '../../../lib/articleNumbering';
 import { EmptyState, Notice, Spinner, BusySpinner } from '../../../components/common/ui';
 import { markPractice } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
@@ -33,6 +37,25 @@ const emptyForm = (baseHash: string): FormState => ({ type: '조', number: '', t
 /** 수정 여부 비교용 — 입력 칸 값만 */
 const fieldsOf = (f: FormState) => JSON.stringify([f.type, f.number, f.title, f.body, f.note, f.parent]);
 
+/** 저장하지 않은 입력 임시 보관 — (기관, 규정, 조문) 단위. 탭을 닫으면 사라진다 */
+const backupKey = (orgId: string, regId: string, articleId: string | undefined) => `editBackup:${orgId}:${regId}:${articleId ?? 'new'}`;
+function readBackup(key: string): Omit<FormState, 'baseHash' | 'id'> | null {
+    try {
+        const v = JSON.parse(sessionStorage.getItem(key) ?? 'null') as unknown;
+        return v && typeof v === 'object' && typeof (v as FormState).body === 'string' ? (v as FormState) : null;
+    } catch {
+        return null;
+    }
+}
+function writeBackup(key: string, f: FormState | null) {
+    try {
+        if (f) sessionStorage.setItem(key, JSON.stringify({ type: f.type, number: f.number, title: f.title, body: f.body, note: f.note, parent: f.parent }));
+        else sessionStorage.removeItem(key);
+    } catch {
+        // 저장소를 못 쓰는 환경(사생활 보호 창 등) — 보관 없이 계속
+    }
+}
+
 export default function EditTab() {
     const { orgId, reg } = useReg();
     const [draft, setDraft] = useState<Article[] | null>(null);
@@ -45,6 +68,11 @@ export default function EditTab() {
     const [q, setQ] = useState('');
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<{ tone: 'success' | 'error' | 'warning'; text: string; issues?: string[] } | null>(null);
+    // [저장 후 다음 조문] — 저장 뒤 초안을 다시 읽으면 이 조문(또는 새 조항 틀)을 연다
+    const [pendingOpen, setPendingOpen] = useState<{ id?: string; template?: Omit<FormState, 'baseHash'> } | null>(null);
+    // 이 조문에 지난번 저장하지 않은 입력이 남아 있으면 복구를 묻는다
+    const [restorable, setRestorable] = useState<Omit<FormState, 'baseHash' | 'id'> | null>(null);
+    const formEl = useRef<HTMLFormElement>(null);
 
     // 초안이 바뀌면 목록만 새로 읽는다 (열린 폼은 그대로 둔다)
     useEffect(() => {
@@ -73,33 +101,57 @@ export default function EditTab() {
         }
         return d;
     };
+    // 검색은 규정 보기와 같은 기준(띄어쓰기 무시, 낱말 모두 포함)
     const visible = useMemo(() => {
         const rows = draft ?? [];
-        if (!q.trim()) return rows;
-        const s = q.trim().toLowerCase();
-        return rows.filter((a) => `${a.number} ${a.title} ${a.body}`.toLowerCase().includes(s));
+        const terms = searchTerms(q).map((t) => t.replace(/\s+/g, ''));
+        if (!terms.length) return rows;
+        return rows.filter((a) => matchesTerms(`${a.number} ${a.title} ${a.body}`, terms));
     }, [draft, q]);
 
     const stale = form && loadedHash && form.baseHash !== loadedHash;
     const dirty = !!form && fieldsOf(form) !== origin;
     useUnsavedWarning(dirty);
 
-    /** 저장하지 않은 수정이 있으면 버릴지 묻는다 — 다른 조문을 눌러 조용히 사라지던 문제(2026-11-14) */
-    const discardOk = async () =>
-        !dirty || (await confirmDialog({ title: '저장하지 않은 수정 내용을 버릴까요?', confirmLabel: '버리기', danger: true }));
+    // 고친 내용을 임시 보관(저장·취소·버리기 하면 지운다)
+    const formKey = form ? backupKey(orgId, reg.id, form.id) : null;
+    useEffect(() => {
+        if (formKey && dirty && form) writeBackup(formKey, form);
+    }, [formKey, dirty, form]);
 
-    function show(next: FormState) {
-        setResult(null);
+    // 저장 뒤 초안을 다시 읽으면(해시가 바뀌면) 예약해 둔 조문을 연다
+    useEffect(() => {
+        if (!pendingOpen || !draft || !loadedHash) return;
+        if (pendingOpen.id) {
+            const a = draft.find((x) => x.id === pendingOpen.id);
+            if (a) open(a, true);
+        } else if (pendingOpen.template) show({ ...pendingOpen.template, baseHash: loadedHash }, true);
+        setPendingOpen(null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [draft, loadedHash]);
+
+    /** 저장하지 않은 수정이 있으면 버릴지 묻는다 — 다른 조문을 눌러 조용히 사라지던 문제(2026-11-14) */
+    const discardOk = async () => {
+        if (!dirty) return true;
+        const ok = await confirmDialog({ title: '저장하지 않은 수정 내용을 버릴까요?', confirmLabel: '버리기', danger: true });
+        if (ok && form) writeBackup(backupKey(orgId, reg.id, form.id), null);
+        return ok;
+    };
+
+    function show(next: FormState, keepResult = false) {
+        if (!keepResult) setResult(null);
         setForm(next);
         setOrigin(fieldsOf(next));
+        const saved = readBackup(backupKey(orgId, reg.id, next.id));
+        setRestorable(saved && JSON.stringify([saved.type, saved.number, saved.title, saved.body, saved.note, saved.parent]) !== fieldsOf(next) ? saved : null);
         // 좁은 화면에서는 폼이 목록 아래에 있어 눌러도 보이지 않는다 — 폼으로 스크롤한다
         if (window.matchMedia('(max-width: 1023.98px)').matches) {
             const smooth = window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
             requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }));
         }
     }
-    function open(a: Article) {
-        show({ id: a.id, type: a.type, number: a.number, title: a.title, body: a.body, note: a.note, parent: a.parent, baseHash: loadedHash! });
+    function open(a: Article, keepResult = false) {
+        show({ id: a.id, type: a.type, number: a.number, title: a.title, body: a.body, note: a.note, parent: a.parent, baseHash: loadedHash! }, keepResult);
     }
     async function reopen() {
         if (!form) return;
@@ -138,7 +190,24 @@ export default function EditTab() {
         return draft.filter((a) => allowed.includes(a.type) && a.id !== form.id);
     }, [form, draft]);
 
-    async function save(e: FormEvent) {
+    /** 지금 조문 다음(초안 순서) 조문 — [저장 후 다음 조문]·Alt+↓ */
+    const neighbor = (dir: 1 | -1): Article | undefined => {
+        const rows = draft ?? [];
+        if (!form?.id) return dir === 1 ? undefined : rows.at(-1);
+        const i = rows.findIndex((a) => a.id === form.id);
+        return i < 0 ? undefined : rows[i + dir];
+    };
+    /** 선택한 조문 아래에 하위 항목 / 같은 수준 다음 항목을 새로 만든다(구분·상위·번호를 미리 채움) */
+    async function addRelative(a: Article, kind: 'child' | 'sibling') {
+        if (!(await discardOk()) || !loadedHash) return;
+        const rows = draft ?? [];
+        const type = kind === 'child' ? childTypeOf(a.type) : a.type;
+        if (!type) return;
+        const parent = kind === 'child' ? a.id : a.parent;
+        show({ type, number: suggestNumber(rows, parent, type), title: '', body: '', note: '', parent, baseHash: loadedHash });
+    }
+
+    async function save(e: FormEvent, then: 'close' | 'next' = 'close') {
         e.preventDefault();
         if (!form) return;
         setBusy(true);
@@ -150,9 +219,22 @@ export default function EditTab() {
                 expectedHash: form.baseHash,
                 article: { id: form.id, type: form.type, number: form.number, title: form.title, body: form.body, note: form.note, parent: form.parent },
             });
-            setResult({ tone: 'success', text: r.changed ? '초안에 저장했습니다. (공식 규정은 확정 전까지 바뀌지 않습니다)' : '바뀐 내용이 없습니다.' });
             if (reg.practice && r.changed) markPractice(reg.id, 'edit');
-            setForm(null);
+            writeBackup(backupKey(orgId, reg.id, form.id), null);
+            if (then === 'next') {
+                // 수정이면 다음 조문, 새 조항이면 같은 상위 아래 다음 번호의 새 조항 — 초안을 다시 읽은 뒤 연다
+                const nextRow = form.id ? neighbor(1) : undefined;
+                if (form.id && !nextRow) setForm(null);
+                else if (nextRow && !r.changed) open(nextRow);
+                else {
+                    const tpl = form.id
+                        ? null
+                        : { type: form.type, number: suggestNumber([...(draft ?? []), { ...form, id: r.articleId, order: Number.MAX_SAFE_INTEGER } as Article], form.parent, form.type), title: '', body: '', note: '', parent: form.parent };
+                    setPendingOpen(nextRow ? { id: nextRow.id } : tpl ? { template: tpl } : null);
+                    if (!r.changed && tpl) show({ ...tpl, baseHash: loadedHash! });
+                }
+            } else setForm(null);
+            setResult({ tone: 'success', text: r.changed ? '초안에 저장했습니다. (공식 규정은 확정 전까지 바뀌지 않습니다)' : '바뀐 내용이 없습니다.' });
         } catch (err) {
             const issues = err instanceof CallError ? err.issues.map((i) => i.message) : [];
             setResult({ tone: err instanceof CallError && err.isConflict ? 'warning' : 'error', text: errorMessage(err), issues });
@@ -168,6 +250,7 @@ export default function EditTab() {
         setResult(null);
         try {
             await callFn('deleteDraftArticle', { orgId, regId: reg.id, articleId: form.id, expectedHash: form.baseHash });
+            writeBackup(backupKey(orgId, reg.id, form.id), null);
             setResult({ tone: 'success', text: '초안에서 삭제했습니다.' });
             setForm(null);
         } catch (err) {
@@ -177,10 +260,35 @@ export default function EditTab() {
         }
     }
 
+    // 단축키 — Ctrl/⌘+S 저장, Alt+↑/↓ 이전·다음 조문(버릴 수정이 있으면 먼저 묻는다)
+    useEffect(() => {
+        const onKey = (ev: KeyboardEvent) => {
+            if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.key.toLowerCase() === 's') {
+                if (!formEl.current) return;
+                ev.preventDefault();
+                if (!busy) formEl.current.requestSubmit();
+            } else if (ev.altKey && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+                const target = neighbor(ev.key === 'ArrowDown' ? 1 : -1);
+                if (!target) return;
+                ev.preventDefault();
+                void (async () => (await discardOk()) && open(target))();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    });
+
     if (loadError) return <Notice tone="error" title="초안을 불러오지 못했습니다">{loadError}</Notice>;
     if (!draft) return <Spinner />;
 
     const rich = form && isRichNote(form.note) ? parseRichNote(form.note) : null;
+    /** 리치 비고의 일반 비고·표를 바꾼다(원문 연혁은 그대로) */
+    const setRich = (patch: { plainNote?: string; clearTables?: boolean }) => {
+        if (!form || !rich?.ok) return;
+        const v = rich.value;
+        setForm({ ...form, note: serializeRichNote({ ...v, plainNote: patch.plainNote ?? v.plainNote, tables: patch.clearTables ? [] : v.tables }) });
+    };
+    const selected = form?.id ? byId.get(form.id) : undefined;
 
     return (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -206,8 +314,10 @@ export default function EditTab() {
                                     onClick={async () => form?.id !== a.id && (await discardOk()) && open(a)}
                                     className={`w-full truncate rounded-lg px-2 py-1.5 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-900/30 ${form?.id === a.id ? 'bg-primary-100 dark:bg-primary-900/50 font-medium' : ''}`}
                                     style={{ paddingLeft: `${0.5 + depth(a) * 0.9}rem` }}
+                                    aria-current={form?.id === a.id ? 'true' : undefined}
+                                    aria-label={`${depth(a) + 1}단계 ${a.type} ${articleHead(a) || a.body.slice(0, 30)}`}
                                 >
-                                    <span className="mr-1 text-xs text-surface-400 dark:text-surface-500">{a.type}</span>
+                                    <span className="mr-1 text-xs text-surface-500 dark:text-surface-400">{a.type}</span>
                                     {articleHead(a) || a.body.slice(0, 30)}
                                 </button>
                             </li>
@@ -230,8 +340,36 @@ export default function EditTab() {
                 {!form ? (
                     <EmptyState title="왼쪽에서 조문을 고르거나 ‘새 조항’을 누르세요" />
                 ) : (
-                    <form onSubmit={save} className="space-y-3 rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4">
-                        <h2 className="font-semibold">{form.id ? '조문 수정' : '새 조항'}</h2>
+                    <form ref={formEl} onSubmit={(e) => void save(e)} className="space-y-3 rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="font-semibold">{form.id ? '조문 수정' : '새 조항'}</h2>
+                            {selected && (
+                                <div className="flex flex-wrap gap-1">
+                                    {childTypeOf(selected.type) && (
+                                        <button type="button" className="btn-ghost text-sm" onClick={() => void addRelative(selected, 'child')}>
+                                            + 하위 {childTypeOf(selected.type)} 추가
+                                        </button>
+                                    )}
+                                    <button type="button" className="btn-ghost text-sm" onClick={() => void addRelative(selected, 'sibling')}>
+                                        + 다음 {selected.type} 추가
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                        <p className="text-xs text-surface-500 dark:text-surface-400">단축키: Ctrl(⌘)+S 저장 · Alt+↑/↓ 이전·다음 조문</p>
+                        {restorable && (
+                            <Notice tone="info" title="저장하지 않은 입력이 남아 있습니다">
+                                <p>이 조문을 고치다 저장하지 않고 떠난 입력이 이 탭에 보관되어 있습니다.</p>
+                                <div className="mt-2 flex gap-4">
+                                    <button type="button" className="font-semibold underline" onClick={() => { setForm({ ...form, ...restorable }); setRestorable(null); }}>
+                                        보관한 입력으로 복구
+                                    </button>
+                                    <button type="button" className="font-semibold underline" onClick={() => { writeBackup(backupKey(orgId, reg.id, form.id), null); setRestorable(null); }}>
+                                        버리기
+                                    </button>
+                                </div>
+                            </Notice>
+                        )}
                         {stale && (
                             <Notice tone="warning" title="다른 화면에서 초안이 바뀌었습니다">
                                 <p>이 폼은 이전 초안을 기준으로 열렸습니다. 그대로 저장하면 거부됩니다. 내 입력은 아래 칸에 그대로 있습니다.</p>
@@ -297,14 +435,44 @@ export default function EditTab() {
                         <div>
                             <label className="label" htmlFor="f-body">본문</label>
                             <textarea id="f-body" className="input min-h-40 font-[inherit]" value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
-                            <p className="mt-1 text-right text-xs text-surface-400 dark:text-surface-500">{form.body.length.toLocaleString()} / 45,000자</p>
+                            <p className="mt-1 text-right text-xs text-surface-500 dark:text-surface-400">{form.body.length.toLocaleString()} / 45,000자</p>
                         </div>
                         {rich ? (
-                            <Notice tone="info" title="별지 표·원문 연혁이 있는 비고">
-                                {rich.ok
-                                    ? `표 ${rich.value.tables.length}개, 원문 연혁 ${rich.value.originalHistory.length}개가 연결되어 있습니다. 표는 이 화면에서 고칠 수 없으며, 저장해도 그대로 유지됩니다.`
-                                    : '비고 데이터 형식이 올바르지 않습니다. 저장이 거부될 수 있습니다.'}
-                            </Notice>
+                            rich.ok ? (
+                                <div className="space-y-2">
+                                    <Notice tone="info" title="별지 표·원문 연혁이 있는 비고">
+                                        표 {rich.value.tables.length}개, 원문 연혁 {rich.value.originalHistory.length}개가 연결되어 있습니다. 표 칸은 이 화면에서 고칠 수 없으며, 저장해도 그대로 유지됩니다.
+                                    </Notice>
+                                    {rich.value.tables.length > 0 && (
+                                        <details className="rounded-xl border border-surface-200 p-2 dark:border-surface-700">
+                                            <summary className="cursor-pointer text-sm font-medium">첨부 표 보기 ({rich.value.tables.length}개)</summary>
+                                            <div className="mt-2 space-y-3 overflow-x-auto">
+                                                {rich.value.tables.map((t, i) => (
+                                                    <div key={i}>
+                                                        <p className="mb-1 text-xs font-semibold">[표 {i + 1}{t.caption ? ` ${t.caption}` : ''}]</p>
+                                                        <RichTableView table={t} />
+                                                    </div>
+                                                ))}
+                                            </div>
+                                            <button
+                                                type="button"
+                                                className="btn-soft-red mt-2 text-sm"
+                                                onClick={async () => {
+                                                    if (await confirmDialog({ title: '첨부 표를 모두 비울까요?', body: '저장해야 반영됩니다. 원문 연혁과 일반 비고는 남습니다.', confirmLabel: '표 비우기', danger: true })) setRich({ clearTables: true });
+                                                }}
+                                            >
+                                                첨부 표 비우기
+                                            </button>
+                                        </details>
+                                    )}
+                                    <div>
+                                        <label className="label" htmlFor="f-plain-note">일반 비고</label>
+                                        <textarea id="f-plain-note" className="input min-h-16" value={rich.value.plainNote} onChange={(e) => setRich({ plainNote: e.target.value })} />
+                                    </div>
+                                </div>
+                            ) : (
+                                <Notice tone="warning" title="비고 데이터 형식이 올바르지 않습니다">저장이 거부될 수 있습니다. 비고를 비우려면 관리자에게 알려 주세요.</Notice>
+                            )
                         ) : (
                             <div>
                                 <label className="label" htmlFor="f-note">비고</label>
@@ -312,9 +480,23 @@ export default function EditTab() {
                             </div>
                         )}
                         <div className="flex flex-wrap justify-between gap-2">
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
                                 <button className="btn-primary" disabled={busy}><BusySpinner on={busy} />{busy ? '저장 중…' : '초안 저장'}</button>
-                                <button type="button" className="btn-ghost" onClick={async () => (await discardOk()) && setForm(null)} disabled={busy}>취소</button>
+                                <button type="button" className="btn-secondary" disabled={busy} onClick={(e) => void save(e as unknown as FormEvent, 'next')}>
+                                    {form.id ? '저장 후 다음 조문' : '저장 후 다음 조항 추가'}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="btn-ghost"
+                                    onClick={async () => {
+                                        if (!(await discardOk())) return;
+                                        writeBackup(backupKey(orgId, reg.id, form.id), null);
+                                        setForm(null);
+                                    }}
+                                    disabled={busy}
+                                >
+                                    취소
+                                </button>
                             </div>
                             {form.id && (
                                 <button type="button" className="btn-soft-red" onClick={() => void remove()} disabled={busy}>

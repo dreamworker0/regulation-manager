@@ -13,6 +13,12 @@ export function articleHead(a: Pick<Article, 'type' | 'number' | 'title'>): stri
     return [a.number, a.title].filter(Boolean).join(' ');
 }
 
+/** 전후 비교용 글 — 머리(번호·제목)와 본문. 조문이 없으면 빈 글 */
+export function articleText(a: Pick<Article, 'type' | 'number' | 'title' | 'body'> | null | undefined): string {
+    if (!a) return '';
+    return [articleHead(a), a.body].filter(Boolean).join(' ');
+}
+
 export interface DisplayArticle extends Article {
     inlineHistory?: string;
     blockHistory?: string;
@@ -29,7 +35,7 @@ export function ArticleBlock({ a, highlight, headOnly }: { a: DisplayArticle; hi
     const head = articleHead(a);
     if (headOnly) {
         return (
-            <div id={`a-${a.id}`} className={`${indent} scroll-mt-24`}>
+            <div id={`a-${a.id}`} className={`article-block ${indent} scroll-mt-24`}>
                 <p className="leading-7 text-surface-500 dark:text-surface-400">
                     <span className="font-semibold">{head}</span>
                     {a.body && <span aria-hidden> …</span>}
@@ -38,7 +44,7 @@ export function ArticleBlock({ a, highlight, headOnly }: { a: DisplayArticle; hi
         );
     }
     return (
-        <div id={`a-${a.id}`} className={`${indent} ${a.deleted ? 'text-surface-400 dark:text-surface-500' : ''} scroll-mt-24`}>
+        <div id={`a-${a.id}`} className={`article-block ${indent} ${a.deleted ? 'text-surface-500 dark:text-surface-400' : ''} scroll-mt-24`}>
             <p className={`whitespace-pre-wrap leading-7 ${isHeading ? 'mt-4 font-bold text-surface-900 dark:text-surface-100' : ''}`}>
                 {head && <span className={a.type === '조' ? 'font-semibold' : ''}>{mark(head, highlight)} </span>}
                 {mark(a.body, highlight)}

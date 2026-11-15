@@ -4,14 +4,13 @@
  * 기본 선택: 편집 권한자는 "최신 확정본 → 초안", 그 외는 "직전 확정본 → 최신 확정본".
  * 비교 대상은 정정이 반영된 확정본이다. 초안 대비표에는 "승인·확정된 규정이 아님"을 표시한다.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { applyCorrections, prepareComparison, type Article } from '../../../../shared/regulation';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { prepareComparison, type Article } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
-import { loadDraft } from '../../../lib/regulationData';
+import { loadCurrentArticles, loadDraft } from '../../../lib/regulationData';
 import { errorMessage } from '../../../lib/callables';
 import { FormatMenu } from '../../../components/regulation/FormatMenu';
 import { useBranding } from '../../../lib/orgLogo';
-import { useHistorySources } from './useVersionView';
 import { Card, Notice, Spinner } from '../../../components/common/ui';
 import { recordExport } from '../../../lib/accessLog';
 // 정적 import — Google 권한 창이 클릭 직후 열려야 팝업 차단에 걸리지 않는다(SaveMenu와 같은 이유)
@@ -19,6 +18,21 @@ import { isGoogleDocsExportEnabled, uploadAsGoogleDoc } from '../../../lib/expor
 import { comparisonFileName } from '../../../../shared/regulation';
 import { markPractice } from '../../../lib/practice';
 import { AiSummaryButton } from '../../../components/regulation/AiSummary';
+
+import { WordDiffText } from '../../../components/regulation/WordDiff';
+import type { CompareLine } from '../../../../shared/regulation';
+
+/**
+ * 맞은편 칸에서 같은 조문(articleId)의 같은 순번 줄 — 그 줄도 바뀌었으면 어절 비교 상대로 쓴다. 없으면 null
+ */
+function partnerLine(other: readonly CompareLine[], mine: readonly CompareLine[], i: number): string | null {
+    const me = mine[i]!;
+    if (!me.articleId) return null;
+    const nth = mine.slice(0, i).filter((l) => l.articleId === me.articleId).length;
+    const theirs = other.filter((l) => l.articleId === me.articleId);
+    const p = theirs[nth];
+    return p && p.changed ? p.text : null;
+}
 
 const EMPTY = 'EMPTY';
 const DRAFT = 'DRAFT';
@@ -33,7 +47,31 @@ export default function CompareTab() {
     const [reason, setReason] = useState('');
     const [draft, setDraft] = useState<Article[] | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const { sources, error: srcError } = useHistorySources(orgId, reg.id, commits, reg.correctionSeq);
+    // 고른 두 확정본(정정 반영)만 읽는다 — 예전에는 비교 하나에 모든 확정본의 스냅샷·변경 이력을 다 받았다(2026-11-15).
+    // 확정본 자체는 캐시(loadCommitRecord)를 다시 쓰고, 정정이 바뀌면(correctionSeq) 다시 읽는다
+    const [loaded, setLoaded] = useState<Record<string, Article[]>>({});
+    const [srcError, setSrcError] = useState<string | null>(null);
+    // 규정·정정이 바뀌면 세대를 올려 이전 요청 결과를 버린다(겹친 요청은 세대별로 한 번만)
+    const gen = useRef(0);
+    const pending = useRef(new Set<string>());
+    useEffect(() => {
+        gen.current++;
+        setLoaded({});
+        setSrcError(null);
+    }, [orgId, reg.id, reg.correctionSeq]);
+    useEffect(() => {
+        const g = gen.current;
+        for (const key of new Set([base, target])) {
+            if (key === EMPTY || key === DRAFT || loaded[key] || pending.current.has(`${g}:${key}`)) continue;
+            const meta = commits.find((c) => c.id === key);
+            if (!meta) continue;
+            pending.current.add(`${g}:${key}`);
+            loadCurrentArticles(orgId, reg.id, meta)
+                .then((rows) => g === gen.current && setLoaded((m) => ({ ...m, [key]: rows })))
+                .catch((e) => g === gen.current && setSrcError(errorMessage(e)))
+                .finally(() => pending.current.delete(`${g}:${key}`));
+        }
+    }, [orgId, reg.id, base, target, commits, loaded]);
 
     useEffect(() => {
         // 작업 초안은 편집 권한자만 읽을 수 있다(규칙) — 아니면 권한 오류만 난다
@@ -44,8 +82,7 @@ export default function CompareTab() {
     const rowsOf = (key: string): Article[] | null => {
         if (key === EMPTY) return [];
         if (key === DRAFT) return draft;
-        const rec = sources?.commits.find((c) => c.id === key);
-        return rec ? applyCorrections(rec, sources?.corrections) : null;
+        return loaded[key] ?? null;
     };
     const labelOf = (key: string) => (key === EMPTY ? 'EMPTY' : key === DRAFT ? 'DRAFT' : (commits.find((c) => c.id === key)?.version ?? key));
     const targetCommit = commits.find((c) => c.id === target);
@@ -62,7 +99,7 @@ export default function CompareTab() {
             targetCommitReason: targetCommit?.reason,
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [base, target, reason, sources, draft]);
+    }, [base, target, reason, loaded, draft]);
     // 연습 안내의 '신구대비로 비교하기' — 확정본 둘을 비교해 바뀐 곳이 나오면 해낸 것으로 본다
     useEffect(() => {
         if (reg.practice && result?.ok && target !== DRAFT && result.result.groups.length > 0) markPractice(reg.id, 'compare');
@@ -190,7 +227,11 @@ export default function CompareTab() {
                                             <td key={k} className="border border-surface-200 dark:border-surface-700 p-2">
                                                 {lines.map((l, i) => (
                                                     <p key={i} className={`whitespace-pre-wrap ${l.changed ? (k === 0 ? 'diff-del' : 'diff-add') : ''}`} style={{ paddingLeft: `${l.indent}rem` }}>
-                                                        {l.text}
+                                                        {(() => {
+                                                            // 같은 조문의 같은 자리 줄이 맞은편에 있으면 줄 안의 바뀐 어절만 따로 강조한다
+                                                            const partner = l.changed ? partnerLine(k === 0 ? g.after : g.before, lines, i) : null;
+                                                            return partner !== null ? <WordDiffText before={k === 0 ? l.text : partner} after={k === 0 ? partner : l.text} side={k === 0 ? 'before' : 'after'} /> : l.text;
+                                                        })()}
                                                     </p>
                                                 ))}
                                             </td>

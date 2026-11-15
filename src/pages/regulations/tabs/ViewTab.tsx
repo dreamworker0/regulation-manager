@@ -3,6 +3,8 @@
  * 초안은 여기 절대 나오지 않는다(CORE-01). 시행 대기 중인 미래 버전은 따로 안내한다.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { LawReviewPanel } from '../../../components/regulation/LawReviewPanel';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { todayKST, isValidDate } from '../../../../shared/regulation';
@@ -138,7 +140,24 @@ export default function ViewTab() {
                     <input id="view-q" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="예: 제3조, 신청" />
                 </div>
                 <div className="flex gap-2">
-                    <button type="button" className="btn-secondary" onClick={() => window.print()} disabled={!view?.commit}>
+                    <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={!view?.commit}
+                        onClick={async () => {
+                            // 검색 중에 인쇄하면 걸러진 조문만 나와 일부만 인쇄되는 사고가 났다 — 검색을 풀고 전체를 인쇄할지 묻는다(2026-11-15)
+                            if (q.trim()) {
+                                const ok = await confirmDialog({
+                                    title: '검색을 지우고 전체 본문을 인쇄할까요?',
+                                    body: '지금은 검색 결과만 보이고 있어 그대로 인쇄하면 규정의 일부만 나옵니다.',
+                                    confirmLabel: '전체 인쇄',
+                                });
+                                if (!ok) return;
+                                flushSync(() => setQ(''));
+                            }
+                            window.print();
+                        }}
+                    >
                         인쇄·PDF
                     </button>
                     <SaveMenu regulationName={reg.name} commit={view?.commit ? effective : null} rows={view?.rows ?? []} branding={branding} onError={setSaveError} onSaved={(f) => {

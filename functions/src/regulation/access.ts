@@ -43,12 +43,18 @@ export function requireOrgMember(actor: Actor, orgId: string): void {
 /**
  * 사용자 문서 기준 활성 여부. 비활성화 직후에는 아직 만료되지 않은 ID 토큰에 옛 클레임이 남아 있으므로
  * (최대 1시간) 쓰기 경로는 클레임만 믿지 않고 문서를 다시 확인한다.
+ *
+ * 확인한 최신 역할·기관을 돌려주고 **actor.role도 그 값으로 바꾼다**(2026-11-15) — 이 뒤의 canViewSync·canEditSync·
+ * 관리자 분기가 강등된 전 관리자의 옛 토큰(role: admin)을 믿지 않게. 그래서 역할로 판단하는 코드보다 먼저 부른다.
  */
-export async function requireActiveMember(actor: Actor, orgId: string, opts: { admin?: boolean } = {}): Promise<void> {
+export async function requireActiveMember(actor: Actor, orgId: string, opts: { admin?: boolean } = {}): Promise<{ role: string; organizationId: string }> {
     const data = (await db.doc(`users/${actor.uid}`).get()).data() ?? {};
     if (data.organizationId !== orgId || data.status === "disabled") {
         throw new HttpsError("permission-denied", "이 기관에서 사용할 수 있는 상태가 아닙니다.");
     }
+    const role = typeof data.role === "string" && data.role ? data.role : "employee";
+    actor.role = role;
+    actor.orgId = orgId;
     // 기관관리자에서 직원으로 바뀐 직후에도 토큰에는 role: admin이 남아 있으므로 문서의 역할도 본다(2026-11-14)
     if (opts.admin && data.role !== "admin") {
         throw new HttpsError("permission-denied", "기관관리자만 할 수 있습니다.");
@@ -58,6 +64,7 @@ export async function requireActiveMember(actor: Actor, orgId: string, opts: { a
     if (!org.exists || org.get("status") === "deleted") {
         throw new HttpsError("failed-precondition", "삭제된 기관입니다. 운영자에게 문의하세요.");
     }
+    return { role, organizationId: orgId };
 }
 
 export async function requireOrgAdmin(actor: Actor, orgId: string): Promise<void> {
@@ -71,6 +78,9 @@ export async function requireEditor(actor: Actor, orgId: string, reg: Regulation
     requireOrgMember(actor, orgId);
     if (reg.status === "archived") {
         throw new HttpsError("failed-precondition", "보관된 규정은 수정할 수 없습니다.");
+    }
+    if (reg.status === "deleting") {
+        throw new HttpsError("failed-precondition", "삭제 중인 규정입니다. 새로고침해 주세요.");
     }
     if (actor.role !== "admin" && !(reg.editorUids ?? []).includes(actor.uid)) {
         throw new HttpsError("permission-denied", "이 규정의 편집자로 지정되지 않았습니다.");

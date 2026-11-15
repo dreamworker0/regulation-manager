@@ -227,6 +227,9 @@ export function parseArticleJson(json: string, jo: number, branch = 0): LawArtic
 
 export async function searchLaw(name: string, oc: string, fetcher?: Fetcher): Promise<LawHit | null> {
     const xml = await drfGet("lawSearch.do", { target: "law", type: "XML", query: name, display: "100" }, oc, fetcher);
+    // 점검·오류 때 법제처는 HTTP 200으로 엉뚱한 XML을 준다 — 정상 검색 결과(<LawSearch>)가 아니면 오류로 본다.
+    // 예전에는 '찾지 못함(null)'이 되어 그 결과가 하루 동안 캐시됐다(부정 캐시 오염, 2026-11-15)
+    if (!/<LawSearch[\s>]/.test(xml)) throw new LawApiError("법제처 검색 응답 형식이 올바르지 않습니다(점검 중일 수 있습니다).");
     return pickLaw(parseSearchXml(xml), name);
 }
 

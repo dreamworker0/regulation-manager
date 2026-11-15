@@ -13,6 +13,7 @@ jest.mock('@google/genai', () => ({ GoogleGenAI: jest.fn() }));
 import {
     parseScreenResponse, getScreenRejection, isNonProfitDocument,
     normalizeStoredScreen, buildOcrPrompt, classifyByBizNumber,
+    extractJsonObject, isAutoApprovable,
 } from '../services/orgVerification/documentScreen';
 
 const ocrJson = (fields: Record<string, unknown>) => JSON.stringify({
@@ -44,6 +45,26 @@ describe('parseScreenResponse() — 응답 파싱과 유형 보정', () => {
         }));
         expect(r.documentType).toBe('사업자등록증(비영리)');
         expect(getScreenRejection(r.documentType)).toBeNull();
+    });
+
+    it('"기타"는 사업자번호 82 근거 없이 기관명 키워드만으로 승격하지 않는다', () => {
+        const r = parseScreenResponse(ocrJson({
+            documentType: '기타', uniqueNumber: null, extractedName: '사회복지법인 사단법인 행복복지관',
+        }));
+        expect(r.documentType).toBe('기타');
+        const r2 = parseScreenResponse(ocrJson({
+            documentType: '기타', uniqueNumber: '123-80-12345', extractedName: '사회복지법인 사단법인 비영리 행복복지관',
+        }));
+        expect(r2.documentType).toBe('기타');
+    });
+
+    it('값 안에 } 가 있거나 앞뒤에 설명·코드 울타리가 있어도 JSON을 읽는다', () => {
+        const json = ocrJson({ documentType: '고유번호증', uniqueNumber: '123-82-12345', address: '서울 {중구} 1}' });
+        expect(parseScreenResponse('```json\n' + json + '\n```').address).toBe('서울 {중구} 1}');
+        expect(parseScreenResponse('결과입니다: ' + json + ' 끝').documentType).toBe('고유번호증');
+        expect(extractJsonObject('{"a":"x\\"}"}')).toEqual({ a: 'x"}' });
+        expect(extractJsonObject('[1,2]')).toBeNull();
+        expect(extractJsonObject('없음')).toBeNull();
     });
 
     it('비영리로 나왔어도 영리 지표(주식회사)가 강하면 영리로 강등한다', () => {
@@ -84,6 +105,19 @@ describe('getScreenRejection() — 접수 차단 판정', () => {
     it('비영리 증빙이지만 번호를 못 읽은 경우는 접수시킨다 (수동 심사로 넘김)', () => {
         const r = parseScreenResponse(ocrJson({ documentType: '고유번호증', uniqueNumber: null }));
         expect(getScreenRejection(r.documentType)).toBeNull();
+    });
+});
+
+describe('isAutoApprovable() — 자동 승인 조건', () => {
+    const ok = { documentType: '고유번호증' as const, uniqueNumber: '123-82-12345', nameMatch: true };
+    it('비영리 증빙 + 번호 형식 + 기관명 일치면 자동 승인', () => {
+        expect(isAutoApprovable(ok)).toBe(true);
+    });
+    it('기관명이 다르거나 번호 형식이 틀리거나 비증빙이면 수동 심사', () => {
+        expect(isAutoApprovable({ ...ok, nameMatch: false })).toBe(false);
+        expect(isAutoApprovable({ ...ok, uniqueNumber: '1238212345' })).toBe(false);
+        expect(isAutoApprovable({ ...ok, uniqueNumber: null })).toBe(false);
+        expect(isAutoApprovable({ ...ok, documentType: '기타' as never })).toBe(false);
     });
 });
 

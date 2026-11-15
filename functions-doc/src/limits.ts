@@ -15,6 +15,20 @@ export class LimitError extends Error {
     }
 }
 
+/**
+ * 지금도 그 기관에서 쓸 수 있는 사용자인가 — 비활성화·탈퇴 직후에도 토큰(최대 1시간)에는 옛 클레임이 남으므로
+ * 사용자 문서와 기관 상태를 다시 본다(기본 묶음 requireActiveMember와 같은 기준, 2026-11-15).
+ */
+export async function checkActiveMember(uid: string, orgId: string): Promise<"ok" | "inactive" | "orgDeleted"> {
+    if (!getApps().length) initializeApp();
+    const db = getFirestore();
+    const [user, org] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc(`organizations/${orgId}`).get()]);
+    const u = user.data() ?? {};
+    if (u.organizationId !== orgId || u.status === "disabled") return "inactive";
+    if (!org.exists || org.get("status") === "deleted") return "orgDeleted";
+    return "ok";
+}
+
 const windowKey = (sec: number) => String(Math.floor(Date.now() / (sec * 1000)) * sec * 1000);
 
 /** 한도를 차례로 확인하고 센다 — 하나라도 넘거나 확인할 수 없으면 LimitError */

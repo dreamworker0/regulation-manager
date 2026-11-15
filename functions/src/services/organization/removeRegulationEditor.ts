@@ -26,7 +26,7 @@ const BATCH_LIMIT = 500;
 /**
  * @returns 편집자·열람자 목록에서 뺀 규정 수(둘 다 해당하면 한 번)
  */
-export async function removeEditorFromOrgRegulations(orgId: string, uid: string): Promise<number> {
+export async function removeEditorFromOrgRegulations(orgId: string, uid: string, opts: { keepOwnPractice?: boolean } = {}): Promise<number> {
     if (!orgId || !uid) return 0;
 
     const db = getFirestore();
@@ -38,7 +38,12 @@ export async function removeEditorFromOrgRegulations(orgId: string, uid: string)
 
     // 규정별로 묶는다 — 편집자이면서 열람자인 규정은 한 번에 고친다
     const targets = new Map<string, { ref: FirebaseFirestore.DocumentReference; patch: Record<string, unknown> }>();
-    const add = (doc: { ref: FirebaseFirestore.DocumentReference }, patch: Record<string, unknown>) => {
+    // 일시 비활성화면 본인 연습용 규정은 그대로 둔다 — 빼면 다시 활성화된 뒤 본인도 못 여는 규정이 된다(2026-11-15).
+    // 접근은 "활성 사용자" 조건이 막으므로 남겨 둬도 비활성 중에는 열리지 않는다.
+    const ownPractice = (doc: FirebaseFirestore.QueryDocumentSnapshot) =>
+        opts.keepOwnPractice === true && doc.get("practice") === true && doc.get("practiceOwnerUid") === uid;
+    const add = (doc: FirebaseFirestore.QueryDocumentSnapshot, patch: Record<string, unknown>) => {
+        if (ownPractice(doc)) return;
         const t = targets.get(doc.ref.id) ?? { ref: doc.ref, patch: {} };
         Object.assign(t.patch, patch);
         targets.set(doc.ref.id, t);
@@ -60,6 +65,14 @@ export async function removeEditorFromOrgRegulations(orgId: string, uid: string)
 
 /** 사용자 문서의 변경 전/후 */
 type UserDoc = Record<string, unknown> | undefined;
+
+/** 같은 기관에 남은 채 비활성화만 된 변경인가 — 이때는 본인 연습용 규정을 남긴다 */
+export function isDisableOnly(before: UserDoc, after: UserDoc): boolean {
+    if (!before || !after) return false;
+    const prevOrgId = (before.organizationId as string | undefined) || null;
+    const nextOrgId = (after.organizationId as string | undefined) || null;
+    return prevOrgId === nextOrgId && after.status === "disabled" && before.status !== "disabled";
+}
 
 /**
  * 사용자 문서 변경에서 "편집자 목록을 정리해야 하는 기관"을 고른다.

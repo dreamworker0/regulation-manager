@@ -5,6 +5,7 @@
  * system/dashboardStats 한 문서에 둔다. 화면은 그 문서만 읽는다(시스템관리자 Rules).
  * 아직 문서가 없으면(첫 배포·에뮬레이터) 화면이 한 번 집계를 요청한다.
  */
+import { chartTextColor, useIsDark } from '../../lib/theme';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -32,7 +33,8 @@ type Tab = 'summary' | 'activity';
 type SortKey = 'name' | 'members' | 'regulations' | 'commits' | 'lastCommitAt';
 
 const PAGE_SIZE = 10;
-const AXIS = { fontSize: 11, fill: '#9ca3af' };
+/** 차트 축 — 글자색은 화면 모드에 맞춰 컴포넌트 안에서 정한다(라이트 명암비, 2026-11-15) */
+const axisStyle = (dark: boolean) => ({ fontSize: 11, fill: chartTextColor(dark) });
 const TOOLTIP = {
     contentStyle: { background: '#1f2937', border: '1px solid #374151', borderRadius: 8, fontSize: 13 },
     labelStyle: { color: '#e5e7eb', fontWeight: 600 },
@@ -217,9 +219,11 @@ function Summary({ s }: { s: DashboardStats }) {
 }
 
 function Activity({ s }: { s: DashboardStats }) {
+    const isDark = useIsDark();
+    const AXIS = axisStyle(isDark);
     const trend = s.trend.map((t) => ({ ...t, label: t.date.slice(5).replace('-', '/') }));
     const growth = s.growth.map((g) => ({ ...g, label: `${Number(g.month.slice(5))}월` }));
-    const legend = { formatter: (v: string) => SERIES_LABEL[v] ?? v, wrapperStyle: { fontSize: 13, color: '#9ca3af' } };
+    const legend = { formatter: (v: string) => SERIES_LABEL[v] ?? v, wrapperStyle: { fontSize: 13, color: chartTextColor(isDark) } };
     return (
         <div className="space-y-4">
             <ChartCard title="📈 일별 활동 (최근 30일)" note="개정 확정 건수와 사용자 가입">
