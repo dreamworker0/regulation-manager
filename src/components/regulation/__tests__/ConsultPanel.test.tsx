@@ -124,4 +124,39 @@ describe('ConsultPanel', () => {
         expect(screen.getByRole('alert').textContent).toBe('오늘은 사용량이 많습니다.');
         expect((screen.getByLabelText('AI에게 물어보기') as HTMLInputElement).value).toBe('휴가 일수는?');
     });
+    // 2026-11-15 빈 초안 — 새 장과 그 아래 조를 한 답에서. 위 제안을 넣어 만든 조문 id를 아래 제안의 상위로 쓴다
+    const NEST: ConsultSuggestion[] = [
+        { action: 'add', type: '장', number: '제1장', title: '총칙', body: '', parent: '', parentLabel: '', reason: '' },
+        { action: 'add', type: '조', number: '제1조', title: '목적', body: '이 규정은 인사를 정한다.', parent: '', parentLabel: '제1장 총칙', parentRef: 0, reason: '' },
+    ];
+
+    it('새 장 아래 조는 장을 먼저 넣어야 하고, 넣은 장의 id와 새 초안 해시로 저장한다', async () => {
+        callFn.mockResolvedValueOnce(answer({ suggestions: NEST, citations: [] })).mockResolvedValueOnce({ articleId: 'NEW-CH', draftHash: 'h2', changed: true }).mockResolvedValueOnce({ articleId: 'NEW-A1', draftHash: 'h3', changed: true });
+        renderPanel({ rows: [] });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '빠진 조항이나 꼭 넣어야 할 내용이 있나요?' })));
+        expect(screen.getByText('제안 — 위 제안 ‘제1장 총칙’ 아래에 새 조 제1조(목적)')).toBeTruthy();
+        const addBtns = () => screen.getAllByRole('button', { name: '초안에 넣기' });
+        await act(async () => fireEvent.click(addBtns()[1]!));
+        expect(screen.getByRole('alert').textContent).toContain('먼저 위의 ‘제1장 총칙’ 제안을 넣으세요');
+        expect(callFn).toHaveBeenCalledTimes(1);
+        await act(async () => fireEvent.click(addBtns()[0]!));
+        await act(async () => fireEvent.click(addBtns()[0]!));
+        expect(callFn).toHaveBeenLastCalledWith('saveDraftArticle', {
+            orgId: 'o1',
+            regId: 'r1',
+            expectedHash: 'h2',
+            article: { type: '조', number: '제1조', title: '목적', body: '이 규정은 인사를 정한다.', note: '', parent: 'NEW-CH' },
+        });
+    });
+
+    it('[남은 제안 모두 넣기]는 위에서부터 차례로 넣는다', async () => {
+        callFn.mockResolvedValueOnce(answer({ suggestions: NEST, citations: [] })).mockResolvedValueOnce({ articleId: 'NEW-CH', draftHash: 'h2', changed: true }).mockResolvedValueOnce({ articleId: 'NEW-A1', draftHash: 'h3', changed: true });
+        const p = renderPanel({ rows: [] });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '빠진 조항이나 꼭 넣어야 할 내용이 있나요?' })));
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '남은 제안 모두 넣기' })));
+        expect(callFn.mock.calls.filter((c) => c[0] === 'saveDraftArticle').map((c) => (c[1] as { article: { parent: string } }).article.parent)).toEqual(['', 'NEW-CH']);
+        expect(screen.getAllByText(/초안에 넣었습니다/)).toHaveLength(2);
+        expect(p.onSaved).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole('button', { name: '남은 제안 모두 넣기' })).toBeNull();
+    });
 });

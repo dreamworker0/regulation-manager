@@ -7,6 +7,8 @@
  *   고치기 제안은 그 사이 조문이 바뀌었으면 넣지 않고 [고쳐서 넣기]로 확인하게 한다.
  * - 법령과 맞는지는 AI 기억으로 답하지 않는다 — 그런 질문이면 법령 대조 점검(법제처 원문 비교, 작업 초안 대상)으로 이어 준다.
  * - 대화는 저장하지 않는다(화면을 떠나면 사라진다). 초안 조문과 질문이 Google Gemini로 전송된다(화면 아래 안내).
+ * - 새 장과 그 아래 조를 한 답에서 제안하면(parentRef, 2026-11-15) 위 제안을 먼저 넣어야 아래 제안을 넣을 수 있다 — 넣을 때 만든 조문 id를
+ *   상위로 쓴다. [모두 넣기]는 남은 제안을 위에서부터 차례로 넣고, 막히면 멈춘다. 연달아 저장하므로 저장 응답의 새 초안 해시를 이어 쓴다.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Article, ArticleType } from '../../../shared/regulation';
@@ -19,7 +21,7 @@ import { LawReviewPanel } from './LawReviewPanel';
 
 export type ConsultSuggestion =
     | { action: 'modify'; articleId: string; label: string; type: ArticleType; before: { title: string; body: string }; after: { title: string; body: string }; reason: string }
-    | { action: 'add'; type: ArticleType; number: string; title: string; body: string; parent: string; parentLabel: string; reason: string };
+    | { action: 'add'; type: ArticleType; number: string; title: string; body: string; parent: string; parentLabel: string; parentRef?: number; reason: string };
 
 interface ConsultResult {
     answer: string;
@@ -73,6 +75,13 @@ export function ConsultPanel({
     const [showLaw, setShowLaw] = useState(false);
     const endRef = useRef<HTMLDivElement>(null);
     const byId = new Map(rows.map((a) => [a.id, a]));
+    // 연달아 넣을 때 쓸 최신 초안 해시 — 저장 응답으로 바로 바꾸고, 초안을 다시 읽으면 그 값으로 맞춘다
+    const hashRef = useRef(draftHash);
+    useEffect(() => {
+        hashRef.current = draftHash;
+    }, [draftHash]);
+    // 넣은 새 조문 id(제안 id → 조문 id) — 같은 답의 아래 제안이 상위로 쓴다
+    const createdRef = useRef<Record<string, string>>({});
 
     useEffect(() => {
         if (turns.length === 0) return;
@@ -109,29 +118,53 @@ export function ConsultPanel({
         void ask(input);
     }
 
-    async function apply(id: string, s: ConsultSuggestion) {
+    /** 같은 답의 위 제안(새 장·절)을 넣어 만든 조문 id — 아직 안 넣었으면 undefined */
+    const refParent = (ti: number, s: ConsultSuggestion) => (s.action === 'add' && s.parentRef !== undefined ? createdRef.current[`${ti}-${s.parentRef}`] : undefined);
+    const fail = (id: string, error: string) => {
+        setStates((x) => ({ ...x, [id]: { error } }));
+        return false;
+    };
+
+    /** 제안 하나를 초안에 넣는다. 넣었으면 true */
+    async function apply(ti: number, si: number, s: ConsultSuggestion): Promise<boolean> {
+        const id = `${ti}-${si}`;
         let article: Record<string, unknown>;
         if (s.action === 'modify') {
             const cur = byId.get(s.articleId);
-            if (!cur) return setStates((x) => ({ ...x, [id]: { error: '이 조문은 초안에서 삭제되었습니다.' } }));
-            if (cur.title !== s.before.title || cur.body !== s.before.body) {
-                return setStates((x) => ({ ...x, [id]: { error: '그 사이 이 조문이 바뀌었습니다. [고쳐서 넣기]로 지금 내용과 비교해 넣으세요.' } }));
-            }
+            if (!cur) return fail(id, '이 조문은 초안에서 삭제되었습니다.');
+            if (cur.title !== s.before.title || cur.body !== s.before.body) return fail(id, '그 사이 이 조문이 바뀌었습니다. [고쳐서 넣기]로 지금 내용과 비교해 넣으세요.');
             article = { id: cur.id, type: cur.type, number: cur.number, title: s.after.title, body: s.after.body, note: cur.note, parent: cur.parent };
         } else {
-            if (s.parent && !byId.has(s.parent)) return setStates((x) => ({ ...x, [id]: { error: '넣을 자리(상위 조문)가 초안에서 삭제되었습니다.' } }));
-            article = { type: s.type, number: s.number, title: s.title, body: s.body, note: '', parent: s.parent };
+            let parent = s.parent;
+            if (s.parentRef !== undefined) {
+                const made = refParent(ti, s);
+                if (!made) return fail(id, `먼저 위의 ‘${s.parentLabel || '새 장'}’ 제안을 넣으세요. 그 아래에 들어갑니다.`);
+                parent = made;
+            } else if (parent && !byId.has(parent)) return fail(id, '넣을 자리(상위 조문)가 초안에서 삭제되었습니다.');
+            article = { type: s.type, number: s.number, title: s.title, body: s.body, note: '', parent };
         }
         setSaving(id);
         try {
-            await callFn('saveDraftArticle', { orgId, regId, expectedHash: draftHash, article });
+            const r = await callFn<unknown, { draftHash?: string; articleId?: string }>('saveDraftArticle', { orgId, regId, expectedHash: hashRef.current, article });
+            if (r?.draftHash) hashRef.current = r.draftHash;
+            if (r?.articleId) createdRef.current[id] = r.articleId;
             setStates((x) => ({ ...x, [id]: { done: 'added' } }));
             onSaved();
+            return true;
         } catch (e) {
             const conflict = e instanceof CallError && e.isConflict;
-            setStates((x) => ({ ...x, [id]: { error: conflict ? '다른 화면에서 초안이 바뀌었습니다. 잠시 뒤 다시 누르거나 [고쳐서 넣기]를 쓰세요.' : errorMessage(e) } }));
+            return fail(id, conflict ? '다른 화면에서 초안이 바뀌었습니다. 잠시 뒤 다시 누르거나 [고쳐서 넣기]를 쓰세요.' : errorMessage(e));
         } finally {
             setSaving(null);
+        }
+    }
+
+    /** [모두 넣기] — 아직 고르지 않은 제안을 위에서부터 차례로. 하나라도 막히면 멈춘다 */
+    async function applyAll(ti: number, list: readonly ConsultSuggestion[]) {
+        for (let si = 0; si < list.length; si++) {
+            if (states[`${ti}-${si}`] && 'done' in states[`${ti}-${si}`]!) continue;
+            if (createdRef.current[`${ti}-${si}`]) continue;
+            if (!(await apply(ti, si, list[si]!))) break;
         }
     }
 
@@ -211,16 +244,32 @@ export function ConsultPanel({
                                         )}
                                     </div>
                                 )}
+                                {t.result.suggestions.length >= 2 && t.result.suggestions.some((_, si) => !states[`${ti}-${si}`] || 'error' in states[`${ti}-${si}`]!) && (
+                                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                                        <span className={muted}>제안 {t.result.suggestions.length}개</span>
+                                        <button type="button" className="btn-secondary btn-sm" disabled={saving !== null} onClick={() => void applyAll(ti, t.result.suggestions)}>
+                                            남은 제안 모두 넣기
+                                        </button>
+                                    </div>
+                                )}
                                 {t.result.suggestions.map((s, si) => {
                                     const id = `${ti}-${si}`;
                                     const st = states[id];
                                     const parent = s.action === 'add' && s.parent ? byId.get(s.parent) : undefined;
+                                    const where =
+                                        s.action !== 'add'
+                                            ? ''
+                                            : parent
+                                              ? `${articleHead(parent) || s.parentLabel} 아래에`
+                                              : s.parentRef !== undefined
+                                                ? `위 제안 ‘${s.parentLabel}’ 아래에`
+                                                : '맨 위 수준에';
                                     return (
                                         <div key={id} className="rounded-lg border border-surface-300 bg-white p-3 dark:border-surface-600 dark:bg-surface-900">
                                             <p className="text-xs font-semibold">
                                                 {s.action === 'modify'
                                                     ? `제안 — ${s.label} 고치기`
-                                                    : `제안 — ${parent ? `${articleHead(parent) || s.parentLabel} 아래에` : '맨 위 수준에'} 새 ${s.type} ${s.number}${s.title ? `(${s.title})` : ''}`}
+                                                    : `제안 — ${where} 새 ${s.type} ${s.number}${s.title ? `(${s.title})` : ''}`}
                                             </p>
                                             {s.action === 'modify' ? (
                                                 <BeforeAfter
@@ -246,11 +295,11 @@ export function ConsultPanel({
                                                         </p>
                                                     )}
                                                     <div className="mt-2 flex flex-wrap gap-1.5">
-                                                        <button type="button" className="btn-primary btn-sm" disabled={saving !== null} onClick={() => void apply(id, s)}>
+                                                        <button type="button" className="btn-primary btn-sm" disabled={saving !== null} onClick={() => void apply(ti, si, s)}>
                                                             <BusySpinner on={saving === id} />
                                                             초안에 넣기
                                                         </button>
-                                                        <button type="button" className="btn-secondary btn-sm" onClick={() => onEditSuggestion(s)}>
+                                                        <button type="button" className="btn-secondary btn-sm" onClick={() => onEditSuggestion(s.action === 'add' && s.parentRef !== undefined ? { ...s, parent: refParent(ti, s) ?? '' } : s)}>
                                                             고쳐서 넣기
                                                         </button>
                                                         <button type="button" className="btn-ghost btn-sm" onClick={() => setStates((x) => ({ ...x, [id]: { done: 'skipped' } }))}>

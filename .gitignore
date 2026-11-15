@@ -17,3 +17,6 @@ playwright-report/
 
 # 별도 저장소로 관리하는 안내 사이트 작업 폴더 — 이 저장소에 넣지 않는다
 sites/
+
+# AI 모델 평가 결과(scripts/eval-*.mjs) — 2026-11-15
+eval-out/

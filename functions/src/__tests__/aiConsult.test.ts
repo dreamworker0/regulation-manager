@@ -33,7 +33,7 @@ const ROWS: Article[] = [
 ];
 jest.mock("../regulation/store", () => ({ getRegulation: async () => ({ ref: {}, reg: { name: "복무규정", headCommitId: null } }), loadDraft: async () => ROWS }));
 
-import { buildConsultPrompt, consultDraft, parseConsult } from "../regulation/aiConsult";
+import { buildConsultPrompt, consultAi, consultDraft, CONSULT_MODEL, parseConsult } from "../regulation/aiConsult";
 import { buildCorpus } from "../regulation/aiQa";
 
 const corpus = buildCorpus([{ regId: "r1", regName: "복무규정", version: "", effective: "", rows: ROWS }]);
@@ -71,19 +71,53 @@ describe("parseConsult", () => {
         expect(r.law).toBe(false);
     });
 
-    it("조 제목 없는 새 조·본문 없는 항 고치기는 조문 규칙에 맞지 않아 버린다, 제안은 3개까지", () => {
-        const many = Array.from({ length: 5 }, (_, i) => ({ action: "add", parent: "", type: "조", number: `제${10 + i}조`, title: `제목${i}`, body: "본문", reason: "" }));
+    it("조 제목 없는 새 조·본문 없는 항 고치기는 조문 규칙에 맞지 않아 버린다, 제안은 5개까지", () => {
+        const many = Array.from({ length: 7 }, (_, i) => ({ action: "add", parent: "", type: "조", number: `제${10 + i}조`, title: `제목${i}`, body: "본문", reason: "" }));
         const text = JSON.stringify({
             answer: "답",
             suggestions: [{ action: "add", parent: "", type: "조", number: "제9조", title: "", body: "제목 없음" }, { action: "modify", target: keyOf("p1"), body: "" }, ...many],
         });
         const r = parseConsult(text, corpus, ROWS, false);
-        expect(r.suggestions.map((s) => (s.action === "add" ? s.number : s.label))).toEqual(["제10조", "제11조", "제12조"]);
+        expect(r.suggestions.map((s) => (s.action === "add" ? s.number : s.label))).toEqual(["제10조", "제11조", "제12조", "제13조", "제14조"]);
+    });
+
+    // 2026-11-15 빈 초안에서 새 장과 그 아래 조를 한 번에 — "new:N"이 같은 답의 N번째 제안을 가리킨다
+    it("같은 답의 새 장 아래 조는 parentRef로 잇고, 앞에 없는 제안·맞지 않는 구분을 가리키면 버린다", () => {
+        const text = JSON.stringify({
+            answer: "총칙부터 만드세요.",
+            suggestions: [
+                { action: "add", parent: "", type: "조", number: "제1조", title: "", body: "제목 없어 버려짐" },
+                { action: "add", parent: "", type: "장", number: "제1장", title: "총칙", body: "" },
+                { action: "add", parent: "new:2", type: "조", number: "제1조", title: "목적", body: "이 규정은 인사를 정한다." },
+                { action: "add", parent: "new:1", type: "조", number: "제2조", title: "버려진 제안 아래", body: "본문" },
+                { action: "add", parent: "new:3", type: "항", number: "①", body: "새 조 아래 항" },
+                { action: "add", parent: "new:9", type: "조", number: "제3조", title: "없는 제안 아래", body: "본문" },
+                { action: "add", parent: "new:2", type: "항", number: "①", body: "장 아래 항은 안 된다" },
+            ],
+        });
+        const r = parseConsult(text, buildCorpus([{ regId: "r1", regName: "인사규정", version: "", effective: "", rows: [] }]), [], false);
+        expect(r.suggestions).toEqual([
+            { action: "add", type: "장", number: "제1장", title: "총칙", body: "", parent: "", parentLabel: "", reason: "" },
+            { action: "add", type: "조", number: "제1조", title: "목적", body: "이 규정은 인사를 정한다.", parent: "", parentLabel: "제1장 총칙", parentRef: 0, reason: "" },
+            { action: "add", type: "항", number: "①", title: "", body: "새 조 아래 항", parent: "", parentLabel: "제1조 목적", parentRef: 1, reason: "" },
+        ]);
     });
 
     it("법령 질문 표시를 옮기고, JSON이 아니면 글만 답으로 쓴다", () => {
         expect(parseConsult(JSON.stringify({ answer: "근로기준법과 관련 있습니다.", law: true }), corpus, ROWS, true)).toMatchObject({ law: true, partial: true, suggestions: [] });
         expect(parseConsult("그냥 글 [#1] 답", corpus, ROWS, false)).toMatchObject({ answer: "그냥 글 답", suggestions: [], law: false });
+    });
+});
+
+describe("consultAi", () => {
+    it("상의 모델(생각 수준 낮음)로 부르고, 실패하면 기본 모델로 한 번 더 — 실제로 답한 모델을 적는다", async () => {
+        const gen = jest.fn().mockRejectedValueOnce(new Error("모델 중단")).mockResolvedValueOnce("{}");
+        const used: string[] = [];
+        await expect(consultAi("p", gen as never, used)).resolves.toBe("{}");
+        expect(gen.mock.calls[0]![2]).toBe(CONSULT_MODEL);
+        expect(gen.mock.calls[0]![3]).toMatchObject({ thinkingConfig: { thinkingLevel: "LOW" } });
+        expect(gen.mock.calls[1]![2]).toBeUndefined();
+        expect(used).toEqual(["default"]);
     });
 });
 
@@ -127,5 +161,6 @@ describe("consultDraft", () => {
         expect(r.answer).toBe("징계 조항을 넣어 보세요.");
         expect(r.suggestions).toHaveLength(1);
         expect(String(mockGenerate.mock.calls[0]![0])).toContain("출장은 필요시 등");
+        expect(mockGenerate.mock.calls[0]![2]).toBe(CONSULT_MODEL);
     });
 });

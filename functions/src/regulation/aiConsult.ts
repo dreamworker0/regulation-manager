@@ -10,8 +10,14 @@
  * - 법령과 맞는지는 AI 기억으로 답하지 않게 한다 — 그런 질문이면 law=true로 표시하고, 화면이 법령 대조 점검(법제처 원문 비교)으로 안내한다.
  * - 기관 기능 토글(설정 › 기능 사용 › features.aiDraftConsult, 기본 꺼짐), 그 규정의 편집자·기관관리자만.
  *   초안 조문과 질문이 Google Gemini로 전송되며 저장하지 않는다. 서버 기록에는 내용 없는 요약만 남긴다.
+ * - 모델(2026-11-15 평가 scripts/eval-consult.mjs — 6문제×3번): gemini-4-hydrogen 생각 수준 낮음. 기본 flash-lite는 새 조를 장 밖(맨 위)에
+ *   두고(자리 문제 3/3), 법령 질문에 법 조문 번호·기준을 기억으로 단정했다(3/3). hydrogen은 둘 다 지켰고 평균 6.2초(flash-lite 2.1초).
+ *   hydrogen이 실패하면 기본 모델로 한 번 더(법령 대조 점검과 같은 방식). 두 번 합쳐 함수 시간(90초) 안에 끝나게 한 번에 40초로 끊는다.
+ * - 새 장·절과 그 아래 조를 한 답에서 함께 제안할 수 있다(2026-11-15): parent에 "new:N"(같은 답의 N번째 제안)을 쓰면
+ *   서버가 parentRef(돌려주는 제안 목록의 순번)로 바꾼다. 화면이 위 제안을 먼저 넣고 만든 조문 id를 상위로 쓴다.
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
+import { ThinkingLevel } from "@google/genai";
 import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
 import { GEMINI_API_KEY } from "../core/params";
@@ -27,7 +33,9 @@ import { ALLOWED_PARENTS, ARTICLE_TYPES, validateArticleShape, type Article, typ
 export const AI_CONSULT_FEATURE = "aiDraftConsult";
 export const CONSULT_QUESTION_MAX = 500;
 const CITES_MAX = 5;
-const SUGGESTIONS_MAX = 3;
+const SUGGESTIONS_MAX = 5;
+export const CONSULT_MODEL = "gemini-4-hydrogen";
+const CONSULT_TIMEOUT_MS = 40_000;
 const ADDABLE: readonly ArticleType[] = ["장", "절", "조", "항", "호", "목"];
 
 export interface ConsultCitation {
@@ -51,9 +59,11 @@ export type ConsultSuggestion =
           number: string;
           title: string;
           body: string;
-          /** 상위 조문 id — 최상위면 빈 문자열 */
+          /** 상위 조문 id — 최상위이거나 parentRef로 같은 답의 새 장·절 아래에 둘 때는 빈 문자열 */
           parent: string;
           parentLabel: string;
+          /** 같은 답의 suggestions 순번(0부터) — 그 새 장·절을 먼저 넣고 그 아래에 둔다 */
+          parentRef?: number;
           reason: string;
       };
 
@@ -89,6 +99,9 @@ export function buildConsultPrompt(opts: {
         '   - 조문 고치기: {"action":"modify","target":"#n","title":"조 제목(조일 때만, 그대로면 원래 제목)","body":"고친 본문 전체","reason":"이유 한 줄"}',
         '   - 새 조문 넣기: {"action":"add","parent":"#n 또는 최상위면 빈 문자열","type":"장|절|조|항|호|목","number":"제6조·②·3.·가. 처럼 초안과 같은 꼴","title":"조 제목(조일 때)","body":"본문","reason":"이유 한 줄"}',
         "   - 조는 장·절 아래 또는 최상위, 항은 조 아래, 호는 항이나 조 아래, 목은 호 아래에 둔다. 번호는 초안의 다음 번호를 쓴다.",
+        "   - 초안에 장이 있으면 새 조는 알맞은 장(#n) 아래에 둔다(빈 문자열로 맨 위에 두지 않는다).",
+        '   - 같은 답에서 새 장·절을 먼저 제안하고 그 아래에 조를 넣으려면 parent에 "new:1"처럼 그 장·절이 suggestions의 몇 번째인지 쓴다.',
+        "   - 조문 번호·제목은 number·title에만 쓰고 body에는 본문만 쓴다.",
         "   - 기관마다 다른 숫자·금액·기간·직위는 지어내지 말고 '○일', '○○위원회'처럼 비워 두고 reason에 정해서 넣으라고 쓴다.",
         "4. 법령(근로기준법 등)과 맞는지·어긋나는지를 묻거나 그 판단이 필요한 질문이면 law를 true로 한다. 이때 법령 조문 내용을 기억으로 단정하지 말고, 관련 있어 보이는 법령 이름만 말한 뒤 '법령 대조 점검'으로 법제처 원문과 비교해 확인하라고 안내한다.",
         "5. 징계·임금·해고처럼 분쟁이 생기기 쉬운 내용은 노무사 등 전문가 검토를 권한다. 너의 답은 참고용이다.",
@@ -134,7 +147,11 @@ export function parseConsult(text: string, corpus: readonly CorpusItem[], rows: 
 
     const suggestions: ConsultSuggestion[] = [];
     const modified = new Set<string>();
-    for (const s of Array.isArray(o.suggestions) ? o.suggestions : []) {
+    /** AI가 보낸 순번(0부터) → 받아들인 제안의 순번 — "new:N" 풀이용 */
+    const accepted = new Map<number, number>();
+    const list: unknown[] = Array.isArray(o.suggestions) ? o.suggestions : [];
+    for (let i = 0; i < list.length; i++) {
+        const s = list[i];
         if (suggestions.length >= SUGGESTIONS_MAX) break;
         if (!s || typeof s !== "object") continue;
         const x = s as Record<string, unknown>;
@@ -148,20 +165,46 @@ export function parseConsult(text: string, corpus: readonly CorpusItem[], rows: 
             if (title === a.title && body === a.body) continue;
             if (validateArticleShape({ ...a, title, body }).length) continue;
             modified.add(a.id);
+            accepted.set(i, suggestions.length);
             suggestions.push({ action: "modify", articleId: a.id, label: it.label, type: a.type, before: { title: a.title, body: a.body }, after: { title, body }, reason });
         } else if (x.action === "add") {
             const type = str(x.type, 4) as ArticleType;
             if (!(ARTICLE_TYPES as readonly string[]).includes(type) || !ADDABLE.includes(type)) continue;
-            const parentKey = keyOf(x.parent);
-            const parentItem = parentKey ? byKey.get(parentKey) : undefined;
-            if (parentKey && !parentItem) continue;
-            const parent = parentItem ? byId.get(parentItem.articleId) : undefined;
-            if (parentItem && !parent) continue;
             const allowed = ALLOWED_PARENTS[type];
-            if (parent ? !allowed.includes(parent.type) : type !== "장" && type !== "조") continue;
-            const candidate: Article = { id: "new", order: 0, type, number: str(x.number, 30), title: type === "조" || type === "장" || type === "절" ? str(x.title, 200) : "", body: typeof x.body === "string" ? x.body.trim() : "", note: "", parent: parent?.id ?? "" };
+            // 같은 답의 새 장·절 아래 — "new:N"(1부터)
+            const ref = typeof x.parent === "string" ? x.parent.trim().match(/^new:(\d+)$/i) : null;
+            let parent: Article | undefined;
+            let parentLabel = "";
+            let parentRef: number | undefined;
+            if (ref) {
+                const at = accepted.get(Number(ref[1]) - 1);
+                const p = at === undefined ? undefined : suggestions[at];
+                if (!p || p.action !== "add" || !allowed.includes(p.type)) continue;
+                parentRef = at;
+                parentLabel = [p.number, p.title].filter(Boolean).join(" ");
+            } else {
+                const parentKey = keyOf(x.parent);
+                const parentItem = parentKey ? byKey.get(parentKey) : undefined;
+                if (parentKey && !parentItem) continue;
+                parent = parentItem ? byId.get(parentItem.articleId) : undefined;
+                if (parentItem && !parent) continue;
+                if (parent ? !allowed.includes(parent.type) : type !== "장" && type !== "조") continue;
+                parentLabel = parentItem?.label ?? "";
+            }
+            const candidate: Article = {
+                id: "new",
+                order: 0,
+                type,
+                number: str(x.number, 30),
+                title: type === "조" || type === "장" || type === "절" ? str(x.title, 200) : "",
+                body: typeof x.body === "string" ? x.body.trim() : "",
+                note: "",
+                // 모양 검사에서 '상위가 필요한 구분'을 통과시키려고 새 장·절 아래면 자리표시를 넣는다(돌려줄 때는 빈 문자열 + parentRef)
+                parent: parent?.id ?? (parentRef !== undefined ? "new" : ""),
+            };
             if (!candidate.number || validateArticleShape(candidate).length) continue;
-            suggestions.push({ action: "add", type, number: candidate.number, title: candidate.title, body: candidate.body, parent: candidate.parent, parentLabel: parentItem?.label ?? "", reason });
+            accepted.set(i, suggestions.length);
+            suggestions.push({ action: "add", type, number: candidate.number, title: candidate.title, body: candidate.body, parent: parent?.id ?? "", parentLabel, ...(parentRef !== undefined ? { parentRef } : {}), reason });
         }
     }
     return {
@@ -171,6 +214,21 @@ export function parseConsult(text: string, corpus: readonly CorpusItem[], rows: 
         law: o.law === true,
         partial,
     };
+}
+
+/** 상의 모델로 부르고, 실패하면(모델 중단·한도·시간 초과) 기본 모델로 한 번 더. used에 실제로 답한 모델을 적는다 */
+export async function consultAi(prompt: string, gen: typeof generateAiContent = generateAiContent, used?: string[]): Promise<string> {
+    const config = { responseMimeType: "application/json", temperature: 0.3 };
+    try {
+        const text = await gen(prompt, undefined, CONSULT_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }, CONSULT_TIMEOUT_MS);
+        used?.push(CONSULT_MODEL);
+        return text;
+    } catch (err) {
+        log("WARNING", "consultDraft", "상의 모델 실패 — 기본 모델로 다시 시도", { model: CONSULT_MODEL, error: (err as Error).message });
+        const text = await gen(prompt, undefined, undefined, config, CONSULT_TIMEOUT_MS);
+        used?.push("default");
+        return text;
+    }
 }
 
 export const consultDraft = onCall(
@@ -203,13 +261,9 @@ export const consultDraft = onCall(
         const { items, partial } = pickItems(corpus, extractTerms(`${question} ${lastUser}`));
 
         let text: string;
+        const used: string[] = [];
         try {
-            text = await generateAiContent(
-                buildConsultPrompt({ orgName: String(org.get("name") ?? ""), regName: reg.name, hasCommit: !!reg.headCommitId, corpus: items, question, history, partial }),
-                undefined,
-                undefined,
-                { responseMimeType: "application/json", temperature: 0.3 },
-            );
+            text = await consultAi(buildConsultPrompt({ orgName: String(org.get("name") ?? ""), regName: reg.name, hasCommit: !!reg.headCommitId, corpus: items, question, history, partial }), undefined, used);
         } catch (err) {
             log("ERROR", "consultDraft", "AI와 상의 실패", { orgId, regId, error: (err as Error).message });
             throw new HttpsError("internal", "지금 답하지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -224,6 +278,7 @@ export const consultDraft = onCall(
             citations: out.citations.length,
             suggestions: out.suggestions.map((s) => s.action),
             law: out.law,
+            model: used.at(-1) ?? "",
         });
         return out;
     }),
