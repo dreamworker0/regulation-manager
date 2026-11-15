@@ -6,7 +6,7 @@
  *  - 신구대비는 작업 탭에서 열었을 때만 편집 화면으로 본다
  *  - 편집 권한이 없으면 [개정하기]가 없다
  */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -73,5 +73,20 @@ describe('RegulationPage 메뉴', () => {
         expect(await screen.findByText('ViewTab 내용')).toBeTruthy();
         expect(screen.queryByRole('link', { name: /개정하기/ })).toBeNull();
         reg.editorUids = ['u1'];
+    });
+
+    // 2026-11-15 휴대폰 — 작업 탭 대신 단계 고르기 한 줄(넓은 화면은 탭, CSS로 나눔)
+    it('단계 고르기는 지금 단계를 보이고, 신구대비를 고르면 편집 화면 그대로 이동한다', async () => {
+        renderAt('/app/r/r1/edit');
+        expect(await screen.findByText('EditTab 내용')).toBeTruthy();
+        const sel = screen.getByRole('combobox', { name: '개정 작업' }) as HTMLSelectElement;
+        expect(sel.value).toBe('edit');
+        expect([...sel.querySelectorAll('optgroup')].map((g) => g.label)).toEqual(['① 초안 작성', '② 결재용 대비표', '③ 확정', '확정 후 오탈자']);
+        expect(sel.querySelector('option[value="commit"]')?.textContent).toBe('검토·확정');
+        fireEvent.change(sel, { target: { value: 'compare' } });
+        expect(await screen.findByText('CompareTab 내용')).toBeTruthy();
+        // state.work로 열려 보기 탭이 아니라 작업 메뉴가 그대로
+        expect(screen.queryByRole('navigation', { name: '규정 메뉴' })).toBeNull();
+        expect((screen.getByRole('combobox', { name: '개정 작업' }) as HTMLSelectElement).value).toBe('compare');
     });
 });

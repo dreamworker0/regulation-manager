@@ -8,7 +8,7 @@
  * 화면 숨김과 별개로 서버가 매 요청 권한을 다시 확인한다(AUTH-02).
  */
 import { lazy, Suspense } from 'react';
-import { Link, NavLink, Outlet, Route, Routes, useLocation, useOutletContext, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { canViewRegulation, useCommits, useRegulation, type CommitMeta, type RegulationMeta } from '../../lib/regulationData';
 import { Notice, Spinner } from '../../components/common/ui';
@@ -66,6 +66,7 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
     const reg = useRegulation(orgId, regId);
     const { commits, error: commitsError } = useCommits(orgId, regId);
     const location = useLocation();
+    const navigate = useNavigate();
 
     if (reg === undefined) return <Spinner />;
     if (reg === null) return <Notice tone="error" title="규정을 찾을 수 없습니다">삭제되었거나 접근 권한이 없습니다.</Notice>;
@@ -138,7 +139,39 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                     </NavLink>
                 </nav>
             ) : (
-                <nav className="mb-4 flex flex-wrap items-end gap-x-1 border-b border-surface-200 dark:border-surface-700 print:hidden" aria-label="개정 작업">
+                <>
+                {/* 휴대폰·태블릿 — 탭이 두세 줄로 나뉘어(2026-11-15) 단계 고르기 한 줄로. 넓은 화면(lg)은 아래 탭 그대로 */}
+                <div className="mb-4 flex items-center gap-2 lg:hidden print:hidden">
+                    <label htmlFor="work-step" className="shrink-0 text-xs font-medium text-surface-500 dark:text-surface-400">
+                        개정 작업
+                    </label>
+                    <select
+                        id="work-step"
+                        className="input py-2 sm:max-w-sm"
+                        value={sub}
+                        onChange={(e) => navigate(`${base}/${e.target.value}`, e.target.value === 'compare' ? { state: WORK_STATE } : undefined)}
+                    >
+                        <optgroup label="① 초안 작성">
+                            <option value="edit">규정 편집</option>
+                            <option value="import">가져오기</option>
+                        </optgroup>
+                        <optgroup label="② 결재용 대비표">
+                            <option value="compare">신구대비</option>
+                        </optgroup>
+                        <optgroup label="③ 확정">
+                            <option value="commit">{pending ? '검토·확정 — 확정 대기' : '검토·확정'}</option>
+                        </optgroup>
+                        {head && (
+                            <optgroup label="확정 후 오탈자">
+                                <option value="correct">단순 정정</option>
+                            </optgroup>
+                        )}
+                    </select>
+                    <Link to="/app/help#editor" className="shrink-0 text-xs font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300">
+                        사용법
+                    </Link>
+                </div>
+                <nav className="mb-4 hidden flex-wrap items-end border-b border-surface-200 dark:border-surface-700 lg:flex print:hidden" aria-label="개정 작업">
                     {/* 단계 이름과 탭을 한 덩어리로 — 좁은 화면에서 줄이 바뀌어도 같이 움직인다 */}
                     <span className="inline-flex items-end">
                         <span className={`${stepLabel} pb-3`}>① 초안 작성</span>
@@ -162,18 +195,19 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                             {pending && <span className="badge-warning ml-1.5 whitespace-nowrap">확정 대기</span>}
                         </NavLink>
                     </span>
-                    <span className="inline-flex items-end sm:ml-auto">
+                    <span className="ml-auto inline-flex items-end">
                         {/* 단계 이름표('확정 후 오탈자')는 줄이 넘쳐 두 줄이 되어 뺐다 — 설명은 마우스를 올리면·사용 안내에 */}
                         {head && (
                             <NavLink to={`${base}/correct`} className={tab} title="확정 후 오탈자 — 확정본의 오탈자·띄어쓰기를 새 버전 없이 고칩니다">
                                 단순 정정
                             </NavLink>
                         )}
-                        <Link to="/app/help#editor" className="px-3 pb-3 text-xs font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300">
+                        <Link to="/app/help#editor" className="px-2 pb-3 text-xs font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300">
                             사용법
                         </Link>
                     </span>
                 </nav>
+                </>
             )}
             <Suspense fallback={<Spinner />}>
                 <Routes>
