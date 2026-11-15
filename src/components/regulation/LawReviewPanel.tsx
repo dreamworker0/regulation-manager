@@ -11,6 +11,8 @@ import { useEffect, useRef, useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useOrgFeature } from '../../lib/orgPublic';
 import { BusySpinner } from '../common/ui';
+import type { Article } from '../../../shared/regulation';
+import { CompareChips, ComparePanel, useCompare } from './LawCompare';
 
 interface Place {
     articleId: string;
@@ -74,6 +76,86 @@ function Places({ items, prefix }: { items: Place[]; prefix: string }) {
     );
 }
 
+type Rows = readonly Article[] | undefined;
+
+/** 짚은 곳 한 건 — 오른쪽 조번호 버튼으로 그 자리에서 규정·법령을 나란히 본다(2026-11-15) */
+function FindingRow({ f, law, rows }: { f: Finding; law?: Checked; rows: Rows }) {
+    const cmp = useCompare();
+    return (
+        <li className="rounded-xl border border-surface-200 p-3 dark:border-surface-700">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                {/* 제목 칸이 최소 너비 아래로 줄지 않게 — 좁은 화면에서는 조번호 버튼이 다음 줄로 내려간다 */}
+                <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-2">
+                    <span className={f.level === 'conflict' ? 'badge-danger' : 'badge-warning'}>{f.level === 'conflict' ? '어긋날 수 있음' : '확인 필요'}</span>
+                    <span className="text-sm font-semibold">
+                        <Places items={f.items} prefix="" />
+                    </span>
+                    <span className={`text-xs ${muted}`}>↔</span>
+                    <a className="text-sm font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300" href={f.law.url} target="_blank" rel="noopener noreferrer">
+                        {f.law.name} {f.law.label} (새 창)
+                    </a>
+                </div>
+                <CompareChips places={f.items} cmp={cmp} />
+            </div>
+            <dl className="mt-2 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
+                {f.regulation && (
+                    <>
+                        <dt className={muted}>규정</dt>
+                        <dd className="break-keep">{f.regulation}</dd>
+                    </>
+                )}
+                {f.lawRule && (
+                    <>
+                        <dt className={muted}>법 기준</dt>
+                        <dd className="break-keep">{f.lawRule}</dd>
+                    </>
+                )}
+                <dt className={muted}>이유</dt>
+                <dd className="break-keep">{f.reason}</dd>
+            </dl>
+            <ComparePanel cmp={cmp} places={f.items} rows={rows} law={{ name: f.law.name, label: f.law.label, url: f.law.url, text: law?.text, effective: law?.effective }} />
+        </li>
+    );
+}
+
+/** 비교한 법령 조문 한 줄 — 제목을 누르면 조문 원문, 오른쪽 조번호 버튼을 누르면 규정과 나란히 비교(2026-11-15) */
+function CheckedRow({ c, rows }: { c: Checked; rows: Rows }) {
+    const cmp = useCompare();
+    const [showLaw, setShowLaw] = useState(false);
+    const lawId = `${cmp.panelId}-law`;
+    return (
+        <li>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex-[1_1_16rem] text-sm">
+                    <button type="button" className="text-left" aria-expanded={showLaw} aria-controls={lawId} onClick={() => setShowLaw((v) => !v)}>
+                        <span aria-hidden="true" className="mr-1 inline-block w-3">
+                            {showLaw ? '▾' : '▸'}
+                        </span>
+                        <span className="font-medium">
+                            {c.name} {c.label}
+                        </span>
+                    </button>{' '}
+                    <span className="badge-neutral whitespace-nowrap">{c.cited ? '규정에 적힌 인용' : 'AI가 찾은 관련 조문'}</span>
+                    {c.changedAfterReg && <span className="badge-warning ml-1">승인 뒤 개정</span>}
+                </div>
+                <CompareChips places={c.items} cmp={cmp} />
+            </div>
+            {showLaw && (
+                <div id={lawId}>
+                    <p className="mt-2 whitespace-pre-wrap break-keep text-sm leading-relaxed">{c.text}</p>
+                    <p className={`mt-1 text-xs ${muted}`}>
+                        현행 시행 {c.effective} ·{' '}
+                        <a className="underline underline-offset-2" href={c.url} target="_blank" rel="noopener noreferrer">
+                            조문 원문 (새 창)
+                        </a>
+                    </p>
+                </div>
+            )}
+            <ComparePanel cmp={cmp} places={c.items} rows={rows} law={{ name: c.name, label: c.label, url: c.url, text: c.text, effective: c.effective }} />
+        </li>
+    );
+}
+
 export function LawReviewPanel({
     orgId,
     regId,
@@ -81,6 +163,7 @@ export function LawReviewPanel({
     commitId,
     correctionSeq,
     canEdit,
+    rows,
 }: {
     orgId: string;
     regId: string;
@@ -89,6 +172,8 @@ export function LawReviewPanel({
     commitId: string;
     correctionSeq: number;
     canEdit: boolean;
+    /** 보기 화면의 조문 줄(같은 조회일·판) — 나란히 비교에서 규정 조문을 보여 준다 */
+    rows?: readonly Article[];
 }) {
     const enabled = useOrgFeature(orgId, 'lawReview');
     const key = reviewKey({ orgId, regId, date, commitId, correctionSeq });
@@ -172,34 +257,7 @@ export function LawReviewPanel({
                     {result.findings.length > 0 && (
                         <ul className="space-y-2">
                             {result.findings.map((f, i) => (
-                                <li key={i} className="rounded-xl border border-surface-200 p-3 dark:border-surface-700">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                        <span className={f.level === 'conflict' ? 'badge-danger' : 'badge-warning'}>{f.level === 'conflict' ? '어긋날 수 있음' : '확인 필요'}</span>
-                                        <span className="text-sm font-semibold">
-                                            <Places items={f.items} prefix="" />
-                                        </span>
-                                        <span className={`text-xs ${muted}`}>↔</span>
-                                        <a className="text-sm font-medium text-primary-700 underline underline-offset-2 dark:text-primary-300" href={f.law.url} target="_blank" rel="noopener noreferrer">
-                                            {f.law.name} {f.law.label} (새 창)
-                                        </a>
-                                    </div>
-                                    <dl className="mt-2 grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_minmax(0,1fr)]">
-                                        {f.regulation && (
-                                            <>
-                                                <dt className={muted}>규정</dt>
-                                                <dd className="break-keep">{f.regulation}</dd>
-                                            </>
-                                        )}
-                                        {f.lawRule && (
-                                            <>
-                                                <dt className={muted}>법 기준</dt>
-                                                <dd className="break-keep">{f.lawRule}</dd>
-                                            </>
-                                        )}
-                                        <dt className={muted}>이유</dt>
-                                        <dd className="break-keep">{f.reason}</dd>
-                                    </dl>
-                                </li>
+                                <FindingRow key={i} f={f} law={result.checked.find((c) => c.key === f.law.key)} rows={rows} />
                             ))}
                         </ul>
                     )}
@@ -231,25 +289,7 @@ export function LawReviewPanel({
                             <summary className="cursor-pointer text-sm font-medium">비교한 법령 조문 {result.checked.length}개</summary>
                             <ul className="mt-2 space-y-2">
                                 {result.checked.map((c) => (
-                                    <li key={c.key}>
-                                        <details>
-                                            <summary className="cursor-pointer text-sm">
-                                                <span className="font-medium">
-                                                    {c.name} {c.label}
-                                                </span>{' '}
-                                                <span className="badge-neutral">{c.cited ? '규정에 적힌 인용' : 'AI가 찾은 관련 조문'}</span>
-                                                {c.changedAfterReg && <span className="badge-warning ml-1">승인 뒤 개정</span>}
-                                            </summary>
-                                            <p className="mt-2 whitespace-pre-wrap break-keep text-sm leading-relaxed">{c.text}</p>
-                                            <p className={`mt-1 text-xs ${muted}`}>
-                                                현행 시행 {c.effective} ·{' '}
-                                                <a className="underline underline-offset-2" href={c.url} target="_blank" rel="noopener noreferrer">
-                                                    조문 원문 (새 창)
-                                                </a>{' '}
-                                                · <Places items={c.items} prefix="비교한 규정:" />
-                                            </p>
-                                        </details>
-                                    </li>
+                                    <CheckedRow key={c.key} c={c} rows={rows} />
                                 ))}
                             </ul>
                         </details>

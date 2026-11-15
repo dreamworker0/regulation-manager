@@ -68,4 +68,43 @@ describe('LawReviewPanel', () => {
         expect(screen.getByText(/찾지 못한 것: 근로기준법 제999조/)).toBeTruthy();
         expect(screen.getByText(/응답 오류로 확인하지 못한 조문: 근로기준법 제50조/)).toBeTruthy();
     });
+
+    // 2026-11-15 목록 줄 오른쪽 조번호 버튼 → 그 자리에서 규정·법령 나란히 비교
+    it('조번호 버튼을 누르면 규정 조문과 법령 조문을 나란히 보여 주고, 다시 누르거나 Esc로 닫는다', async () => {
+        const law50 = { key: 'L50', name: '근로기준법', label: '제50조(근로시간)', text: '① 1주 간의 근로시간은 휴게시간을 제외하고 40시간을 초과할 수 없다.', effective: '2021-11-19', url: 'https://law.example/50', cited: false, items: [{ articleId: 'a3', label: '제3조(근무시간)' }] };
+        callFn.mockResolvedValueOnce({ ...RESULT('2027-01-01', 'v1.0'), checked: [law50] });
+        const rows = [
+            { id: 'a3', order: 1, type: '조', number: '제3조', title: '근무시간', body: '', note: '', parent: '' },
+            { id: 'p1', order: 2, type: '항', number: '①', title: '', body: '직원의 근무시간은 1일 8시간, 1주 40시간으로 한다.', note: '', parent: 'a3' },
+        ] as const;
+        render(<LawReviewPanel {...base} date="2027-01-01" rows={rows as never} />);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령 대조 점검' })));
+
+        const chip = screen.getByRole('button', { name: '제3조(근무시간) 나란히 비교' });
+        expect(chip.getAttribute('aria-expanded')).toBe('false');
+        fireEvent.click(chip);
+        expect(chip.getAttribute('aria-expanded')).toBe('true');
+        const panel = screen.getByRole('region', { name: /제3조\(근무시간\)와 근로기준법 제50조\(근로시간\) 나란히 비교/ });
+        expect(panel.textContent).toContain('직원의 근무시간은 1일 8시간');
+        expect(panel.textContent).toContain('40시간을 초과할 수 없다');
+        expect(panel.textContent).toContain('시행 2021-11-19');
+
+        fireEvent.click(chip);
+        expect(screen.queryByRole('region', { name: /나란히 비교/ })).toBeNull();
+
+        fireEvent.click(chip);
+        fireEvent.keyDown(screen.getByRole('region', { name: /나란히 비교/ }), { key: 'Escape' });
+        expect(screen.queryByRole('region', { name: /나란히 비교/ })).toBeNull();
+    });
+
+    it('보기 화면 조문이 없으면 규정 쪽에 안내를 보이고 법령 쪽은 그대로 보인다', async () => {
+        const law54 = { key: 'L54', name: '근로기준법', label: '제54조(휴게)', text: '① 사용자는 근로시간이 4시간인 경우에는 30분 이상의 휴게시간을 주어야 한다.', effective: '2021-11-19', url: 'https://law.example/54', cited: false, items: [{ articleId: 'gone', label: '제9조' }] };
+        callFn.mockResolvedValueOnce({ ...RESULT('2027-01-01', 'v1.0'), checked: [law54] });
+        render(<LawReviewPanel {...base} date="2027-01-01" rows={[]} />);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령 대조 점검' })));
+        fireEvent.click(screen.getByRole('button', { name: '제9조 나란히 비교' }));
+        const panel = screen.getByRole('region', { name: /나란히 비교/ });
+        expect(panel.textContent).toContain('이 화면에서 조문을 찾지 못했습니다');
+        expect(panel.textContent).toContain('30분 이상의 휴게시간');
+    });
 });
