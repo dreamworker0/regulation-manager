@@ -191,11 +191,22 @@ title('운영 확인');
 const problems = [];
 if (selected.includes('hosting')) {
     try {
-        const res = await fetch(`${SITE}/`, { headers: { 'cache-control': 'no-cache' } });
-        const html = await res.text();
-        const csp = res.headers.get('content-security-policy');
         const local = readFileSync('dist/index.html', 'utf8');
         const entry = (h) => (h.match(/<script[^>]+src="([^"]*\/assets\/[^"]+\.js)"/) ?? [])[1];
+        // 배포 직후에는 CDN이 몇십 초 옛 화면을 줄 수 있다 — 새 빌드가 보일 때까지 10초 간격으로 1분쯤 다시 본다(2026-11-15,
+        // 한 번만 보고 '아직 새 빌드가 아님' 헛경고를 냈다)
+        let res, html;
+        for (let i = 0; i < 7; i++) {
+            if (i > 0) {
+                console.log(`  새 빌드가 아직 안 보임 — 10초 뒤 다시 확인(${i}/6)`);
+                await new Promise((r) => setTimeout(r, 10_000));
+            }
+            res = await fetch(`${SITE}/`, { headers: { 'cache-control': 'no-cache' } }).catch(() => null);
+            html = res ? await res.text() : '';
+            if (res?.status === 200 && (!entry(local) || entry(html) === entry(local))) break;
+        }
+        if (!res) throw new Error('응답 없음');
+        const csp = res.headers.get('content-security-policy');
         console.log(`- ${SITE} → ${res.status}`);
         if (res.status !== 200) problems.push(`첫 화면 응답 ${res.status}`);
         if (!csp) problems.push('CSP 헤더(강제 적용)가 없음');
