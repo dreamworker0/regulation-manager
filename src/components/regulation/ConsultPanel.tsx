@@ -9,6 +9,8 @@
  * - 대화는 저장하지 않는다(화면을 떠나면 사라진다). 초안 조문과 질문이 Google Gemini로 전송된다(화면 아래 안내).
  * - 새 장과 그 아래 조를 한 답에서 제안하면(parentRef, 2026-11-15) 위 제안을 먼저 넣어야 아래 제안을 넣을 수 있다 — 넣을 때 만든 조문 id를
  *   상위로 쓴다. [모두 넣기]는 남은 제안을 위에서부터 차례로 넣고, 막히면 멈춘다. 연달아 저장하므로 저장 응답의 새 초안 해시를 이어 쓴다.
+ * - 목차 만들기·장 채우기(2026-11-15, 평가로 고름): 장이 없는 초안이면 [목차 만들기](mode outline — 장과 조 제목을 빠짐없이),
+ *   본문이 빈 조가 있는 장마다 [제N장 채우기](mode fill). 목차 답은 카드 대신 고르기 목록으로 보여 주고 [고른 목차 넣기]로 차례로 넣는다.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Article, ArticleType } from '../../../shared/regulation';
@@ -31,7 +33,8 @@ interface ConsultResult {
     partial: boolean;
 }
 
-type Turn = { role: 'user'; text: string } | { role: 'assistant'; text: string; result: ConsultResult };
+type ConsultMode = 'consult' | 'outline' | 'fill';
+type Turn = { role: 'user'; text: string } | { role: 'assistant'; text: string; result: ConsultResult; mode: ConsultMode };
 type SuggestionState = { done: 'added' | 'skipped' } | { error: string };
 
 const muted = 'text-surface-500 dark:text-surface-400';
@@ -45,6 +48,7 @@ export function ConsultPanel({
     hasCommit,
     lawEnabled,
     selected,
+    prefillSelected = 0,
     onOpenArticle,
     onEditSuggestion,
     onSaved,
@@ -61,6 +65,8 @@ export function ConsultPanel({
     lawEnabled: boolean;
     /** 편집 폼에 열린 조문 — '이 조문 다듬기' 추천 질문 */
     selected?: Article;
+    /** 바뀔 때마다 열린 조문 다듬기 질문을 묻기 칸에 채운다(편집 칸의 [이 조문 AI와 상의], 2026-11-15). 보내지는 않는다 */
+    prefillSelected?: number;
     onOpenArticle: (articleId: string) => void;
     onEditSuggestion: (s: ConsultSuggestion) => void;
     onSaved: () => void;
@@ -73,7 +79,11 @@ export function ConsultPanel({
     const [states, setStates] = useState<Record<string, SuggestionState>>({});
     const [saving, setSaving] = useState<string | null>(null);
     const [showLaw, setShowLaw] = useState(false);
+    // 목차 고르기 — 뺀 항목만 적는다(기본은 모두 고름)
+    const [unpicked, setUnpicked] = useState<Record<string, boolean>>({});
+    const [progress, setProgress] = useState<{ ti: number; done: number; total: number } | null>(null);
     const endRef = useRef<HTMLDivElement>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
     const byId = new Map(rows.map((a) => [a.id, a]));
     // 연달아 넣을 때 쓸 최신 초안 해시 — 저장 응답으로 바로 바꾸고, 초안을 다시 읽으면 그 값으로 맞춘다
     const hashRef = useRef(draftHash);
@@ -89,7 +99,7 @@ export function ConsultPanel({
         endRef.current?.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' });
     }, [turns.length]);
 
-    async function ask(question: string) {
+    async function ask(question: string, mode: ConsultMode = 'consult') {
         const q = question.trim();
         if (!q || busy) return;
         if (q.length > CONSULT_QUESTION_MAX) {
@@ -102,8 +112,8 @@ export function ConsultPanel({
         setTurns((ts) => [...ts, { role: 'user', text: q }]);
         setInput('');
         try {
-            const r = await callFn<unknown, ConsultResult>('consultDraft', { orgId, regId, question: q, history });
-            setTurns((ts) => [...ts, { role: 'assistant', text: r.answer, result: r }]);
+            const r = await callFn<unknown, ConsultResult>('consultDraft', { orgId, regId, question: q, history, ...(mode !== 'consult' ? { mode } : {}) });
+            setTurns((ts) => [...ts, { role: 'assistant', text: r.answer, result: r, mode }]);
         } catch (e) {
             setError(errorMessage(e));
             setTurns((ts) => ts.slice(0, -1));
@@ -159,14 +169,25 @@ export function ConsultPanel({
         }
     }
 
-    /** [모두 넣기] — 아직 고르지 않은 제안을 위에서부터 차례로. 하나라도 막히면 멈춘다 */
-    async function applyAll(ti: number, list: readonly ConsultSuggestion[]) {
-        for (let si = 0; si < list.length; si++) {
-            if (states[`${ti}-${si}`] && 'done' in states[`${ti}-${si}`]!) continue;
-            if (createdRef.current[`${ti}-${si}`]) continue;
-            if (!(await apply(ti, si, list[si]!))) break;
+    /** [모두 넣기]·[고른 목차 넣기] — 아직 넣지 않은 제안을 위에서부터 차례로. 하나라도 막히면 멈춘다 */
+    async function applyAll(ti: number, list: readonly ConsultSuggestion[], only?: (si: number) => boolean) {
+        const todo = list.map((_, si) => si).filter((si) => (!only || only(si)) && !createdRef.current[`${ti}-${si}`] && !(states[`${ti}-${si}`] && 'done' in states[`${ti}-${si}`]!));
+        setProgress({ ti, done: 0, total: todo.length });
+        try {
+            for (let k = 0; k < todo.length; k++) {
+                if (!(await apply(ti, todo[k]!, list[todo[k]!]!))) break;
+                setProgress({ ti, done: k + 1, total: todo.length });
+            }
+        } finally {
+            setProgress(null);
         }
     }
+    /** 목차 항목을 뺐는가 — 상위 장을 빼면 그 아래 조도 빠진다 */
+    const isUnpicked = (ti: number, list: readonly ConsultSuggestion[], si: number): boolean => {
+        if (unpicked[`${ti}-${si}`]) return true;
+        const s = list[si];
+        return !!s && s.action === 'add' && s.parentRef !== undefined && isUnpicked(ti, list, s.parentRef);
+    };
 
     // 열린 조문의 위치 — 항·호·목은 '①'만으로는 어디인지 몰라 속한 조부터 적는다(제2조 ①)
     const where = (a: Article): string => {
@@ -179,11 +200,37 @@ export function ConsultPanel({
         }
         return parts.join(' ');
     };
+    const polishQuestion = (a: Article) => `‘${where(a)}’ 조문을 더 분명하게 다듬어 주세요.`;
+    // [이 조문 AI와 상의] — 질문을 채워 두고 묻기 칸에 초점(고쳐 묻거나 그대로 [묻기])
+    useEffect(() => {
+        if (!prefillSelected || !selected) return;
+        setInput(polishQuestion(selected));
+        inputRef.current?.focus({ preventScroll: true });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [prefillSelected]);
+    // 만들기 버튼 — 장이 없으면 [목차 만들기], 본문이 빈 조가 있는 장마다 [제N장 채우기](최대 6개)
+    const hasChapter = rows.some((a) => a.type === '장');
+    const chapterOf = (a: Article): Article | undefined => {
+        let cur: Article | undefined = a;
+        for (let i = 0; cur && i < 6; i++) {
+            if (cur.type === '장') return cur;
+            cur = cur.parent ? byId.get(cur.parent) : undefined;
+        }
+        return undefined;
+    };
+    const hasChild = new Set(rows.map((a) => a.parent));
+    const gapChapters: Article[] = [];
+    for (const a of rows) {
+        if (a.type !== '조' || a.body.trim().length >= 10 || hasChild.has(a.id)) continue;
+        const ch = chapterOf(a);
+        if (ch && !gapChapters.includes(ch)) gapChapters.push(ch);
+    }
+    const chapterName = (c: Article) => [c.number.trim(), c.title.trim()].filter(Boolean).join(' ');
     const quick = [
         '빠진 조항이나 꼭 넣어야 할 내용이 있나요?',
         '뜻이 모호하거나 해석이 갈릴 표현을 찾아 주세요.',
         '법령과 어긋나는 곳이 있나요?',
-        ...(selected ? [`‘${where(selected)}’ 조문을 더 분명하게 다듬어 주세요.`] : []),
+        ...(selected ? [polishQuestion(selected)] : []),
     ];
 
     return (
@@ -197,6 +244,21 @@ export function ConsultPanel({
                     {hasCommit ? '개정안을' : '처음 만드는 규정을'} AI와 함께 다듬습니다. 제안은 누르기 전까지 초안에 들어가지 않습니다.
                 </p>
             </div>
+
+            {(!hasChapter || gapChapters.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {!hasChapter && (
+                        <button type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void ask('이 규정에 필요한 장과 조의 목차를 만들어 주세요.', 'outline')}>
+                            목차(장·조) 만들기
+                        </button>
+                    )}
+                    {gapChapters.slice(0, 6).map((c) => (
+                        <button key={c.id} type="button" className="btn-secondary btn-sm" disabled={busy} onClick={() => void ask(`${chapterName(c)}의 조문 본문을 채워 주세요.`, 'fill')}>
+                            {chapterName(c)} 채우기
+                        </button>
+                    ))}
+                </div>
+            )}
 
             <div className="flex flex-wrap gap-1.5">
                 {quick.map((q) => (
@@ -244,15 +306,35 @@ export function ConsultPanel({
                                         )}
                                     </div>
                                 )}
-                                {t.result.suggestions.length >= 2 && t.result.suggestions.some((_, si) => !states[`${ti}-${si}`] || 'error' in states[`${ti}-${si}`]!) && (
+                                {t.mode === 'outline' && t.result.suggestions.length > 0 && (
+                                    <OutlinePicker
+                                        list={t.result.suggestions}
+                                        isDone={(si) => !!createdRef.current[`${ti}-${si}`] || (!!states[`${ti}-${si}`] && 'done' in states[`${ti}-${si}`]!)}
+                                        errorOf={(si) => {
+                                            const st = states[`${ti}-${si}`];
+                                            return st && 'error' in st ? st.error : null;
+                                        }}
+                                        isUnpicked={(si) => isUnpicked(ti, t.result.suggestions, si)}
+                                        parentUnpicked={(si) => {
+                                            const s = t.result.suggestions[si];
+                                            return !!s && s.action === 'add' && s.parentRef !== undefined && isUnpicked(ti, t.result.suggestions, s.parentRef);
+                                        }}
+                                        onToggle={(si) => setUnpicked((u) => ({ ...u, [`${ti}-${si}`]: !u[`${ti}-${si}`] }))}
+                                        busy={saving !== null}
+                                        progress={progress?.ti === ti ? progress : null}
+                                        onApply={() => void applyAll(ti, t.result.suggestions, (si) => !isUnpicked(ti, t.result.suggestions, si))}
+                                    />
+                                )}
+                                {t.mode !== 'outline' && t.result.suggestions.length >= 2 && t.result.suggestions.some((_, si) => !states[`${ti}-${si}`] || 'error' in states[`${ti}-${si}`]!) && (
                                     <div className="flex flex-wrap items-center gap-2 text-xs">
                                         <span className={muted}>제안 {t.result.suggestions.length}개</span>
                                         <button type="button" className="btn-secondary btn-sm" disabled={saving !== null} onClick={() => void applyAll(ti, t.result.suggestions)}>
                                             남은 제안 모두 넣기
                                         </button>
+                                        {progress?.ti === ti && <span className={muted} role="status">넣는 중 {progress.done}/{progress.total}</span>}
                                     </div>
                                 )}
-                                {t.result.suggestions.map((s, si) => {
+                                {t.mode !== 'outline' && t.result.suggestions.map((s, si) => {
                                     const id = `${ti}-${si}`;
                                     const st = states[id];
                                     const parent = s.action === 'add' && s.parent ? byId.get(s.parent) : undefined;
@@ -335,6 +417,7 @@ export function ConsultPanel({
                     AI에게 물어보기
                 </label>
                 <input
+                    ref={inputRef}
                     id="consult-q"
                     className="input"
                     placeholder="예: 제5조 휴가 일수가 적당한가요?"
@@ -366,5 +449,77 @@ export function ConsultPanel({
                 />
             )}
         </section>
+    );
+}
+
+/** 목차 답 — 장·조를 고르기 목록으로(기본은 모두 고름). 장을 빼면 그 아래 조도 빠진다 */
+function OutlinePicker({
+    list,
+    isDone,
+    errorOf,
+    isUnpicked,
+    parentUnpicked,
+    onToggle,
+    busy,
+    progress,
+    onApply,
+}: {
+    list: readonly ConsultSuggestion[];
+    isDone: (si: number) => boolean;
+    errorOf: (si: number) => string | null;
+    isUnpicked: (si: number) => boolean;
+    parentUnpicked: (si: number) => boolean;
+    onToggle: (si: number) => void;
+    busy: boolean;
+    progress: { done: number; total: number } | null;
+    onApply: () => void;
+}) {
+    const picked = list.filter((_, si) => !isUnpicked(si) && !isDone(si)).length;
+    const doneAll = list.every((_, si) => isDone(si) || isUnpicked(si));
+    return (
+        <div className="rounded-lg border border-surface-300 bg-white p-3 dark:border-surface-600 dark:bg-surface-900">
+            <p className="text-xs font-semibold">제안 목차 — 넣을 장·조를 고르세요(조 본문은 넣은 뒤 [제N장 채우기]로)</p>
+            <ul className="mt-2 space-y-0.5 text-sm">
+                {list.map((s, si) => {
+                    if (s.action !== 'add') return null;
+                    const done = isDone(si);
+                    const err = errorOf(si);
+                    const id = `outline-${si}-${s.number}`;
+                    return (
+                        <li key={si} className={s.type === '장' ? 'pt-1 font-semibold' : 'pl-5'}>
+                            <label htmlFor={id} className="flex items-start gap-2">
+                                <input id={id} type="checkbox" className="mt-1" checked={done || !isUnpicked(si)} disabled={done || busy || parentUnpicked(si)} onChange={() => onToggle(si)} />
+                                <span>
+                                    {s.number}
+                                    {s.title ? ` ${s.type === '조' ? `(${s.title})` : s.title}` : ''}
+                                    {done && <span className="ml-1.5 text-xs font-normal text-emerald-700 dark:text-emerald-300">✓ 넣음</span>}
+                                </span>
+                            </label>
+                            {err && (
+                                <p className="ml-6 text-xs text-red-700 dark:text-red-300" role="alert">
+                                    {err}
+                                </p>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                {doneAll ? (
+                    <span className="font-semibold" role="status">
+                        ✓ 고른 목차를 넣었습니다 — 이제 장마다 [제N장 채우기]로 본문을 채우세요.
+                    </span>
+                ) : (
+                    <button type="button" className="btn-primary btn-sm" disabled={busy || picked === 0} onClick={onApply}>
+                        고른 목차 넣기({picked}개)
+                    </button>
+                )}
+                {progress && (
+                    <span className="text-surface-500 dark:text-surface-400" role="status">
+                        넣는 중 {progress.done}/{progress.total}
+                    </span>
+                )}
+            </div>
+        </div>
     );
 }

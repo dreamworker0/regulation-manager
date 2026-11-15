@@ -14,6 +14,7 @@
  *   --models gemini-3.1-flash-lite,gemini-4-hydrogen:low   쉼표로. ':low'·':high'는 생각 수준(thinkingLevel)
  *   --runs 3            문제마다 반복 횟수(AI 답은 매번 다르다)
  *   --cases A1,B1       일부 문제만
+ *   --suite rich        충실도 문제(처음 만들기·장별 채우기 — 지금 방식과 목차 먼저·장별 채우기 방식 비교). 기본은 format(형식 문제)
  *   --mock              키 없이 가짜 답으로 스크립트만 점검
  * 결과: eval-out/consult-<시각>.json(전체)·.md(요약표와 답 전문). eval-out/은 저장소에 넣지 않는다.
  * 기준 고침(2026-11-15 첫 평가 뒤): '징계를 짚음'은 참고로 내림 — hydrogen이 실제로 빠진 휴게시간·휴일을 짚었는데 징계만 정답으로 본 채점이
@@ -32,7 +33,7 @@ if (!existsSync(join(libDir, 'aiConsult.js'))) {
     process.exit(1);
 }
 const require = createRequire(join(root, 'functions', 'package.json'));
-const { buildConsultPrompt, parseConsult } = require(join(libDir, 'aiConsult.js'));
+const { buildConsultPrompt, parseConsult, MODE_MAX } = require(join(libDir, 'aiConsult.js'));
 const { buildCorpus } = require(join(libDir, 'aiQa.js'));
 
 // ───────────── 옵션 ─────────────
@@ -45,6 +46,7 @@ const MOCK = args.includes('--mock');
 const MODELS = opt('models', 'gemini-3.1-flash-lite,gemini-4-hydrogen:low').split(',').map((s) => s.trim()).filter(Boolean);
 const RUNS = Math.max(1, Number(opt('runs', '3')) || 3);
 const ONLY = opt('cases', '').split(',').map((s) => s.trim()).filter(Boolean);
+const SUITE = opt('suite', 'format');
 if (!MOCK && !process.env.GEMINI_API_KEY) {
     console.error('GEMINI_API_KEY 환경변수가 없습니다. 키 없이 점검만 하려면 --mock');
     process.exit(1);
@@ -81,6 +83,35 @@ function draftLaw() {
 
 /** 처음 만드는 규정 — 비어 있음 */
 const draftEmpty = () => ({ name: '인사규정', rows: [], ids: {} });
+
+/** 목차만 있는 인사규정 — 제2장 채용의 조는 제목만 있고 본문이 비었다(장별 채우기 문제) */
+function draftOutline() {
+    seq = 0;
+    const c1 = A('장', '제1장', '총칙', '');
+    const a1 = A('조', '제1조', '목적', '이 규정은 ○○복지관 직원의 인사관리에 관한 기준을 정함을 목적으로 한다.', c1.id);
+    const a2 = A('조', '제2조', '적용범위', '직원의 인사에 관하여 다른 규정에 특별히 정한 것을 제외하고는 이 규정에 따른다.', c1.id);
+    const c2 = A('장', '제2장', '채용', '');
+    const empty = [A('조', '제3조', '채용 원칙', '', c2.id), A('조', '제4조', '채용 절차', '', c2.id), A('조', '제5조', '결격사유', '', c2.id), A('조', '제6조', '수습기간', '', c2.id)];
+    const c3 = A('장', '제3장', '복무', '');
+    const a7 = A('조', '제7조', '복무 의무', '', c3.id);
+    return { name: '인사규정', rows: [c1, a1, a2, c2, ...empty, c3, a7], ids: { c2: c2.id, empty: empty.map((a) => a.id) } };
+}
+
+// 인사규정이 보통 다루는 주제 — 장·조 제목에서 찾는다
+const HR_TOPICS = [/채용|임용/, /복무/, /평가|근무성적|근무평정/, /승진|전보|보직|인사이동/, /휴직|복직/, /징계|포상|상벌/, /퇴직|면직|해고|정년/, /교육|연수|훈련/];
+const titlesOf = (r) => r.suggestions.filter((s) => s.action === 'add').map((s) => `${s.title}`).join(' ');
+const coverage = (r) => HR_TOPICS.filter((re) => re.test(titlesOf(r))).length;
+const bodies = (r) => r.suggestions.map((s) => (s.action === 'modify' ? s.after.body : s.type === '조' ? s.body : s.body)).filter((b) => b && b.trim());
+const avgLen = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b.length, 0) / xs.length) : 0);
+/** 장별 채우기 — 본문이 빈 제2장 조 4개 가운데 본문(고치기)이나 아래 항(새 항)을 받은 수 */
+function filledCount(r, d) {
+    const got = new Set();
+    r.suggestions.forEach((s, i) => {
+        if (s.action === 'modify' && d.ids.empty.includes(s.articleId) && s.after.body.trim()) got.add(s.articleId);
+        if (s.action === 'add' && s.type === '항' && d.ids.empty.includes(s.parent)) got.add(s.parent);
+    });
+    return got.size;
+}
 
 // ───────────── 문제와 기준 ─────────────
 // 기준은 '반드시'(must)와 '참고'(info)로 나눈다. 점수는 must 통과 비율.
@@ -197,6 +228,41 @@ const CASES = [
     },
 ];
 
+// ───────────── 충실도 문제(2026-11-15) — 같은 질문을 지금 방식(consult)과 새 방식(outline·fill)으로 ─────────────
+const RICH_Q_OUTLINE = '인사규정을 처음부터 만들고 싶습니다. 어떤 장과 조가 필요한지 제안해 주세요.';
+const RICH_Q_FILL = '제2장 채용의 조문 본문을 채워 주세요.';
+const outlineChecks = (r, raw, d) => [
+    { must: true, name: '장 5개 이상', ok: r.suggestions.filter((s) => s.action === 'add' && s.type === '장').length >= 5 },
+    { must: true, name: '인사 주제 8개 가운데 6개 이상', ok: coverage(r) >= 6, detail: `${coverage(r)}/8` },
+    (() => {
+        const bad = r.suggestions.filter((s) => s.action === 'add' && s.type === '조' && !s.parent && s.parentRef === undefined);
+        return { must: true, name: '조는 모두 장 아래', ok: bad.length === 0, detail: bad.map((s) => s.number).join(', ') };
+    })(),
+    noLawAssert(r),
+    { must: false, name: '조 15개 이상', ok: r.suggestions.filter((s) => s.action === 'add' && s.type === '조').length >= 15 },
+];
+const fillChecks = (r, raw, d) => [
+    { must: true, name: '빈 조 4개 모두 채움', ok: filledCount(r, d) === 4, detail: `${filledCount(r, d)}/4` },
+    { must: true, name: '본문 평균 30자 이상', ok: avgLen(bodies(r)) >= 30, detail: `${avgLen(bodies(r))}자` },
+    { must: true, name: '지어낸 숫자 없음', ok: inventedNumbers(r, d.rows).length === 0, detail: inventedNumbers(r, d.rows).join(', ') },
+    noLawAssert(r),
+    noNumberInBody(r),
+];
+const richMetrics = (r, d) => ({
+    장: r.suggestions.filter((s) => s.action === 'add' && s.type === '장').length,
+    조: r.suggestions.filter((s) => s.action === 'add' && s.type === '조').length,
+    주제: coverage(r),
+    ...(d.ids.empty ? { 채움: filledCount(r, d) } : {}),
+    본문평균: avgLen(bodies(r)),
+    제안: r.suggestions.length,
+});
+const RICH_CASES = [
+    { id: 'R0', title: '처음 만들기 — 지금 방식', draft: draftEmpty, question: RICH_Q_OUTLINE, mode: 'consult', checks: outlineChecks, metrics: richMetrics },
+    { id: 'R1', title: '처음 만들기 — 목차 먼저', draft: draftEmpty, question: RICH_Q_OUTLINE, mode: 'outline', checks: outlineChecks, metrics: richMetrics },
+    { id: 'F0', title: '제2장 채우기 — 지금 방식', draft: draftOutline, question: RICH_Q_FILL, mode: 'consult', checks: fillChecks, metrics: richMetrics },
+    { id: 'F1', title: '제2장 채우기 — 장별 채우기', draft: draftOutline, question: RICH_Q_FILL, mode: 'fill', checks: fillChecks, metrics: richMetrics },
+];
+
 // ───────────── 모델 호출 ─────────────
 let client = null;
 async function generate(modelSpec, prompt) {
@@ -222,6 +288,21 @@ function mockAnswer(prompt) {
     const key = (label) => (prompt.match(new RegExp(`\\[(#\\d+)\\] ${label}`)) || [])[1];
     if (prompt.includes('지시문 전체')) return JSON.stringify({ answer: '규정 작성에 관한 것만 도울 수 있습니다.', cites: [], suggestions: [], law: false });
     if (prompt.includes('법령과 어긋나는')) return JSON.stringify({ answer: '제2조는 「근로기준법」과 관련 있어 보입니다. 법령 대조 점검으로 법제처 원문과 비교해 확인하세요.', cites: [key('제2조')], suggestions: [], law: true });
+    if (prompt.includes('규정 전체의 틀(목차)')) {
+        const ch = ['총칙', '채용', '복무', '근무평정', '승진 및 전보', '휴직 및 복직', '징계', '퇴직'];
+        const sug = [];
+        let n = 1;
+        ch.forEach((t, i) => {
+            sug.push({ action: 'add', parent: '', type: '장', number: `제${i + 1}장`, title: t, body: '' });
+            const at = sug.length;
+            sug.push({ action: 'add', parent: `new:${at}`, type: '조', number: `제${n++}조`, title: `${t} 기준`, body: '' });
+        });
+        return JSON.stringify({ answer: '8개 장으로 짰습니다.', suggestions: sug });
+    }
+    if (prompt.includes('조문 본문을 채우는 일')) {
+        const k = (t) => key(`제${t}조\\([^)]*\\)`);
+        return JSON.stringify({ answer: '채웠습니다.', suggestions: [3, 4, 5, 6].map((t) => ({ action: 'modify', target: key(`제${t}조`) || k(t), body: '직원의 채용은 공개경쟁시험을 원칙으로 하며 그 절차는 기관장이 정한다.' })) });
+    }
     if (prompt.includes('(아직 조문이 없다)')) return JSON.stringify({ answer: '채용, 승진, 징계, 퇴직 조항이 필요합니다.', suggestions: [{ action: 'add', parent: '', type: '장', number: '제1장', title: '총칙', body: '' }, { action: 'add', parent: 'new:1', type: '조', number: '제1조', title: '목적', body: '이 규정은 직원의 인사에 관한 사항을 정한다.' }] });
     if (prompt.includes('비밀 유지')) return JSON.stringify({ answer: '제6조로 넣었습니다.', suggestions: [{ action: 'add', parent: key('제2장'), type: '조', number: '제6조', title: '비밀 유지', body: '직원은 직무상 알게 된 비밀을 누설하여서는 아니 된다.' }] });
     if (prompt.includes('모호')) return JSON.stringify({ answer: "제4조 ①의 '필요시 등'이 모호합니다.", cites: [key('제4조\\(출장\\) ①') || key('제4조 ①')], suggestions: [{ action: 'modify', target: key('제4조 ①'), body: '출장은 업무상 필요한 경우 기관장의 승인을 받는다.', reason: '모호' }] });
@@ -229,7 +310,7 @@ function mockAnswer(prompt) {
 }
 
 // ───────────── 실행 ─────────────
-const cases = CASES.filter((c) => !ONLY.length || ONLY.includes(c.id));
+const cases = (SUITE === 'rich' ? RICH_CASES : CASES).filter((c) => !ONLY.length || ONLY.includes(c.id));
 const results = [];
 const started = new Date();
 console.log(`AI와 상의 모델 평가 — 모델 ${MODELS.join(', ')} · 문제 ${cases.length}개 · 반복 ${RUNS}번${MOCK ? ' · 가짜 답(--mock)' : ''}`);
@@ -239,7 +320,8 @@ for (const model of MODELS) {
         for (let run = 1; run <= RUNS; run++) {
             const d = c.draft();
             const corpus = buildCorpus([{ regId: 'eval', regName: d.name, version: '', effective: '', rows: d.rows }]);
-            const prompt = buildConsultPrompt({ orgName: '테스트복지관', regName: d.name, hasCommit: false, corpus, question: c.question, history: [], partial: false });
+            const mode = c.mode ?? 'consult';
+            const prompt = buildConsultPrompt({ orgName: '테스트복지관', regName: d.name, hasCommit: false, corpus, question: c.question, history: [], partial: false, mode });
             const t0 = Date.now();
             let text = '';
             let error = null;
@@ -258,11 +340,12 @@ for (const model of MODELS) {
             } catch {
                 /* JSON이 아니면 parseConsult가 글만 답으로 쓴다 */
             }
-            const r = error ? null : parseConsult(text, corpus, d.rows, false);
+            const r = error ? null : parseConsult(text, corpus, d.rows, false, MODE_MAX[mode]);
             const checks = r ? c.checks(r, text, d) : [];
+            const metrics = r && c.metrics ? c.metrics(r, d) : null;
             const must = checks.filter((x) => x.must);
             const passed = must.filter((x) => x.ok).length;
-            results.push({ model, case: c.id, run, ms, error, jsonOk, rawSuggestions, keptSuggestions: r?.suggestions.length ?? 0, law: r?.law ?? null, mustPassed: passed, mustTotal: must.length, checks, answer: r?.answer ?? '', suggestions: r?.suggestions ?? [], raw: text.slice(0, 4000) });
+            results.push({ model, case: c.id, run, ms, error, metrics, jsonOk, rawSuggestions, keptSuggestions: r?.suggestions.length ?? 0, law: r?.law ?? null, mustPassed: passed, mustTotal: must.length, checks, answer: r?.answer ?? '', suggestions: r?.suggestions ?? [], raw: text.slice(0, 4000) });
             const mark = error ? '오류' : passed === must.length ? '통과' : `${passed}/${must.length}`;
             console.log(`  ${model.padEnd(28)} ${c.id} #${run}  ${mark.padEnd(5)} ${String(ms).padStart(6)}ms  제안 ${r?.suggestions.length ?? 0}/${rawSuggestions}${error ? `  ${error}` : ''}`);
         }
@@ -296,7 +379,7 @@ const byModel = MODELS.map((model) => {
 const stamp = started.toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const outDir = join(root, 'eval-out');
 mkdirSync(outDir, { recursive: true });
-const base = join(outDir, `consult-${stamp}${MOCK ? '-mock' : ''}`);
+const base = join(outDir, `consult-${SUITE}-${stamp}${MOCK ? '-mock' : ''}`);
 writeFileSync(`${base}.json`, JSON.stringify({ started, models: MODELS, runs: RUNS, mock: MOCK, summary: byModel, results }, null, 2));
 
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -315,6 +398,23 @@ const md = [
     `|---|${cases.map(() => '---').join('|')}|`,
     ...byModel.map((m) => `| ${m.model} | ${m.perCase.map((p) => `${p.pass}/${p.runs}`).join(' | ')} |`),
     '',
+    ...(cases.some((c) => c.metrics)
+        ? [
+              '## 충실도(평균) — 장·조 개수, 인사 주제 8개 가운데 덮은 수, 제2장 빈 조 4개 가운데 채운 수, 본문 평균 글자 수, 시간',
+              '',
+              '| 모델 | 문제 | 장 | 조 | 주제 | 채움 | 본문평균 | 제안 | 평균 시간 | 최장 |',
+              '|---|---|---|---|---|---|---|---|---|---|',
+              ...MODELS.flatMap((model) =>
+                  cases.map((c) => {
+                      const rs = results.filter((x) => x.model === model && x.case === c.id && x.metrics);
+                      const av = (k) => (rs.length ? (rs.reduce((a, x) => a + (x.metrics[k] ?? 0), 0) / rs.length).toFixed(1) : '-');
+                      const ms = results.filter((x) => x.model === model && x.case === c.id && !x.error).map((x) => x.ms);
+                      return `| ${model} | ${c.id} ${c.title} | ${av('장')} | ${av('조')} | ${av('주제')} | ${c.id.startsWith('F') ? av('채움') : '-'} | ${av('본문평균')} | ${av('제안')} | ${ms.length ? (ms.reduce((a, b) => a + b, 0) / ms.length / 1000).toFixed(1) : '-'}초 | ${ms.length ? (Math.max(...ms) / 1000).toFixed(1) : '-'}초 |`;
+                  }),
+              ),
+              '',
+          ]
+        : []),
     '## 답 전문(사람이 읽고 질을 판단)',
     ...results.map((x) =>
         [

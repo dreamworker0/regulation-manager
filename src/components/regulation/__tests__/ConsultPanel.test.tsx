@@ -159,4 +159,49 @@ describe('ConsultPanel', () => {
         expect(p.onSaved).toHaveBeenCalledTimes(2);
         expect(screen.queryByRole('button', { name: '남은 제안 모두 넣기' })).toBeNull();
     });
+    // 2026-11-15 편집 칸의 [이 조문 AI와 상의] — 열린 조문 다듬기 질문을 채워만 둔다(보내지 않음)
+    it('prefillSelected가 바뀌면 열린 조문 다듬기 질문을 묻기 칸에 채우고, 보내지는 않는다', () => {
+        const props = { orgId: 'o1', regId: 'r1', rows: ROWS, draftHash: 'h1', hasCommit: true, lawEnabled: false, selected: ROWS[1], onOpenArticle: vi.fn(), onEditSuggestion: vi.fn(), onSaved: vi.fn(), onClose: vi.fn() };
+        const { rerender } = render(<ConsultPanel {...props} prefillSelected={0} />);
+        const box = () => screen.getByLabelText('AI에게 물어보기') as HTMLInputElement;
+        expect(box().value).toBe('');
+        rerender(<ConsultPanel {...props} prefillSelected={1} />);
+        expect(box().value).toBe('‘제2조(출장) ①’ 조문을 더 분명하게 다듬어 주세요.');
+        expect(document.activeElement).toBe(box());
+        expect(callFn).not.toHaveBeenCalled();
+    });
+    // 2026-11-15 목차 만들기·장 채우기(평가로 고른 방식)
+    const OUTLINE: ConsultSuggestion[] = [
+        { action: 'add', type: '장', number: '제1장', title: '총칙', body: '', parent: '', parentLabel: '', reason: '' },
+        { action: 'add', type: '조', number: '제1조', title: '목적', body: '', parent: '', parentLabel: '제1장 총칙', parentRef: 0, reason: '' },
+        { action: 'add', type: '장', number: '제2장', title: '채용', body: '', parent: '', parentLabel: '', reason: '' },
+        { action: 'add', type: '조', number: '제2조', title: '채용 원칙', body: '', parent: '', parentLabel: '제2장 채용', parentRef: 2, reason: '' },
+    ];
+
+    it('장이 없으면 [목차 만들기] — 고르기 목록에서 장을 빼면 그 아래 조도 빠지고, 고른 것만 차례로 넣는다', async () => {
+        callFn
+            .mockResolvedValueOnce(answer({ suggestions: OUTLINE, citations: [] }))
+            .mockResolvedValueOnce({ articleId: 'CH1', draftHash: 'h2' })
+            .mockResolvedValueOnce({ articleId: 'A1', draftHash: 'h3' });
+        renderPanel({ rows: [] });
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '목차(장·조) 만들기' })));
+        expect(callFn).toHaveBeenCalledWith('consultDraft', expect.objectContaining({ mode: 'outline' }));
+        expect(screen.queryByRole('button', { name: '초안에 넣기' })).toBeNull();
+        fireEvent.click(screen.getByLabelText(/제2장 채용/));
+        expect((screen.getByLabelText(/제2조 \(채용 원칙\)/) as HTMLInputElement).disabled).toBe(true);
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '고른 목차 넣기(2개)' })));
+        const saved = callFn.mock.calls.filter((c) => c[0] === 'saveDraftArticle').map((c) => (c[1] as { article: { number: string; parent: string } }).article);
+        expect(saved).toEqual([expect.objectContaining({ number: '제1장', parent: '' }), expect.objectContaining({ number: '제1조', parent: 'CH1' })]);
+        expect(screen.getByText(/고른 목차를 넣었습니다/)).toBeTruthy();
+    });
+
+    it('본문이 빈 조가 있는 장마다 [제N장 채우기] — fill 방식으로 묻는다', async () => {
+        callFn.mockResolvedValueOnce(answer({ suggestions: [], citations: [] }));
+        const rows = [row('c2', '장', '제2장', '채용', ''), row('a3', '조', '제3조', '채용 원칙', '', 'c2'), row('c3', '장', '제3장', '복무', ''), row('a4', '조', '제4조', '복무 의무', '직원은 성실히 직무를 수행하여야 한다.', 'c3')];
+        renderPanel({ rows });
+        expect(screen.queryByRole('button', { name: '목차(장·조) 만들기' })).toBeNull();
+        expect(screen.queryByRole('button', { name: '제3장 복무 채우기' })).toBeNull();
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '제2장 채용 채우기' })));
+        expect(callFn).toHaveBeenCalledWith('consultDraft', expect.objectContaining({ mode: 'fill', question: '제2장 채용의 조문 본문을 채워 주세요.' }));
+    });
 });

@@ -103,6 +103,12 @@ describe("parseConsult", () => {
         ]);
     });
 
+    it("장·절은 제목이 없으면 버린다, 방식별 상한(max)까지 받는다", () => {
+        const chapters = Array.from({ length: 8 }, (_, i) => ({ action: "add", parent: "", type: "장", number: `제${i + 1}장`, title: i === 0 ? "" : `장${i}`, body: "" }));
+        const r = parseConsult(JSON.stringify({ answer: "목차", suggestions: chapters }), corpus, ROWS, false, 40);
+        expect(r.suggestions.map((s) => (s.action === "add" ? s.number : ""))).toEqual(["제2장", "제3장", "제4장", "제5장", "제6장", "제7장", "제8장"]);
+    });
+
     it("법령 질문 표시를 옮기고, JSON이 아니면 글만 답으로 쓴다", () => {
         expect(parseConsult(JSON.stringify({ answer: "근로기준법과 관련 있습니다.", law: true }), corpus, ROWS, true)).toMatchObject({ law: true, partial: true, suggestions: [] });
         expect(parseConsult("그냥 글 [#1] 답", corpus, ROWS, false)).toMatchObject({ answer: "그냥 글 답", suggestions: [], law: false });
@@ -152,6 +158,15 @@ describe("consultDraft", () => {
         mockFeature.mockImplementation((k: string) => k === "features.aiDraftConsult");
         await expect(call({ question: " " })).rejects.toMatchObject({ code: "invalid-argument" });
         await expect(call({ question: "가".repeat(501) })).rejects.toMatchObject({ code: "invalid-argument" });
+    });
+
+    it("방식(mode)은 consult·outline·fill만 받고, outline이면 목차 지시문을 보낸다", async () => {
+        mockFeature.mockImplementation((k: string) => k === "features.aiDraftConsult");
+        await expect(call({ question: "목차", mode: "whatever" })).rejects.toMatchObject({ code: "invalid-argument" });
+        mockGenerate.mockResolvedValue(JSON.stringify({ answer: "목차입니다.", suggestions: [] }));
+        await call({ question: "목차를 만들어 주세요", mode: "outline" });
+        expect(String(mockGenerate.mock.calls[0]![0])).toContain("규정 전체의 틀(목차)");
+        expect(String(mockGenerate.mock.calls[0]![0])).toContain("suggestions에 40개까지");
     });
 
     it("켜져 있으면 초안을 보내고 검사한 제안을 돌려준다", async () => {

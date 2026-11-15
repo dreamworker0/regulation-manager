@@ -26,6 +26,7 @@ import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { copyText } from '../../../lib/orgTypes';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { ConsultPanel, type ConsultSuggestion } from '../../../components/regulation/ConsultPanel';
+import { ICON, Icon } from '../../../components/common/icons';
 
 interface FormState {
     id?: string;
@@ -49,6 +50,16 @@ export default function EditTab() {
     const lawEnabled = useOrgFeature(orgId, 'lawReview');
     const [consultOpen, setConsultOpen] = useState(false);
     const consultRef = useRef<HTMLDivElement>(null);
+    // [이 조문 AI와 상의]를 누를 때마다 바뀌는 값 — 상의 창이 '이 조문 다듬기' 질문을 묻기 칸에 채운다(보내지는 않음)
+    const [consultPrefill, setConsultPrefill] = useState(0);
+    /** 상의 창을 열고 그 자리로 스크롤한다. aboutSelected면 열린 조문 다듬기 질문을 준비해 둔다 */
+    const openConsult = (aboutSelected = false) => {
+        setConsultOpen(true);
+        if (aboutSelected) setConsultPrefill((n) => n + 1);
+        const smooth = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
+        // 창이 다음 그리기에 생기므로 두 번 기다린다
+        requestAnimationFrame(() => requestAnimationFrame(() => consultRef.current?.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' })));
+    };
     const [draft, setDraft] = useState<Article[] | null>(null);
     const [loadedHash, setLoadedHash] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -346,24 +357,13 @@ export default function EditTab() {
                         새 조항
                     </button>
                 </div>
-                <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
-                    {consultEnabled && !consultOpen && (
-                        <button
-                            type="button"
-                            className="btn-ghost btn-sm text-primary-700 dark:text-primary-300"
-                            onClick={() => {
-                                setConsultOpen(true);
-                                const smooth = window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches;
-                                requestAnimationFrame(() => consultRef.current?.scrollIntoView?.({ behavior: smooth ? 'smooth' : 'auto', block: 'nearest' }));
-                            }}
-                        >
-                            AI와 상의
-                        </button>
-                    )}
-                </div>
+                <p className="mb-2 text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
                 {draft.length === 0 ? (
-                    <EmptyState title="초안이 비어 있습니다">‘가져오기’로 기존 규정 원문을 한 번에 등록하거나, ‘새 조항’으로 하나씩 추가하세요.</EmptyState>
+                    <EmptyState title="초안이 비어 있습니다">
+                        {consultEnabled
+                            ? '‘가져오기’로 원문을 옮기거나, ‘새 조항’으로 하나씩 추가하거나, ‘AI와 상의’로 처음부터 만들어 보세요.'
+                            : '‘가져오기’로 기존 규정 원문을 한 번에 등록하거나, ‘새 조항’으로 하나씩 추가하세요.'}
+                    </EmptyState>
                 ) : (
                     <ul className="max-h-[65vh] space-y-0.5 overflow-y-auto pr-1">
                         {visible.map((a) => {
@@ -442,7 +442,21 @@ export default function EditTab() {
                     </Notice>
                 )}
                 {!form ? (
-                    consultOpen ? null : <EmptyState title="왼쪽에서 조문을 고르거나 ‘새 조항’을 누르세요" />
+                    consultOpen ? null : (
+                        <EmptyState title="왼쪽에서 조문을 고르거나 ‘새 조항’을 누르세요">
+                            {consultEnabled && (
+                                // 2026-11-15 AI와 상의 들어가는 곳 — 창이 열리는 이 칸에 둔다(예전엔 왼쪽 목록의 글자 버튼이라 눈에 안 띄고 열리는 곳과 떨어져 있었다)
+                                <>
+                                    <p>{draft.length === 0 ? '처음 만드는 규정이라면 AI에게 어떤 조항이 필요한지 물어볼 수 있습니다.' : '빠진 조항이나 모호한 표현을 AI에게 물어볼 수 있습니다.'}</p>
+                                    <button type="button" className="btn-secondary btn-sm mt-3" onClick={() => openConsult()}>
+                                        <Icon d={ICON.chat} />
+                                        AI와 상의
+                                        <span className="badge-neutral">AI</span>
+                                    </button>
+                                </>
+                            )}
+                        </EmptyState>
+                    )
                 ) : (
                     <form ref={formEl} onSubmit={(e) => void save(e)} className="space-y-3 rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -457,6 +471,13 @@ export default function EditTab() {
                                     <button type="button" className="btn-ghost text-sm" onClick={() => void addRelative(selected, 'sibling')}>
                                         + 다음 {selected.type} 추가
                                     </button>
+                                    {consultEnabled && (
+                                        <button type="button" className="btn-secondary btn-sm" onClick={() => openConsult(true)}>
+                                            <Icon d={ICON.chat} />
+                                            이 조문 AI와 상의
+                                            <span className="badge-neutral">AI</span>
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -549,6 +570,7 @@ export default function EditTab() {
                             hasCommit={commits.length > 0}
                             lawEnabled={lawEnabled}
                             selected={selected}
+                            prefillSelected={consultPrefill}
                             onOpenArticle={(id) => void openFromConsult(id)}
                             onEditSuggestion={(s) => void editFromSuggestion(s)}
                             onSaved={() => reg.practice && markPractice(reg.id, 'edit')}
