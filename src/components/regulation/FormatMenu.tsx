@@ -115,7 +115,8 @@ export function FormatMenu({
                 )}
             </div>
             {open && (
-                <ul id={listId} className="absolute right-0 top-full z-30 mt-1 w-56 overflow-hidden rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">
+                // 너비 18rem — 'Google 문서로 열기'·'인쇄·PDF'가 두 줄로 쪼개지지 않게(2026-11-15, 예전 14rem에서 넘쳤다)
+                <ul id={listId} className="absolute right-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">
                     {items.map((i) => (
                         <li key={i.key}>
                             <button
@@ -123,8 +124,8 @@ export function FormatMenu({
                                 className="flex w-full items-baseline justify-between gap-3 px-4 py-2 text-left text-sm hover:bg-surface-50 dark:hover:bg-surface-800"
                                 onClick={() => run(i)}
                             >
-                                <span className="font-medium text-surface-900 dark:text-surface-100">{i.label}</span>
-                                <span className="text-xs text-surface-500 dark:text-surface-400">{i.hint}</span>
+                                <span className="whitespace-nowrap font-medium text-surface-900 dark:text-surface-100">{i.label}</span>
+                                <span className="text-right text-xs text-surface-500 dark:text-surface-400">{i.hint}</span>
                             </button>
                         </li>
                     ))}

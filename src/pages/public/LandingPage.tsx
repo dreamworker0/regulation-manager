@@ -16,7 +16,8 @@ import { BrandMark, LegalLinks } from '../../components/org/public';
 // 실제 화면 캡처(scripts/capture-landing-screens.cjs) — src/assets에 둬서 빌드 때 파일 이름에 해시가 붙는다
 import viewShot from '../../assets/landing/view.webp';
 import compareShot from '../../assets/landing/compare.webp';
-// 둘러보기 화면 — AI·저장 메뉴는 실제 화면 구성요소를 예시 데이터로 띄운 설명용 캡처, 나머지는 사용 안내(public/help)의 실제 화면
+// 둘러보기 화면 — AI·저장 메뉴는 실제 앱 화면에서 AI 응답만 예시로 넣어 찍은 캡처(2026-11-15, scripts/capture-landing-screens.cjs),
+// 나머지는 사용 안내(public/help)의 실제 화면
 import aiSearchShot from '../../assets/landing/ai-search.webp';
 import aiSummaryShot from '../../assets/landing/ai-summary.webp';
 import aiLawShot from '../../assets/landing/ai-law.webp';
@@ -98,13 +99,13 @@ const AI_FEATURES = [
 
 /** 실제 화면 둘러보기 — 탭으로 바꿔 본다 */
 const TOUR = [
-    { key: 'ask', label: 'AI 질문 답변', src: aiSearchShot, w: 1200, h: 800, title: '질문에서 근거 조문까지', desc: '‘물어보기’의 ‘우리 규정’에서 질문하면 답과 근거 조문이 함께 나옵니다. 조문을 누르면 원문으로 이동합니다.', note: '실제 화면 구성요소 · 설명용 예시 답변' },
-    { key: 'summary', label: 'AI 개정 요약', src: aiSummaryShot, w: 1185, h: 790, title: '개정 사유 쓰기를 가볍게', desc: '‘검토·확정’에서 ‘AI로 초안 쓰기’를 누르면 개정 사유와 주요 내용의 초안이 나옵니다. 확인한 뒤 입력 칸에 반영합니다.', note: '실제 화면 구성요소 · 설명용 예시 응답' },
-    { key: 'law', label: '법령 대조 점검', src: aiLawShot, w: 1200, h: 800, title: '검토할 곳과 관련 법령을 함께', desc: '규정 보기의 ‘법령 대조 점검’에서 확인이 필요한 조문과 관련 법령 링크를 봅니다. 판단은 법령 원문과 담당자 검토로 합니다.', note: '설명용 예시 · 실제 법령 판단 결과가 아닙니다' },
-    { key: 'import', label: '원문 가져오기', src: importShot, w: 1280, h: 1426, title: '기존 규정을 옮기는 첫 단계', desc: '원문을 붙여 넣거나 파일을 열면 조문별로 나눠 보여 줍니다. 기존 초안과 비교한 반영 계획을 확인한 뒤 적용합니다.', note: '사용 안내의 예시 기관 화면' },
-    { key: 'access', label: '편집자·열람 범위', src: settingsShot, w: 1280, h: 1034, title: '편집할 사람과 볼 사람을 나눠서', desc: '규정마다 편집 담당자를 지정하고, 전체 직원 또는 지정한 직원만 보도록 공개 범위를 정합니다.', note: '사용 안내의 예시 기관 화면' },
+    { key: 'ask', label: 'AI 질문 답변', src: aiSearchShot, w: 1280, h: 800, title: '질문에서 근거 조문까지', desc: '‘물어보기’의 ‘우리 규정’에서 질문하면 답과 근거 조문이 함께 나옵니다. 조문을 누르면 원문으로 이동합니다.', note: '실제 화면 · 설명용 예시 답변' },
+    { key: 'summary', label: 'AI 개정 요약', src: aiSummaryShot, w: 1280, h: 800, title: '개정 사유 쓰기를 가볍게', desc: '‘검토·확정’에서 ‘AI로 초안 쓰기’를 누르면 개정 사유와 주요 내용의 초안이 나옵니다. 확인한 뒤 입력 칸에 반영합니다.', note: '실제 화면 · 설명용 예시 응답' },
+    { key: 'law', label: '법령 대조 점검', src: aiLawShot, w: 1280, h: 800, title: '검토할 곳과 관련 법령을 함께', desc: '규정 보기에서 ‘법령 대조’로 점검하면 확인이 필요한 조문이 본문에 표시되고, 누르면 관련 법령 원문을 그 자리에서 봅니다. 판단은 법령 원문과 담당자 검토로 합니다.', note: '설명용 예시 · 실제 법령 판단 결과가 아닙니다' },
+    { key: 'import', label: '원문 가져오기', src: importShot, w: 1280, h: 1466, title: '기존 규정을 옮기는 첫 단계', desc: '원문을 붙여 넣거나 파일을 열면 조문별로 나눠 보여 줍니다. 기존 초안과 비교한 반영 계획을 확인한 뒤 적용합니다.', note: '사용 안내의 예시 기관 화면' },
+    { key: 'access', label: '편집자·열람 범위', src: settingsShot, w: 1280, h: 1050, title: '편집할 사람과 볼 사람을 나눠서', desc: '규정마다 편집 담당자를 지정하고, 전체 직원 또는 지정한 직원만 보도록 공개 범위를 정합니다.', note: '사용 안내의 예시 기관 화면' },
     { key: 'history', label: '개정 이력·복원', src: historyShot, w: 1280, h: 1000, title: '버전마다 승인 정보와 변경 내용', desc: '버전을 고르면 승인일·시행일·사유와 바뀐 조문이 보입니다. 필요하면 예전 버전을 작업 초안으로 복원합니다.', note: '사용 안내의 예시 기관 화면' },
-    { key: 'gdoc', label: 'Google 문서 저장', src: googleDocsShot, w: 1200, h: 800, title: '저장 메뉴에서 내 Google 문서로', desc: '규정·신구대비의 저장 버튼 옆 ▾에서 ‘Google 문서로 열기’를 고르면, 권한 승인 후 내 드라이브에 문서를 만듭니다.', note: '실제 저장 메뉴 · 기관이 기능을 켠 경우' },
+    { key: 'gdoc', label: 'Google 문서 저장', src: googleDocsShot, w: 1280, h: 800, title: '저장 메뉴에서 내 Google 문서로', desc: '규정 보기의 ‘저장·인쇄 ▾’(신구대비는 저장 버튼 옆 ▾)에서 ‘Google 문서로 열기’를 고르면, 권한 승인 후 내 드라이브에 문서를 만듭니다.', note: '실제 저장 메뉴 · 기관이 기능을 켠 경우' },
 ] as const;
 
 /** 저장할 수 있는 형식 */
