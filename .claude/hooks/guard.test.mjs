@@ -39,6 +39,13 @@ const blocked = [
     bash("sed -i 's/0000-00-00/2026-12-01/' shared/legal/versions.ts"),
     bash('echo x > shared/legal/versions.ts'),
     bash('git checkout -- shared/legal/versions.ts'),
+    // heredoc: 여는 줄의 리다이렉트, 본문 뒤의 명령, 실행되는 본문은 계속 검사한다
+    bash("cat <<'EOF' > .env.local\nKEY=1\nEOF"),
+    bash("cat <<'EOF'\nhello\nEOF\ncat .env.local"),
+    bash("node <<'EOF'\nconsole.log(require('fs').readFileSync('.env.local','utf8'))\nEOF"),
+    bash("python - <<EOF\nprint(open('functions/.secret.local').read())\nEOF"),
+    bash("cat <<'EOF' | bash\ncat .env.local\nEOF"),
+    bash("bash <<EOF\nfirebase deploy --only functions --force\nEOF"),
 ];
 
 const allowed = [
@@ -64,6 +71,10 @@ const allowed = [
     bash('cat shared/legal/versions.ts'),
     bash('git diff shared/legal/versions.ts'),
     ps('Test-Path .env.local'),
+    // heredoc 본문이 그냥 글(커밋 메시지·파일 내용)이면 그 안의 파일 이름·명령은 보지 않는다
+    bash("git add vitest.config.ts && git commit -q -F - <<'EOF'\nfix: 테스트가 .env.local 대신 가짜 값을 쓰게\n\n.env.local이 CI에 없어서 실패했다\nEOF\ngit push"),
+    bash('cat > notes.md <<EOF\nfirebase deploy --force 는 쓰지 않는다\nEOF'),
+    bash("gh pr create --body-file - <<'EOF'\nfunctions/.secret.local 은 건드리지 않음\nEOF"),
     { tool_name: 'Edit', tool_input: { file_path: 'shared/legal/versions.ts', old_string: '시행일(YYYY-MM-DD)로 바꿔야 한다', new_string: '시행일(YYYY-MM-DD)로 바꾼다' } },
     { tool_name: 'Edit', tool_input: { file_path: 'shared/legal/versions.ts', old_string: "export const TERMS_VERSION = '0000-00-00';\n", new_string: "/** 이용약관 */\nexport const TERMS_VERSION = '0000-00-00';\n" } },
     { tool_name: 'TodoWrite', tool_input: {} },

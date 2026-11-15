@@ -26,9 +26,29 @@ export function isSecretName(name) {
     return false;
 }
 
+/** heredoc 본문(<<EOF … EOF 사이)은 명령에 넘기는 글이지 파일 경로가 아니므로 뺀다 — 커밋 메시지에 비밀값 파일 이름을
+ *  적는 경우 등(2026-11-15, 사용자 승인). 여는 줄(`cat <<EOF > .env.local`처럼 리다이렉트가 있는 줄)은 남겨 검사한다 */
+const INTERPRETER = /(^|[\s|&;(])(node|nodejs|python3?|py|bash|sh|zsh|dash|pwsh|powershell|cmd|ruby|perl|php|deno|bun|npx|tsx|ts-node|eval|source|\.)(\s|$|<)/i;
+
+function stripHeredocs(command) {
+    const out = [];
+    let end = null;
+    for (const line of String(command).split(/\r?\n/)) {
+        if (end !== null) {
+            if (line.trim() === end) end = null;
+            continue;
+        }
+        out.push(line);
+        const m = line.match(/<<-?\s*(['"]?)([A-Za-z_][\w-]*)\1/);
+        // 본문이 실행되는 코드(node·python·셸 등에 넘김)면 빼지 않는다 — 그 안에서 비밀값 파일을 읽을 수 있으므로
+        if (m && !INTERPRETER.test(line)) end = m[2];
+    }
+    return out.join('\n');
+}
+
 /** 셸 명령을 한 줄 명령 단위로 나눈다(&&, ||, ;, |, 줄바꿈) */
 function segments(command) {
-    return String(command)
+    return stripHeredocs(command)
         .split(/&&|\|\||;|\||\r?\n/)
         .map((s) => s.trim())
         .filter(Boolean);
