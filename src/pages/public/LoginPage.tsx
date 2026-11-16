@@ -10,22 +10,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { readPendingInviteCode } from '../../lib/inviteCode';
+import { pickDestination } from '../../lib/authDestination';
 import { BackButton, BrandMark, GoogleLogo, InAppBrowserNotice, LegalLinks } from '../../components/org/public';
-
-function pickDestination(opts: { from: string | null; isSuperAdmin: boolean; orgId: string | null; disabled: boolean }): string {
-    const { from, isSuperAdmin, orgId, disabled } = opts;
-    if (disabled) return '/disabled';
-    if (isSuperAdmin) return '/super';
-    if (orgId) {
-        // 소속 사용자는 이전에 가려던 앱 화면으로 (초대 코드·로그인 화면은 제외)
-        if (from && from.startsWith('/app')) return from;
-        return '/app';
-    }
-    if (from && from.startsWith('/join')) return from;
-    const pending = readPendingInviteCode();
-    return pending ? `/join?code=${encodeURIComponent(pending)}` : '/join';
-}
 
 export default function LoginPage() {
     const navigate = useNavigate();

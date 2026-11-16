@@ -5,12 +5,16 @@
  * `?code=`가 있으면 초대 코드 화면(/join?code=)으로 넘긴다. 로그인하지 않았으면 로그인을 먼저
  * 거치게 하고, 로그인 화면이 끝나면 /join?code=로 돌아오게 한다.
  *
+ * 2026-11-16: 로그인한 기관 소속·시스템관리자는 이 화면을 건너뛰고 바로 앱으로 간다(lib/authDestination).
+ *   소속 기관이 없는 사람은 [기관 신청하기]가 필요해 그대로 보여 주고, ?intro면 로그인했어도 소개를 보여 준다.
  * 2026-11-15: 소개 사이트(sites/regulation-guide)를 참고해 내용을 보강했다 — AI 기능 3가지와 사용 안내(Gemini 전송·참고용),
  * 공유·저장 형식, 기존 문서 가져오기, 실제 화면 둘러보기. 디자인은 앱과 같은 톤을 유지하고, 아직 없는 기능(예: Slack 연동)은 소개하지 않는다.
  */
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
+import { pickDestination, shouldSkipLanding } from '../../lib/authDestination';
+import { Spinner } from '../../components/common/ui';
 import { normalizeInviteCode, savePendingInviteCode } from '../../lib/inviteCode';
 import { BrandMark, LegalLinks } from '../../components/org/public';
 // 실제 화면 캡처(scripts/capture-landing-screens.cjs) — src/assets에 둬서 빌드 때 파일 이름에 해시가 붙는다
@@ -194,8 +198,16 @@ function Tour() {
 export default function LandingPage() {
     const navigate = useNavigate();
     const [params] = useSearchParams();
-    const { user, loading } = useAuth();
+    const { user, loading, orgId, isSuperAdmin, userDoc } = useAuth();
     const code = normalizeInviteCode(params.get('code') ?? '');
+    const intro = params.has('intro');
+    const disabled = userDoc?.status === 'disabled';
+    const skip = !loading && shouldSkipLanding({ loggedIn: !!user, hasCode: !!code, intro, orgId, isSuperAdmin, disabled });
+
+    // 로그인한 기관 소속·시스템관리자는 소개 없이 바로 앱으로
+    useEffect(() => {
+        if (skip) navigate(pickDestination({ from: null, isSuperAdmin, orgId, disabled }), { replace: true });
+    }, [skip, isSuperAdmin, orgId, disabled, navigate]);
 
     // 초대 링크(?code=)로 들어오면 초대 코드 화면으로 넘긴다
     useEffect(() => {
@@ -205,6 +217,15 @@ export default function LandingPage() {
         if (user) navigate(target, { replace: true });
         else navigate('/login', { replace: true, state: { from: target } });
     }, [code, user, loading, navigate]);
+
+    // 로그인 확인 중이거나 앱으로 넘어가는 중에는 소개가 번쩍 보이지 않게(초대 링크·?intro는 바로 그린다)
+    if ((loading && !code && !intro) || skip) {
+        return (
+            <div className="grid min-h-dvh place-items-center bg-surface-50 dark:bg-surface-950">
+                <Spinner />
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-dvh bg-surface-50 dark:bg-surface-950">
