@@ -131,7 +131,7 @@ export default function HistoryTab() {
             <section className="space-y-3">
                 {error && <Notice tone="error">{error}</Notice>}
                 {!selected ? (
-                    <Notice tone="info">왼쪽에서 버전을 고르면 변경 내용을 보여줍니다.</Notice>
+                    <Notice tone="info">버전 목록에서 하나를 고르면 변경 내용을 보여 줍니다.</Notice>
                 ) : !record ? (
                     error ? null : <Spinner />
                 ) : (

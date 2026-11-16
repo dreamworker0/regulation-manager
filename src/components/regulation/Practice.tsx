@@ -60,7 +60,7 @@ export function PracticeGuide({ orgId, reg, commits }: { orgId: string; reg: Reg
             to: `${base}/import`,
             go: '가져오기',
         },
-        { done: flags.includes('edit'), title: '조문 하나 고쳐 보기', hint: '왼쪽 목록에서 조문을 골라 본문을 고치고 초안 저장을 누르세요.', to: `${base}/edit`, go: '규정 편집' },
+        { done: flags.includes('edit'), title: '조문 하나 고쳐 보기', hint: '작업 초안 목록에서 조문을 골라 본문을 고치고 초안 저장을 누르세요.', to: `${base}/edit`, go: '규정 편집' },
         {
             done: commits.length >= 1,
             title: '첫 확정 (제정)',

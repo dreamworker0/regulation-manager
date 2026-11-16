@@ -367,7 +367,7 @@ export function ConsultPanel({
                                             {s.reason && <p className={`mt-1.5 text-xs ${muted}`}>이유: {s.reason}</p>}
                                             {st && 'done' in st ? (
                                                 <p className="mt-2 text-xs font-semibold" role="status">
-                                                    {st.done === 'added' ? '✓ 초안에 넣었습니다 — 왼쪽 목록에서 확인하세요.' : '건너뛰었습니다.'}
+                                                    {st.done === 'added' ? '✓ 초안에 넣었습니다 — 작업 초안 목록에서 확인하세요.' : '건너뛰었습니다.'}
                                                 </p>
                                             ) : (
                                                 <>

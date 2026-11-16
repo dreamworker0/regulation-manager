@@ -443,7 +443,8 @@ export default function EditTab() {
                 )}
                 {!form ? (
                     consultOpen ? null : (
-                        <EmptyState title="왼쪽에서 조문을 고르거나 ‘새 조항’을 누르세요">
+                        // '왼쪽에서'는 휴대폰(목록이 위)에서 맞지 않아 방향 없이 '목록에서'(2026-11-16)
+                        <EmptyState title="목록에서 조문을 고르거나 ‘새 조항’을 누르세요">
                             {consultEnabled && (
                                 // 2026-11-15 AI와 상의 들어가는 곳 — 창이 열리는 이 칸에 둔다(예전엔 왼쪽 목록의 글자 버튼이라 눈에 안 띄고 열리는 곳과 떨어져 있었다)
                                 <>
