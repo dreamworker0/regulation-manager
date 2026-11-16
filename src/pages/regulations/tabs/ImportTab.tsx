@@ -22,6 +22,7 @@ import { BeforeAfter } from '../../../components/regulation/WordDiff';
 import { Card, Notice, BusySpinner } from '../../../components/common/ui';
 import { PRACTICE_SAMPLE } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
+import { ImportDraftNotice } from '../../../components/regulation/ImportDraftNotice';
 
 interface PlanResponse {
     ok: boolean;
@@ -176,6 +177,8 @@ export default function ImportTab() {
                     원문 가져오기 → 초안 반영 → ‘규정 편집’에서 전체 본문 대조 → ‘검토·확정’에서 기존 승인일·시행일·근거를 넣고 기준본으로 이관합니다.
                 </Notice>
             )}
+            {/* 2026-11-16 이미 만든 초안(AI와 상의 등)에 다른 파일을 넣으면 같은 번호끼리 합쳐져 섞일 수 있어 먼저 알린다 */}
+            <ImportDraftNotice count={draft.length} hasCommit={commits.length > 0} />
             <Card>
                 <h2 className="font-semibold">1. 원문 입력</h2>
                 <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">

@@ -133,7 +133,7 @@ describe('ConsultPanel', () => {
     it('새 장 아래 조는 장을 먼저 넣어야 하고, 넣은 장의 id와 새 초안 해시로 저장한다', async () => {
         callFn.mockResolvedValueOnce(answer({ suggestions: NEST, citations: [] })).mockResolvedValueOnce({ articleId: 'NEW-CH', draftHash: 'h2', changed: true }).mockResolvedValueOnce({ articleId: 'NEW-A1', draftHash: 'h3', changed: true });
         renderPanel({ rows: [] });
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: '빠진 조항이나 꼭 넣어야 할 내용이 있나요?' })));
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '처음 만들 때 꼭 정해야 할 것과 주의할 점은 무엇인가요?' })));
         expect(screen.getByText('제안 — 위 제안 ‘제1장 총칙’ 아래에 새 조 제1조(목적)')).toBeTruthy();
         const addBtns = () => screen.getAllByRole('button', { name: '초안에 넣기' });
         await act(async () => fireEvent.click(addBtns()[1]!));
@@ -152,12 +152,13 @@ describe('ConsultPanel', () => {
     it('[남은 제안 모두 넣기]는 위에서부터 차례로 넣는다', async () => {
         callFn.mockResolvedValueOnce(answer({ suggestions: NEST, citations: [] })).mockResolvedValueOnce({ articleId: 'NEW-CH', draftHash: 'h2', changed: true }).mockResolvedValueOnce({ articleId: 'NEW-A1', draftHash: 'h3', changed: true });
         const p = renderPanel({ rows: [] });
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: '빠진 조항이나 꼭 넣어야 할 내용이 있나요?' })));
-        await act(async () => fireEvent.click(screen.getByRole('button', { name: '남은 제안 모두 넣기' })));
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '처음 만들 때 꼭 정해야 할 것과 주의할 점은 무엇인가요?' })));
+        // 제안 2개면 위 띠에만 있고, 남은 개수를 보여 준다(2026-11-16)
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '남은 제안 2개 모두 넣기' })));
         expect(callFn.mock.calls.filter((c) => c[0] === 'saveDraftArticle').map((c) => (c[1] as { article: { parent: string } }).article.parent)).toEqual(['', 'NEW-CH']);
         expect(screen.getAllByText(/초안에 넣었습니다/)).toHaveLength(2);
         expect(p.onSaved).toHaveBeenCalledTimes(2);
-        expect(screen.queryByRole('button', { name: '남은 제안 모두 넣기' })).toBeNull();
+        expect(screen.queryByRole('button', { name: /남은 제안 \d+개 모두 넣기/ })).toBeNull();
     });
     // 2026-11-15 편집 칸의 [이 조문 AI와 상의] — 열린 조문 다듬기 질문을 채워만 둔다(보내지 않음)
     it('prefillSelected가 바뀌면 열린 조문 다듬기 질문을 묻기 칸에 채우고, 보내지는 않는다', () => {
@@ -203,5 +204,36 @@ describe('ConsultPanel', () => {
         expect(screen.queryByRole('button', { name: '제3장 복무 채우기' })).toBeNull();
         await act(async () => fireEvent.click(screen.getByRole('button', { name: '제2장 채용 채우기' })));
         expect(callFn).toHaveBeenCalledWith('consultDraft', expect.objectContaining({ mode: 'fill', question: '제2장 채용의 조문 본문을 채워 주세요.' }));
+    });
+});
+
+describe('추천 질문은 초안 상태에 따라(2026-11-16)', () => {
+    it('빈 초안이면 처음 만들 때 질문 하나만, 모호·법령 질문은 없다', () => {
+        renderPanel({ rows: [] });
+        expect(screen.getByRole('button', { name: '처음 만들 때 꼭 정해야 할 것과 주의할 점은 무엇인가요?' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: '뜻이 모호하거나 해석이 갈릴 표현을 찾아 주세요.' })).toBeNull();
+        expect(screen.queryByRole('button', { name: '법령과 어긋나는 곳이 있나요?' })).toBeNull();
+        expect(screen.getByPlaceholderText('예: 목적 조항을 써 주세요.')).toBeTruthy();
+    });
+
+    it('조문이 있으면 세 질문', () => {
+        renderPanel();
+        expect(screen.getByRole('button', { name: '법령과 어긋나는 곳이 있나요?' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: '처음 만들 때 꼭 정해야 할 것과 주의할 점은 무엇인가요?' })).toBeNull();
+        expect(screen.getByPlaceholderText('예: 제5조를 더 쉽게 바꿔 주세요.')).toBeTruthy();
+    });
+});
+
+describe('[남은 제안 n개 모두 넣기] 강조(2026-11-16)', () => {
+    const add = (n: number): ConsultSuggestion => ({ action: 'add', type: '조', number: `제${n}조`, title: `조${n}`, body: '본문입니다.', parent: '', parentLabel: '', reason: '' });
+
+    it('제안이 3개 이상이면 카드 아래에도 있고, 하나 넣으면 개수가 준다', async () => {
+        callFn.mockResolvedValueOnce(answer({ suggestions: [add(3), add(4), add(5)], citations: [] })).mockResolvedValueOnce({ articleId: 'N3', draftHash: 'h2', changed: true });
+        renderPanel();
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: '빠진 조항이나 꼭 넣어야 할 내용이 있나요?' })));
+        expect(screen.getAllByRole('button', { name: '남은 제안 3개 모두 넣기' })).toHaveLength(2);
+        expect(screen.getByText(/하나씩 넣거나 한 번에 넣을 수 있어요/)).toBeTruthy();
+        await act(async () => fireEvent.click(screen.getAllByRole('button', { name: '초안에 넣기' })[0]!));
+        expect(screen.getAllByRole('button', { name: '남은 제안 2개 모두 넣기' })).toHaveLength(2);
     });
 });

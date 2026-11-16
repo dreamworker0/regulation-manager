@@ -7,6 +7,8 @@
  * - 초안은 공식 규정이 아니다. 저장해도 현행 규정은 바뀌지 않는다(CORE-01).
  * - 2026-11-15: [저장 후 다음 조문], 하위·같은 수준 추가, 단축키(Ctrl/⌘+S 저장, Alt+↑/↓ 이전·다음 조문),
  *   저장하지 않은 입력의 임시 보관(sessionStorage — 탭을 닫으면 사라진다), 리치 비고의 표 보기·일반 비고 편집·표 비우기.
+ * - 2026-11-16: [전체 보기] — 저장한 초안을 오른쪽 칸에 규정 보기 모양으로 이어 읽고, 조문을 누르면 편집 칸을 연다(DraftFullView).
+ *   켜 두면 편집 칸을 닫거나 [전체 보기로]를 눌렀을 때 다시 전체 보기로 돌아온다.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
@@ -26,6 +28,7 @@ import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { copyText } from '../../../lib/orgTypes';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { ConsultPanel, type ConsultSuggestion } from '../../../components/regulation/ConsultPanel';
+import { DraftFullView } from '../../../components/regulation/DraftFullView';
 import { ICON, Icon } from '../../../components/common/icons';
 
 interface FormState {
@@ -49,6 +52,7 @@ export default function EditTab() {
     const consultEnabled = useOrgFeature(orgId, 'aiDraftConsult');
     const lawEnabled = useOrgFeature(orgId, 'lawReview');
     const [consultOpen, setConsultOpen] = useState(false);
+    const [fullView, setFullView] = useState(false);
     const consultRef = useRef<HTMLDivElement>(null);
     // [이 조문 AI와 상의]를 누를 때마다 바뀌는 값 — 상의 창이 '이 조문 다듬기' 질문을 묻기 칸에 채운다(보내지는 않음)
     const [consultPrefill, setConsultPrefill] = useState(0);
@@ -357,7 +361,26 @@ export default function EditTab() {
                         새 조항
                     </button>
                 </div>
-                <p className="mb-2 text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
+                    {draft.length > 0 && (
+                        <button
+                            type="button"
+                            aria-pressed={fullView && !form}
+                            className={`${fullView && !form ? 'btn-primary' : 'btn-secondary'} btn-sm`}
+                            onClick={async () => {
+                                if (fullView && !form) return setFullView(false);
+                                // 편집 칸이 열려 있으면 닫고 전체 보기로 — 고친 것이 있으면 먼저 묻는다
+                                if (form && !(await discardOk())) return;
+                                setForm(null);
+                                setFullView(true);
+                                scrollToForm();
+                            }}
+                        >
+                            전체 보기
+                        </button>
+                    )}
+                </div>
                 {draft.length === 0 ? (
                     <EmptyState title="초안이 비어 있습니다">
                         {consultEnabled
@@ -441,7 +464,9 @@ export default function EditTab() {
                         )}
                     </Notice>
                 )}
-                {!form ? (
+                {!form && fullView && draft.length > 0 ? (
+                    <DraftFullView rows={draft} onOpen={(a) => open(a)} />
+                ) : !form ? (
                     consultOpen ? null : (
                         // '왼쪽에서'는 휴대폰(목록이 위)에서 맞지 않아 방향 없이 '목록에서'(2026-11-16)
                         <EmptyState title="목록에서 조문을 고르거나 ‘새 조항’을 누르세요">
@@ -462,8 +487,15 @@ export default function EditTab() {
                     <form ref={formEl} onSubmit={(e) => void save(e)} className="space-y-3 rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <h2 className="font-semibold">{form.id ? '조문 수정' : '새 조항'}</h2>
-                            {selected && (
+                            {(selected || fullView) && (
                                 <div className="flex flex-wrap gap-1">
+                                    {fullView && (
+                                        <button type="button" className="btn-ghost text-sm" onClick={async () => (await discardOk()) && setForm(null)}>
+                                            ← 전체 보기로
+                                        </button>
+                                    )}
+                                    {selected && (
+                                        <>
                                     {childTypeOf(selected.type) && (
                                         <button type="button" className="btn-ghost text-sm" onClick={() => void addRelative(selected, 'child')}>
                                             + 하위 {childTypeOf(selected.type)} 추가
@@ -478,6 +510,8 @@ export default function EditTab() {
                                             이 조문 AI와 상의
                                             <span className="badge-neutral">AI</span>
                                         </button>
+                                    )}
+                                        </>
                                     )}
                                 </div>
                             )}

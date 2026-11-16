@@ -40,6 +40,25 @@ type SuggestionState = { done: 'added' | 'skipped' } | { error: string };
 const muted = 'text-surface-500 dark:text-surface-400';
 export const CONSULT_QUESTION_MAX = 500;
 
+/** [남은 제안 n개 모두 넣기] — 위 띠와 카드 아래에 같은 모양으로 */
+function ApplyAllButton({ count, disabled, progress, onClick }: { count: number; disabled: boolean; progress: { done: number; total: number } | null; onClick: () => void }) {
+    return (
+        <span className="flex items-center gap-2">
+            {progress && (
+                <span className="text-xs text-primary-800 dark:text-primary-200" role="status">
+                    넣는 중 {progress.done}/{progress.total}
+                </span>
+            )}
+            <button type="button" className="btn-primary btn-sm" disabled={disabled} onClick={onClick}>
+                남은 제안 {count}개 모두 넣기
+            </button>
+        </span>
+    );
+}
+
+/** 초안이 비어 있을 때의 추천 질문 */
+export const EMPTY_DRAFT_QUESTION = '처음 만들 때 꼭 정해야 할 것과 주의할 점은 무엇인가요?';
+
 export function ConsultPanel({
     orgId,
     regId,
@@ -169,6 +188,10 @@ export function ConsultPanel({
         }
     }
 
+    /** 아직 넣지도 건너뛰지도 않은 제안 수(실패한 제안은 다시 넣을 수 있어 센다) */
+    const remainingOf = (ti: number, list: readonly ConsultSuggestion[]) =>
+        list.filter((_, si) => !createdRef.current[`${ti}-${si}`] && !(states[`${ti}-${si}`] && 'done' in states[`${ti}-${si}`]!)).length;
+
     /** [모두 넣기]·[고른 목차 넣기] — 아직 넣지 않은 제안을 위에서부터 차례로. 하나라도 막히면 멈춘다 */
     async function applyAll(ti: number, list: readonly ConsultSuggestion[], only?: (si: number) => boolean) {
         const todo = list.map((_, si) => si).filter((si) => (!only || only(si)) && !createdRef.current[`${ti}-${si}`] && !(states[`${ti}-${si}`] && 'done' in states[`${ti}-${si}`]!));
@@ -226,12 +249,11 @@ export function ConsultPanel({
         if (ch && !gapChapters.includes(ch)) gapChapters.push(ch);
     }
     const chapterName = (c: Article) => [c.number.trim(), c.title.trim()].filter(Boolean).join(' ');
-    const quick = [
-        '빠진 조항이나 꼭 넣어야 할 내용이 있나요?',
-        '뜻이 모호하거나 해석이 갈릴 표현을 찾아 주세요.',
-        '법령과 어긋나는 곳이 있나요?',
-        ...(selected ? [polishQuestion(selected)] : []),
-    ];
+    // 2026-11-16 초안이 비어 있으면 '모호한 표현'·'법령' 질문은 살펴볼 문장이 없어 AI 호출만 버린다 — 처음 만들 때 맞는 질문 하나만
+    const emptyDraft = rows.length === 0;
+    const quick = emptyDraft
+        ? [EMPTY_DRAFT_QUESTION]
+        : ['빠진 조항이나 꼭 넣어야 할 내용이 있나요?', '뜻이 모호하거나 해석이 갈릴 표현을 찾아 주세요.', '법령과 어긋나는 곳이 있나요?', ...(selected ? [polishQuestion(selected)] : [])];
 
     return (
         <section className="relative space-y-3 rounded-2xl border border-surface-200 bg-white p-4 pr-11 dark:border-surface-700 dark:bg-surface-900" aria-labelledby="consult-title">
@@ -325,13 +347,12 @@ export function ConsultPanel({
                                         onApply={() => void applyAll(ti, t.result.suggestions, (si) => !isUnpicked(ti, t.result.suggestions, si))}
                                     />
                                 )}
-                                {t.mode !== 'outline' && t.result.suggestions.length >= 2 && t.result.suggestions.some((_, si) => !states[`${ti}-${si}`] || 'error' in states[`${ti}-${si}`]!) && (
-                                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                                        <span className={muted}>제안 {t.result.suggestions.length}개</span>
-                                        <button type="button" className="btn-secondary btn-sm" disabled={saving !== null} onClick={() => void applyAll(ti, t.result.suggestions)}>
-                                            남은 제안 모두 넣기
-                                        </button>
-                                        {progress?.ti === ti && <span className={muted} role="status">넣는 중 {progress.done}/{progress.total}</span>}
+                                {/* 2026-11-16 [남은 제안 모두 넣기]가 작은 회색 버튼이라 카드마다 있는 파란 [초안에 넣기]보다 약해 못 찾았다 —
+                                    옅은 파란 띠·파란 버튼·남은 개수로 키우고, 카드가 3개 이상이면 카드 아래에도 한 번 더(읽고 나면 위 버튼이 화면 밖) */}
+                                {t.mode !== 'outline' && t.result.suggestions.length >= 2 && remainingOf(ti, t.result.suggestions) > 0 && (
+                                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary-200 bg-primary-50 px-3 py-2 dark:border-primary-800 dark:bg-primary-900/30">
+                                        <span className="text-sm text-primary-800 dark:text-primary-200">제안 {t.result.suggestions.length}개 · 하나씩 넣거나 한 번에 넣을 수 있어요</span>
+                                        <ApplyAllButton count={remainingOf(ti, t.result.suggestions)} disabled={saving !== null} progress={progress?.ti === ti ? progress : null} onClick={() => void applyAll(ti, t.result.suggestions)} />
                                     </div>
                                 )}
                                 {t.mode !== 'outline' && t.result.suggestions.map((s, si) => {
@@ -393,6 +414,11 @@ export function ConsultPanel({
                                         </div>
                                     );
                                 })}
+                                {t.mode !== 'outline' && t.result.suggestions.length >= 3 && remainingOf(ti, t.result.suggestions) > 0 && (
+                                    <div className="flex justify-end">
+                                        <ApplyAllButton count={remainingOf(ti, t.result.suggestions)} disabled={saving !== null} progress={null} onClick={() => void applyAll(ti, t.result.suggestions)} />
+                                    </div>
+                                )}
                             </div>
                         ),
                     )}
@@ -420,7 +446,8 @@ export function ConsultPanel({
                     ref={inputRef}
                     id="consult-q"
                     className="input"
-                    placeholder="예: 제5조 휴가 일수가 적당한가요?"
+                    // 없는 조를 가리키거나 '적당한가요?'처럼 판단을 맡기는 예시 대신 다듬기 요청으로(2026-11-16)
+                    placeholder={emptyDraft ? '예: 목적 조항을 써 주세요.' : '예: 제5조를 더 쉽게 바꿔 주세요.'}
                     value={input}
                     maxLength={CONSULT_QUESTION_MAX}
                     onChange={(e) => setInput(e.target.value)}
