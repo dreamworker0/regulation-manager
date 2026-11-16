@@ -6,8 +6,12 @@
  * - 기관 기능 토글(설정 › 기능 사용 › features.aiRevisionSummary, 기본 꺼짐)이 켜진 기관의 편집 권한자만 부른다.
  *   규정 원문(바뀐 조문 부분)이 Google Gemini로 전송되기 때문이다. 결과는 저장하지 않는다.
  * - 보내는 내용은 신구대비 화면과 같은 비교 결과(조문 묶음별 현행·개정안 줄)다. 길면 바뀐 줄만, 묶음 수도 자른다.
+ * - 모델(2026-11-16 평가 scripts/eval-ai.mjs --suite summary, 3문제×3번): gemini-4-hydrogen 생각 수준 낮음, 실패하면 기본 모델로 한 번 더.
+ *   기본 flash-lite는 바뀐 조문·숫자는 맞게 썼지만 개정 사유에 자료에 없는 목적('근무 환경 개선을 위해 … 복지 혜택을 확대')을
+ *   지어냈다(3/3) — 이사회 자료 초안에 그대로 올라갈 위험. hydrogen은 9/9, 평균 3.4초. 두 번 합쳐 함수 시간(60초) 안에 끝나게 한 번에 25초로 끊는다.
  */
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
+import { ThinkingLevel } from "@google/genai";
 import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
 import { GEMINI_API_KEY } from "../core/params";
@@ -24,6 +28,23 @@ const MAX_PROMPT_CHARS = 16_000;
 export const REASON_MAX = 500;
 export const POINT_MAX = 300;
 export const POINTS_MAX = 30;
+export const SUMMARY_MODEL = "gemini-4-hydrogen";
+const SUMMARY_TIMEOUT_MS = 25_000;
+
+/** 요약 모델로 부르고, 실패하면(모델 중단·한도·시간 초과) 기본 모델로 한 번 더. models에 실제로 답한 모델을 적는다 */
+export async function summaryAi(prompt: string, gen: typeof generateAiContent = generateAiContent, models?: string[]): Promise<string> {
+    const config = { responseMimeType: "application/json", temperature: 0.2 };
+    try {
+        const text = await gen(prompt, undefined, SUMMARY_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }, SUMMARY_TIMEOUT_MS);
+        models?.push(SUMMARY_MODEL);
+        return text;
+    } catch (err) {
+        log("WARNING", "draftRevisionSummary", "요약 모델 실패 — 기본 모델로 다시 시도", { model: SUMMARY_MODEL, error: (err as Error).message });
+        const text = await gen(prompt, undefined, undefined, config, SUMMARY_TIMEOUT_MS);
+        models?.push("default");
+        return text;
+    }
+}
 
 /** 비교 묶음 → 지시문에 넣을 글. 길면 바뀐 줄만 남기고, 그래도 길면 묶음을 자른다 */
 export function describeChanges(groups: readonly CompareGroup[]): { text: string; used: number } {
@@ -120,11 +141,9 @@ export const draftRevisionSummary = onCall(
         const omitted = result.groups.length - used;
 
         let text: string;
+        const models: string[] = [];
         try {
-            text = await generateAiContent(buildSummaryPrompt(reg.name, changes, omitted), undefined, undefined, {
-                responseMimeType: "application/json",
-                temperature: 0.2,
-            });
+            text = await summaryAi(buildSummaryPrompt(reg.name, changes, omitted), undefined, models);
         } catch (err) {
             log("ERROR", "draftRevisionSummary", "AI 요약 실패", { orgId, regId, error: (err as Error).message });
             throw new HttpsError("internal", "AI가 지금 초안을 쓰지 못했습니다. 잠시 후 다시 시도해 주세요.");
@@ -133,7 +152,7 @@ export const draftRevisionSummary = onCall(
         if (!out.reason && out.points.length === 0) {
             throw new HttpsError("internal", "AI가 초안을 만들지 못했습니다. 다시 시도해 주세요.");
         }
-        log("INFO", "draftRevisionSummary", "AI 개정 요약", { orgId, regId, groups: result.groups.length, sent: used, points: out.points.length });
+        log("INFO", "draftRevisionSummary", "AI 개정 요약", { orgId, regId, groups: result.groups.length, sent: used, points: out.points.length, model: models.at(-1) ?? "" });
         return { ...out, groups: result.groups.length, omitted };
     }),
 );

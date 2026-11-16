@@ -24,7 +24,7 @@ jest.mock("../utils/helpers", () => ({ log: jest.fn(), wrapCallableHandler: (_n:
 jest.mock("../regulation/access", () => ({ actorOf: () => ({ uid: "u1", role: "employee", orgId: "org1" }), requireEditor: (...a: unknown[]) => mockRequireEditor(...a) }));
 jest.mock("../regulation/store", () => ({ getRegulation: async () => ({ ref: {}, reg: { name: "복무규정" } }), loadState: (...a: unknown[]) => mockLoadState(...a) }));
 
-import { buildSummaryPrompt, describeChanges, draftRevisionSummary, parseSummary, POINTS_MAX } from "../regulation/aiSummary";
+import { buildSummaryPrompt, describeChanges, draftRevisionSummary, parseSummary, POINTS_MAX, SUMMARY_MODEL, summaryAi } from "../regulation/aiSummary";
 import type { Article, CompareGroup } from "../../../shared/regulation";
 
 const art = (id: string, type: Article["type"], number: string, title: string, body: string, parent = "", order = 10): Article => ({ id, order, type, number, title, body, note: "", parent });
@@ -110,11 +110,25 @@ describe("draftRevisionSummary", () => {
         mockGenerate.mockResolvedValue('{"reason":"근무시간을 조정함","points":["제3조제2항: 근무시간을 변경함"]}');
         await expect(call()).resolves.toEqual({ reason: "근무시간을 조정함", points: ["제3조제2항: 근무시간을 변경함"], groups: 1, omitted: 0 });
         const prompt = mockGenerate.mock.calls[0][0] as string;
+        // 2026-11-16 평가로 고른 요약 모델로 부른다
+        expect(mockGenerate.mock.calls[0][2]).toBe(SUMMARY_MODEL);
         expect(prompt).toContain("오전 9시부터 오후 6시까지");
         expect(prompt).toContain("오전 8시 30분부터 오후 5시 30분까지");
     });
 
     it("규정 ID가 없으면 거부한다", async () => {
         await expect(call({ orgId: "org1" })).rejects.toMatchObject({ code: "invalid-argument" });
+    });
+});
+
+describe("summaryAi", () => {
+    it("요약 모델(생각 수준 낮음)로 부르고, 실패하면 기본 모델로 한 번 더 — 실제로 답한 모델을 적는다", async () => {
+        const gen = jest.fn().mockRejectedValueOnce(new Error("모델 중단")).mockResolvedValueOnce("{}");
+        const models: string[] = [];
+        await expect(summaryAi("p", gen as never, models)).resolves.toBe("{}");
+        expect(gen.mock.calls[0]![2]).toBe(SUMMARY_MODEL);
+        expect(gen.mock.calls[0]![3]).toMatchObject({ thinkingConfig: { thinkingLevel: "LOW" } });
+        expect(gen.mock.calls[1]![2]).toBeUndefined();
+        expect(models).toEqual(["default"]);
     });
 });
