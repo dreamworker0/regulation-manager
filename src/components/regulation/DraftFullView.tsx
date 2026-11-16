@@ -5,14 +5,17 @@
  * - 저장한 초안만 보여 준다(편집 칸에서 아직 저장하지 않은 입력은 없다). 읽기 전용 — 고치기는 편집 칸에서.
  * - 조문을 누르면(또는 [고치기]) 그 조문 편집 칸을 연다.
  * - 본문이 빈 조(하위 항목도 없음)는 '(본문 없음)'으로 보인다 — 목차만 넣은 조를 찾기 쉽게.
+ * - 오른쪽 위 ✕로 닫는다(AI와 상의 창과 같은 방식, 2026-11-16 — 토글 단추만으로는 켜졌는지 알기 어려웠다).
  */
 import type { Article } from '../../../shared/regulation';
 import { ArticleBlock, articleHead } from './articleView';
+import { CloseButton } from '../common/icons';
 
-export function DraftFullView({ rows, onOpen }: { rows: Article[]; onOpen: (a: Article) => void }) {
+export function DraftFullView({ rows, onOpen, onClose }: { rows: Article[]; onOpen: (a: Article) => void; onClose: () => void }) {
     const hasChild = new Set(rows.map((a) => a.parent));
     return (
-        <section className="rounded-2xl border border-surface-200 bg-white p-4 dark:border-surface-700 dark:bg-surface-900" aria-labelledby="draft-full-title">
+        <section className="relative rounded-2xl border border-surface-200 bg-white p-4 pr-11 dark:border-surface-700 dark:bg-surface-900" aria-labelledby="draft-full-title">
+            <CloseButton onClick={onClose} label="전체 보기 닫기" />
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 id="draft-full-title" className="font-semibold">
                     전체 보기

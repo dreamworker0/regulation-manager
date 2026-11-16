@@ -234,6 +234,11 @@
     @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300;
   }
 
+  /* 성질 배지(일부 공개·연습) — 상태 배지(색)와 구분되게 테두리만(2026-11-16) */
+  .badge-outline {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium border border-surface-300 text-surface-600 dark:border-surface-600 dark:text-surface-300;
+  }
+
   .badge-neutral {
     @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-surface-100 text-surface-600 dark:bg-surface-700 dark:text-surface-400;
   }

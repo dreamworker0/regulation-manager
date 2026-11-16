@@ -8,6 +8,7 @@
  * 화면 숨김과 별개로 서버가 매 요청 권한을 다시 확인한다(AUTH-02).
  */
 import { isAbolishedAt, todayKST } from '../../../shared/regulation';
+import { RegBadge } from '../../components/regulation/RegBadge';
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -99,10 +100,11 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
                 <div className="flex min-w-0 flex-[1_1_16rem] flex-wrap items-center gap-2">
                     <h1 className="text-xl font-bold">{reg.name}</h1>
-                    {reg.practice && <span className="badge-warning">연습</span>}
-                    {head ? <span className="badge-primary">{head.version}</span> : <span className="badge-warning">확정본 없음</span>}
-                    {archived && <span className="badge-neutral">보관됨 (읽기 전용)</span>}
-                    {reg.abolition && (abolished ? <span className="badge-neutral">폐지됨 ({reg.abolition.effective})</span> : <span className="badge-warning">{reg.abolition.effective} 폐지 예정</span>)}
+                    {/* 상태는 색, 성질은 테두리+아이콘 — 규정 목록과 같은 배지(2026-11-16, RegBadge) */}
+                    {reg.practice && <RegBadge kind="practice" />}
+                    {head ? <span className="badge-primary">{head.version}</span> : <RegBadge kind="draft">확정본 없음</RegBadge>}
+                    {archived && <RegBadge kind="archived">보관됨 (읽기 전용)</RegBadge>}
+                    {reg.abolition && (abolished ? <RegBadge kind="abolished">폐지됨 ({reg.abolition.effective})</RegBadge> : <RegBadge kind="pending">{reg.abolition.effective} 폐지 예정</RegBadge>)}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
                     {editMode && (

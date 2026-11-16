@@ -248,7 +248,8 @@ export function ConsultPanel({
         const ch = chapterOf(a);
         if (ch && !gapChapters.includes(ch)) gapChapters.push(ch);
     }
-    const chapterName = (c: Article) => [c.number.trim(), c.title.trim()].filter(Boolean).join(' ');
+    // 번호와 제목이 같으면 한 번만('부칙 부칙 채우기'로 보이던 것, 2026-11-16)
+    const chapterName = (c: Article) => [...new Set([c.number.trim(), c.title.trim()].filter(Boolean))].join(' ');
     // 2026-11-16 초안이 비어 있으면 '모호한 표현'·'법령' 질문은 살펴볼 문장이 없어 AI 호출만 버린다 — 처음 만들 때 맞는 질문 하나만
     const emptyDraft = rows.length === 0;
     const quick = emptyDraft

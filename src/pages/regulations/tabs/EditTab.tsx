@@ -363,23 +363,43 @@ export default function EditTab() {
                 </div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs text-surface-500 dark:text-surface-400">작업 초안 {draft.length}개 항목</p>
-                    {draft.length > 0 && (
-                        <button
-                            type="button"
-                            aria-pressed={fullView && !form}
-                            className={`${fullView && !form ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                            onClick={async () => {
-                                if (fullView && !form) return setFullView(false);
-                                // 편집 칸이 열려 있으면 닫고 전체 보기로 — 고친 것이 있으면 먼저 묻는다
-                                if (form && !(await discardOk())) return;
-                                setForm(null);
-                                setFullView(true);
-                                scrollToForm();
-                            }}
-                        >
-                            전체 보기
-                        </button>
-                    )}
+                    <div className="flex flex-wrap gap-1.5">
+                        {/* 2026-11-16 규정 전체 도구는 목록 위에 모은다 — 조문을 열면 [이 조문 AI와 상의]만 보여 규정 전체 상의로 갈 길이 없었다 */}
+                        {consultEnabled && (
+                            <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                onClick={async () => {
+                                    // 편집 칸을 닫고 오른쪽 칸 맨 위에 상의 창을 연다 — 고친 것이 있으면 먼저 묻는다
+                                    if (form && !(await discardOk())) return;
+                                    setForm(null);
+                                    setFullView(false);
+                                    openConsult();
+                                }}
+                            >
+                                <Icon d={ICON.chat} />
+                                AI와 상의
+                                <span className="badge-neutral">AI</span>
+                            </button>
+                        )}
+                        {draft.length > 0 && (
+                            // 2026-11-16 켜짐·꺼짐을 색만으로 구분하던 토글 대신 글자로 — [전체 보기] ↔ [전체 보기 닫기]
+                            <button
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                onClick={async () => {
+                                    if (fullView && !form) return setFullView(false);
+                                    // 편집 칸이 열려 있으면 닫고 전체 보기로 — 고친 것이 있으면 먼저 묻는다
+                                    if (form && !(await discardOk())) return;
+                                    setForm(null);
+                                    setFullView(true);
+                                    scrollToForm();
+                                }}
+                            >
+                                {fullView && !form ? '전체 보기 닫기' : '전체 보기'}
+                            </button>
+                        )}
+                    </div>
                 </div>
                 {draft.length === 0 ? (
                     <EmptyState title="초안이 비어 있습니다">
@@ -465,7 +485,7 @@ export default function EditTab() {
                     </Notice>
                 )}
                 {!form && fullView && draft.length > 0 ? (
-                    <DraftFullView rows={draft} onOpen={(a) => open(a)} />
+                    <DraftFullView rows={draft} onOpen={(a) => open(a)} onClose={() => setFullView(false)} />
                 ) : !form ? (
                     consultOpen ? null : (
                         // '왼쪽에서'는 휴대폰(목록이 위)에서 맞지 않아 방향 없이 '목록에서'(2026-11-16)

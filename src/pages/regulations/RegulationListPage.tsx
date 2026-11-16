@@ -14,6 +14,7 @@ import { EmptyState, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../
 import { searchRegulations, termsPattern, type SearchGroup } from '../../lib/regulationSearch';
 import { useRegulationSearchSources } from './useRegulationSearch';
 import { isAbolishedAt, todayKST } from '../../../shared/regulation';
+import { RegBadge } from '../../components/regulation/RegBadge';
 import { FILTER_HINT, FILTER_LABEL, filterTabs, matchesFilter, regulationStatus, type RegFilter } from '../../lib/regulationStatus';
 
 /** 검색어 강조 */
@@ -109,10 +110,11 @@ function RegulationRow({ r }: { r: RegulationMeta }) {
                 </p>
             </div>
             <div className="flex shrink-0 gap-1">
-                {r.visibility === 'restricted' && !r.practice && <span className="badge-neutral" title="공개 범위: 지정한 직원만">🔒 일부 공개</span>}
-                {r.status === 'archived' && <span className="badge-neutral">보관됨</span>}
-                {r.abolition && (isAbolishedAt(r.abolition, todayKST()) ? <span className="badge-neutral">폐지됨</span> : <span className="badge-warning">폐지 예정</span>)}
-                {r.practice ? <span className="badge-warning">연습</span> : !r.headCommitId && r.status !== 'archived' && <span className="badge-warning">준비 중</span>}
+                {/* 상태는 색, 성질은 테두리+아이콘(2026-11-16, RegBadge) */}
+                {r.visibility === 'restricted' && !r.practice && <RegBadge kind="restricted" title="공개 범위: 지정한 직원만" />}
+                {r.status === 'archived' && <RegBadge kind="archived" />}
+                {r.abolition && <RegBadge kind={isAbolishedAt(r.abolition, todayKST()) ? 'abolished' : 'pending'} />}
+                {r.practice ? <RegBadge kind="practice" /> : !r.headCommitId && r.status !== 'archived' && <RegBadge kind="draft" />}
             </div>
         </Link>
     );

@@ -237,3 +237,11 @@ describe('[남은 제안 n개 모두 넣기] 강조(2026-11-16)', () => {
         expect(screen.getAllByRole('button', { name: '남은 제안 2개 모두 넣기' })).toHaveLength(2);
     });
 });
+
+describe('장 채우기 단추 이름(2026-11-16)', () => {
+    it('번호와 제목이 같으면 한 번만 — 부칙 부칙 채우기가 아니라 부칙 채우기', () => {
+        renderPanel({ rows: [row('c9', '장', '부칙', '부칙', ''), row('a9', '조', '제1조', '시행일', '', 'c9')] });
+        expect(screen.getByRole('button', { name: '부칙 채우기' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: '부칙 부칙 채우기' })).toBeNull();
+    });
+});
