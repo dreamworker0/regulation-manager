@@ -278,7 +278,7 @@ export default function LandingPage() {
                         <Screenshot
                             src={viewShot}
                             alt="규정 보기 화면 — 목차와 함께 오늘 시행 중인 복무규정 본문이 보이고, 개정된 조문 끝에 <개정 2026. 11. 5.> 표기가 붙어 있습니다."
-                            caption="규정 보기 — 조회 기준일에 시행 중인 버전과 연혁 표기"
+                            caption="규정 보기 — 현행·시행 예정·지난 판을 골라 보고, 연혁 표기도 함께"
                             priority
                         />
                     </div>

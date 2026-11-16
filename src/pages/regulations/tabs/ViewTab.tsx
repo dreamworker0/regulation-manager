@@ -5,6 +5,10 @@
  * 2026-11-15 화면 정리: 본문이 첫 화면에 보이도록 위쪽을 줄였다 — 도구는 한 줄(조회일·조문 찾기·[법령 대조]·[저장·인쇄 ▾]),
  * 시행 대기 안내는 한 줄 글, 법령 대조 점검은 [법령 대조]를 누를 때만 펼친다(닫아도 결과는 남는다).
  * 점검 결과는 본문 조문 옆에도 표시한다(AI가 비교한 조문 — 누르면 그 자리에서 짚은 내용·법령 원문, lib/lawMarks).
+ *
+ * 2026-11-16 판 목록: 넓은 화면은 왼쪽 칸에 판 목록(현행·시행 예정·지난 판, 개정이력과 같은 모양)과 그 아래 목차,
+ * 좁은 화면은 '판' 고르기 칸. 처음엔 현행 판, 현행 판이 없으면 가장 최근 판을 안내와 함께(lib/versionPick).
+ * '조회 기준일'은 '날짜로 찾기'가 되어 그날 시행 중이던 판을 고른다. 예전엔 모두 시행 전이면 본문 대신 빈 안내만 나왔다.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -12,8 +16,10 @@ import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { LawReviewPanel } from '../../../components/regulation/LawReviewPanel';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { todayKST, isValidDate, isAbolishedAt, dayBefore } from '../../../../shared/regulation';
+import { resolvePick, reviewDateFor, versionStatus, type VersionPick } from '../../../lib/versionPick';
+import { VersionList, VersionSelect, VersionStatusBadge } from '../../../components/regulation/VersionList';
 import { useReg } from '../RegulationPage';
-import { effectiveMetaAt, useVersionSources, useVersionView } from './useVersionView';
+import { useVersionSources, useVersionView } from './useVersionView';
 import { ArticleBlock } from '../../../components/regulation/articleView';
 import { EmptyState, Notice, Spinner } from '../../../components/common/ui';
 import { SaveMenu } from '../../../components/regulation/SaveMenu';
@@ -34,20 +40,26 @@ export default function ViewTab() {
     // 규정 목록의 전체 검색에서 오면 ?q=검색어#a-조문ID, 규정 질문 답의 시행 예정 근거에서 오면 ?date=시행일#a-조문ID
     const [params] = useSearchParams();
     const dateParam = params.get('date');
-    const [date, setDate] = useState(() => (dateParam && isValidDate(dateParam) ? dateParam : today));
+    const [pick, setPick] = useState<VersionPick>(() => (dateParam && isValidDate(dateParam) ? { kind: 'date', date: dateParam } : { kind: 'auto' }));
     // 이미 이 규정을 보던 중에 다른 날짜 링크가 와도 따라간다
     useEffect(() => {
-        if (dateParam && isValidDate(dateParam)) setDate(dateParam);
+        if (dateParam && isValidDate(dateParam)) setPick({ kind: 'date', date: dateParam });
     }, [dateParam]);
     const location = useLocation();
     const [q, setQ] = useState(() => params.get('q') ?? '');
     const branding = useBranding(orgId);
     const [saveError, setSaveError] = useState('');
-    const validDate = isValidDate(date) ? date : today;
-    // 폐지(2026-11-15) — 조회일이 폐지일 이후면 본문 대신 폐지 안내, 그 전이면 '폐지 예정' 한 줄
-    const abolishedNow = isAbolishedAt(reg.abolition, validDate);
-    const effective = abolishedNow ? null : effectiveMetaAt(commits, validDate);
-    const pending = abolishedNow ? [] : commits.filter((c) => c.effective > validDate);
+    // 어느 판을 보여 줄지 — 처음엔 현행, 없으면 가장 최근 판. 폐지(2026-11-15)된 뒤면 폐지 안내
+    const resolved = resolvePick(commits, today, reg.abolition, pick);
+    const abolishedNow = resolved.abolished;
+    const effective = resolved.commit;
+    const statuses = useMemo(() => versionStatus(commits, today, reg.abolition), [commits, today, reg.abolition]);
+    const status = effective ? statuses.get(effective.id) : undefined;
+    const current = commits.find((c) => statuses.get(c.id) === 'now') ?? null;
+    const pending = commits.filter((c) => statuses.get(c.id) === 'soon');
+    // 법령 대조는 서버가 날짜로 판을 고른다 — 고른 판이 시행 중인 날(없으면 점검 단추를 숨긴다)
+    const reviewDate = effective ? reviewDateFor(commits, effective, today) : null;
+    const pickVersion = (id: string) => setPick({ kind: 'version', id });
     const { state: sources, error } = useVersionSources(orgId, reg.id, commits, effective?.id ?? null, reg.historyVersion + reg.correctionSeq * 1000);
     const view = useVersionView(sources, effective?.id ?? null);
     // 법령 대조 점검 — 기관이 켰고 편집자·기관관리자일 때만 [법령 대조] 버튼이 보인다
@@ -144,11 +156,19 @@ export default function ViewTab() {
 
     return (
         <div className="space-y-4">
+            <VersionSelect commits={commits} statuses={statuses} selectedId={effective?.id ?? null} onPick={pickVersion} />
             <div className="flex flex-wrap items-center gap-2 print:hidden">
                 <label className="text-sm text-surface-600 dark:text-surface-400" htmlFor="view-date">
-                    조회 기준일
+                    날짜로 찾기
                 </label>
-                <input id="view-date" type="date" className="input w-auto py-2" value={date} onChange={(e) => setDate(e.target.value)} />
+                <input
+                    id="view-date"
+                    type="date"
+                    className="input w-auto py-2"
+                    value={pick.kind === 'date' ? pick.date : ''}
+                    title="그날 시행 중이던 판을 보여 줍니다"
+                    onChange={(e) => setPick(isValidDate(e.target.value) ? { kind: 'date', date: e.target.value } : { kind: 'auto' })}
+                />
                 <div className="relative min-w-48 flex-1">
                     <label className="sr-only" htmlFor="view-q">
                         조문 찾기 (번호·제목·본문)
@@ -159,7 +179,7 @@ export default function ViewTab() {
                     <input id="view-q" type="search" className="input py-2 pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="조문 찾기 (예: 제3조)" />
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    {lawReview && effective && (
+                    {lawReview && effective && reviewDate && (
                         <button
                             ref={lawButton}
                             type="button"
@@ -201,7 +221,7 @@ export default function ViewTab() {
                 </div>
             </div>
 
-            {reg.abolition && !abolishedNow && (
+            {reg.abolition && !isAbolishedAt(reg.abolition, today) && (
                 <p className="flex items-start gap-1.5 text-sm font-medium text-amber-800 dark:text-amber-200 print:hidden">
                     <Icon d={ICON.info} className="mt-0.5 h-4 w-4" />
                     <span>
@@ -210,22 +230,22 @@ export default function ViewTab() {
                     </span>
                 </p>
             )}
-            {pending.length > 0 && (
+            {status === 'now' && pending.length > 0 && (
                 <p className="flex items-start gap-1.5 text-sm text-primary-700 dark:text-primary-300 print:hidden">
                     <Icon d={ICON.info} className="mt-0.5 h-4 w-4" />
                     <span>
-                        시행 대기 중인 개정: {pending.map((c) => `${c.version}(${c.effective}부터)`).join(', ')} — 시행일부터 이 화면에 적용됩니다.
+                        시행 예정 판: {pending.map((c) => `${c.version}(${c.effective}부터)`).join(', ')} — 판을 골라 미리 볼 수 있습니다.
                     </span>
                 </p>
             )}
             {error && <Notice tone="error" title="규정을 불러오지 못했습니다">{error}</Notice>}
             {/* 닫아도 지우지 않고 숨긴다 — 다시 열면 이전 점검 결과가 그대로 있다 */}
-            {lawReview && effective && (
+            {lawReview && effective && reviewDate && (
                 <div id="law-review-box" hidden={!lawOpen}>
                     <LawReviewPanel
                         orgId={orgId}
                         regId={reg.id}
-                        date={validDate}
+                        date={reviewDate}
                         commitId={effective.id}
                         correctionSeq={reg.correctionSeq}
                         canEdit={canEdit}
@@ -244,6 +264,12 @@ export default function ViewTab() {
                 </div>
             )}
 
+            <div className="space-y-4 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6 lg:space-y-0">
+            <aside className="hidden space-y-4 lg:block print:hidden">
+                <VersionList commits={commits} statuses={statuses} selectedId={effective?.id ?? null} onPick={pickVersion} />
+                {toc.length > 0 && view && <TocSidebar items={toc} marks={tocMarks} />}
+            </aside>
+            <div className="min-w-0 space-y-4 lg:self-start">
             {abolishedNow && reg.abolition ? (
                 <section className="rounded-2xl border border-surface-300 bg-white p-5 dark:border-surface-600 dark:bg-surface-900" aria-labelledby="abolished-title">
                     <h2 id="abolished-title" className="font-semibold">
@@ -258,27 +284,46 @@ export default function ViewTab() {
                                 {reg.abolition.replacedByName || '대신할 규정'} 보기
                             </Link>
                         )}
-                        <button type="button" className="btn-secondary btn-sm" onClick={() => setDate(dayBefore(reg.abolition!.effective))}>
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => setPick({ kind: 'date', date: dayBefore(reg.abolition!.effective) })}>
                             폐지 전 마지막 판 보기
                         </button>
                     </div>
                 </section>
             ) : !effective ? (
-                <EmptyState title={`${validDate}에 시행 중인 규정이 없습니다`}>첫 확정본의 시행일은 {commits[0]!.effective}입니다.</EmptyState>
+                <EmptyState title={`${pick.kind === 'date' ? pick.date : today}에 시행 중인 판이 없습니다`}>첫 확정본의 시행일은 {commits[0]!.effective}입니다. 판 목록에서 다른 판을 고를 수 있습니다.</EmptyState>
             ) : !view ? (
                 // 불러오기에 실패했으면 위 오류 안내만 남긴다 (계속 도는 로딩 표시는 기다리면 된다는 오해를 준다)
                 error ? null : <Spinner />
             ) : (
-                <div className={toc.length ? 'space-y-4 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0' : ''}>
-                {toc.length > 0 && <TocSidebar items={toc} marks={tocMarks} />}
+                <>
                 {toc.length > 0 && <TocDisclosure items={toc} marks={tocMarks} />}
                 <article className="rounded-2xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 p-5 sm:p-8">
                     <header className="mb-4 border-b border-surface-100 dark:border-surface-800 pb-4">
                         <h2 className="text-lg font-bold">{reg.name}</h2>
-                        <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                            {effective.version} · 시행 {effective.effective} · 승인 {effective.approved}
-                            {effective.mode === 'BASELINE' && ' · 기준본'}
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-surface-500 dark:text-surface-400">
+                            <span>
+                                {effective.version} · 시행 {effective.effective} · 승인 {effective.approved}
+                                {effective.mode === 'BASELINE' && ' · 기준본'}
+                            </span>
+                            {status && <VersionStatusBadge status={status} />}
                         </p>
+                        {/* 현행이 아닌 판은 본문 위에 분명히 알린다 — 시행 전·지난 내용을 지금 규정으로 읽지 않게 */}
+                        {status === 'soon' && (
+                            <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100" role="note">
+                                시행 예정 판입니다 — {effective.effective}부터 효력이 있습니다.
+                                {resolved.fallbackLatest && ' 아직 시행 중인 판이 없어 가장 최근 판을 보여 줍니다.'}
+                            </p>
+                        )}
+                        {status === 'old' && (
+                            <p className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-surface-100 px-3 py-2 text-sm text-surface-700 dark:bg-surface-800 dark:text-surface-200" role="note">
+                                <span>지난 판입니다{current ? ` — 지금 효력이 있는 판은 ${current.version}입니다.` : '.'}</span>
+                                {current && (
+                                    <button type="button" className="btn-secondary btn-sm print:hidden" onClick={() => pickVersion(current.id)}>
+                                        현행 판 보기
+                                    </button>
+                                )}
+                            </p>
+                        )}
                     </header>
                     {q && <p className="mb-3 text-sm text-surface-500 dark:text-surface-400 print:hidden">검색 결과 {matchedCount}건</p>}
                     <div className="space-y-1">
@@ -295,8 +340,10 @@ export default function ViewTab() {
                         })}
                     </div>
                 </article>
-                </div>
+                </>
             )}
+            </div>
+            </div>
         </div>
     );
 }

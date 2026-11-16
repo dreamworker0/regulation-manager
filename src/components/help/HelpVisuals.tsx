@@ -40,7 +40,7 @@ const FLOW = [
     { n: '①', title: '초안 작성', sub: '규정 편집 · 가져오기', note: '몇 번을 고쳐도 공식 규정은 그대로' },
     { n: '②', title: '대비표로 결재·의결', sub: '신구대비 → HWPX 저장', note: '개정안에 작업 초안을 고르면 됨' },
     { n: '③', title: '검토·확정', sub: 'v1.0 → v1.1 → v1.2 …', note: '확정본은 고치거나 지울 수 없음' },
-    { n: '④', title: '시행일부터 적용', sub: '규정 보기', note: '조회 기준일로 그때 규정 확인' },
+    { n: '④', title: '시행일부터 적용', sub: '규정 보기', note: '판 목록·날짜로 찾기로 그때 규정 확인' },
 ];
 
 /** 일의 흐름 — 초안 → 결재 → 확정 → 시행 */
@@ -71,7 +71,7 @@ export function FlowDiagram() {
     );
 }
 
-/** 버전과 조회 기준일 — 기준일에 시행 중인 버전이 보인다 */
+/** 판과 오늘 — 처음엔 오늘 시행 중인 판(현행)이 보인다(2026-11-16 판 목록) */
 export function TimelineDiagram() {
     const versions = [
         { x: 12, v: 'v1.0', d: '11. 1. 시행', tone: 'bg-surface-400' },
@@ -79,7 +79,7 @@ export function TimelineDiagram() {
         { x: 82, v: 'v1.2', d: '12. 1. 시행 예정', tone: 'bg-amber-500' },
     ];
     return (
-        <figure aria-label="버전과 조회 기준일" className="rounded-xl border border-surface-200 p-4 dark:border-surface-700">
+        <figure aria-label="판과 오늘" className="rounded-xl border border-surface-200 p-4 dark:border-surface-700">
             <div className="relative h-24">
                 {/* 시간선 */}
                 <div className="absolute left-0 right-0 top-10 h-1 rounded bg-surface-200 dark:bg-surface-700" />
@@ -90,15 +90,15 @@ export function TimelineDiagram() {
                         <p className="mt-1 whitespace-nowrap text-[11px] text-surface-500 dark:text-surface-400">{v.d}</p>
                     </div>
                 ))}
-                {/* 조회 기준일 */}
+                {/* 오늘 */}
                 <div className="absolute top-6 -translate-x-1/2 text-center" style={{ left: '62%' }}>
                     <span className="mx-auto block h-9 w-0.5 bg-red-500" />
-                    <p className="whitespace-nowrap rounded bg-red-500 px-1.5 py-0.5 text-[11px] font-bold text-white">조회 기준일(오늘)</p>
+                    <p className="whitespace-nowrap rounded bg-red-500 px-1.5 py-0.5 text-[11px] font-bold text-white">오늘</p>
                 </div>
             </div>
             <figcaption className="mt-2 text-sm text-surface-600 dark:text-surface-300">
-                조회 기준일이 v1.1 시행일과 v1.2 시행일 사이이므로 <b>v1.1</b>이 보입니다. v1.2는 확정됐어도 12월 1일부터 보이고, 기준일을 과거로 옮기면
-                v1.0 시절의 규정을 볼 수 있습니다.
+                오늘이 v1.1 시행일과 v1.2 시행일 사이이므로 처음엔 현행 판 <b>v1.1</b>이 보입니다. v1.2는 확정됐어도 12월 1일까지는 판 목록에 '시행 예정'으로
+                보이고, 판 목록이나 날짜로 찾기로 v1.0 시절의 규정도 볼 수 있습니다.
             </figcaption>
         </figure>
     );
