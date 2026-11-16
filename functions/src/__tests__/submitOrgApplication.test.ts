@@ -26,10 +26,13 @@ const mockOrgSet = jest.fn().mockResolvedValue(undefined);
 const mockFileSave = jest.fn().mockResolvedValue(undefined);
 const mockFileDelete = jest.fn().mockResolvedValue(undefined);
 
+// 같은 이메일로 받은 기존 신청(2026-11-16 중복 신청 막기) — 테스트마다 바꿔 넣는다
+let mockPriorApps: Record<string, unknown>[] = [];
 jest.mock('firebase-admin/firestore', () => ({
     getFirestore: () => ({
         collection: () => ({
             doc: () => ({ id: 'org-test-1', set: mockOrgSet }),
+            where: () => ({ limit: () => ({ get: async () => ({ docs: mockPriorApps.map((d) => ({ data: () => d })) }) }) }),
         }),
     }),
     FieldValue: {
@@ -119,6 +122,24 @@ describe('submitOrgApplication — MIME 화이트리스트', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockPriorApps = [];
+    });
+
+    // 2026-11-16 같은 이메일·같은 기관 이름 중복 신청은 서류 판별·저장 전에 막는다
+    it.each([
+        ['approved', '이미 승인'],
+        ['pending', '이미 확인하고'],
+    ])('같은 이메일·같은 기관 이름(띄어쓰기 무시)으로 %s 신청이 있으면 already-exists, 저장·판별 안 함', async (status, text) => {
+        mockPriorApps = [{ name: '테스트 복지관', status }];
+        await expect(capturedHandler(makeRequest())).rejects.toMatchObject({ code: 'already-exists', message: expect.stringContaining(text) });
+        expect(mockGenerateAiContent).not.toHaveBeenCalled();
+        expect(mockFileSave).not.toHaveBeenCalled();
+        expect(mockOrgSet).not.toHaveBeenCalled();
+    });
+
+    it('이름이 다르거나(여러 시설) 거절된 신청뿐이면 접수한다', async () => {
+        mockPriorApps = [{ name: '다른 시설', status: 'approved' }, { name: '테스트복지관', status: 'rejected' }];
+        await expect(capturedHandler(makeRequest())).resolves.toMatchObject({ success: true });
     });
 
     it.each(['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])(

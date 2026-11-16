@@ -30,6 +30,29 @@ const MAX_EMAIL_LENGTH = 254;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MAX_BASE64_LENGTH = Math.ceil(MAX_FILE_BYTES / 3) * 4 + 100;
 
+/** 기관 이름 비교용 — 띄어쓰기·대소문자 차이는 같은 이름으로 본다 */
+export const normalizeOrgName = (name: string) => name.replace(/\s+/g, "").toLowerCase();
+
+/**
+ * 같은 이메일·같은 기관 이름으로 이미 받은 신청이 있는가(2026-11-16).
+ * 화성시아르딤복지관이 연락처를 고치려고 34초 뒤 다시 냈다 — 첫 신청은 4초 만에 자동 승인돼 있었고, 두 번째는
+ * 기관 문서·운영자 알림 메일까지 만든 뒤에야 자동 심사가 고유번호 중복으로 거절했다(신청자는 승인·거절을 다 받음).
+ * 그래서 대기뿐 아니라 승인된 신청도 본다. 이름이 다르면 막지 않는다 — 한 담당자가 법인의 여러 시설을 신청할 수 있다.
+ * 고유번호 중복 거절(autoVerifyDocument)은 그대로 둔다(이름을 바꿔 낸 같은 기관은 거기서 걸린다).
+ */
+export function findDuplicateApplication(
+    existing: readonly { status?: unknown; name?: unknown }[],
+    orgName: string,
+): "pending" | "approved" | null {
+    const want = normalizeOrgName(orgName);
+    for (const o of existing) {
+        if (typeof o.name !== "string" || normalizeOrgName(o.name) !== want) continue;
+        if (o.status === "approved") return "approved";
+        if (o.status === "pending") return "pending";
+    }
+    return null;
+}
+
 interface SubmitApplicationPayload {
     orgName: string;
     applicantName: string;
@@ -156,6 +179,21 @@ export const submitOrgApplication = onCall(
                 email: maskEmail(email), max: budget.max, windowSec: budget.windowSec,
             });
             throw new HttpsError("resource-exhausted", "지금은 신청이 몰려 접수를 받을 수 없습니다. 잠시 후 다시 시도해주세요.");
+        }
+
+        // 2-3. 같은 이메일·같은 기관 이름의 신청이 이미 있으면 접수하지 않는다 — 서류 판별(Gemini)·파일 저장 전에(2026-11-16)
+        {
+            const prior = await getFirestore().collection("organizations").where("applicantEmail", "==", email).limit(20).get();
+            const dup = findDuplicateApplication(prior.docs.map((d) => d.data()), payload.orgName);
+            if (dup) {
+                log("INFO", "submitOrgApplication", "같은 기관 중복 신청 — 접수하지 않음", { email: maskEmail(email), dup });
+                throw new HttpsError(
+                    "already-exists",
+                    dup === "approved"
+                        ? "이 이메일로 신청한 같은 이름의 기관이 이미 승인되었습니다. 메일함에서 승인 안내(서비스 주소·초대 코드)를 확인하세요. 연락처를 바꿔야 하면 로그인한 뒤 의견 보내기로 알려 주세요."
+                        : "이 이메일로 신청한 같은 이름의 기관을 이미 확인하고 있습니다. 결과는 이 이메일로 알려 드립니다. 연락처를 바꿔야 하면 승인 안내를 받은 뒤 의견 보내기로 알려 주세요.",
+                );
+            }
         }
 
         try {
