@@ -3,6 +3,7 @@
  * 복원은 초안만 바꾼다. 공식 확정본·이력은 그대로다. 확인 문구를 정확히 입력해야 한다.
  */
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { articleHistory, hashArticles, RESTORE_CONFIRM_TEXT, type CommitRecord, type ArticleHistoryEntry, type Article } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { loadCommitChanges, loadDraft, type CommitMeta } from '../../../lib/regulationData';
@@ -26,7 +27,14 @@ function Value({ a, other, side }: { a: Article | null; other?: Article | null; 
 
 export default function HistoryTab() {
     const { orgId, reg, commits, canEdit } = useReg();
-    const [selected, setSelected] = useState<CommitMeta | null>(null);
+    // 규정 보기의 [개정이력에서 이 판 자세히 보기]는 ?v=판id로 온다 — 그 판을 골라 연다(2026-11-16)
+    const [params] = useSearchParams();
+    const wantVersion = params.get('v');
+    const [selected, setSelected] = useState<CommitMeta | null>(() => commits.find((c) => c.id === wantVersion) ?? null);
+    useEffect(() => {
+        const c = commits.find((x) => x.id === wantVersion);
+        if (c) setSelected(c);
+    }, [wantVersion, commits]);
     const [record, setRecord] = useState<CommitRecord | null>(null);
     const [articleTrail, setArticleTrail] = useState<{ title: string; entries: ArticleHistoryEntry[] } | null>(null);
     const [error, setError] = useState<string | null>(null);

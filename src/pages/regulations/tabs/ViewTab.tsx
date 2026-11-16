@@ -18,6 +18,7 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { todayKST, isValidDate, isAbolishedAt, dayBefore } from '../../../../shared/regulation';
 import { resolvePick, reviewDateFor, versionStatus, type VersionPick } from '../../../lib/versionPick';
 import { VersionList, VersionSelect, VersionStatusBadge } from '../../../components/regulation/VersionList';
+import { ChangeMarkedArticle, changeMarksFor } from '../../../components/regulation/ChangeMark';
 import { useReg } from '../RegulationPage';
 import { useVersionSources, useVersionView } from './useVersionView';
 import { ArticleBlock } from '../../../components/regulation/articleView';
@@ -68,6 +69,10 @@ export default function ViewTab() {
     const lawButton = useRef<HTMLButtonElement>(null);
     const [lawResult, setLawResult] = useState<LawReviewLike | null>(null);
     const lawMarks = useMemo(() => buildLawMarks(lawReview ? lawResult : null), [lawReview, lawResult]);
+    // 고른 판에서 바뀐 조문 표시(2026-11-16, ChangeMark) — 첫 판은 표시하지 않는다. 끄면 본문만 읽는다
+    const [showChanges, setShowChanges] = useState(true);
+    const firstSequence = useMemo(() => Math.min(...commits.map((c) => c.sequence)), [commits]);
+    const changeMarks = useMemo(() => changeMarksFor(view?.commit, firstSequence), [view, firstSequence]);
     // 목차 옆 ⚖ — 항·호의 표시를 소속 조로 올린다
     const tocMarks = useMemo(() => rollUpMarks(view?.rows ?? [], lawMarks), [view, lawMarks]);
 
@@ -325,17 +330,37 @@ export default function ViewTab() {
                             </p>
                         )}
                     </header>
+                    {changeMarks.size > 0 && (
+                        <label className="mb-3 flex items-center gap-2 text-sm text-surface-600 dark:text-surface-300 print:hidden">
+                            <input type="checkbox" checked={showChanges} onChange={(e) => setShowChanges(e.target.checked)} />
+                            이 판에서 바뀐 곳 표시 ({changeMarks.size}곳)
+                        </label>
+                    )}
                     {q && <p className="mb-3 text-sm text-surface-500 dark:text-surface-400 print:hidden">검색 결과 {matchedCount}건</p>}
                     <div className="space-y-1">
                         {rows.map((r) => {
                             const block = <ArticleBlock key={r.id + (r.deleted ? '-d' : '')} a={r} highlight={q.trim()} headOnly={context.has(r.id)} />;
                             const m = context.has(r.id) ? undefined : lawMarks.get(r.id);
-                            return m ? (
+                            const lawBlock = m ? (
                                 <LawMarkedArticle key={`m-${r.id}`} mark={m}>
                                     {block}
                                 </LawMarkedArticle>
                             ) : (
                                 block
+                            );
+                            const ch = showChanges && !context.has(r.id) ? changeMarks.get(r.id) : undefined;
+                            return ch && effective ? (
+                                <ChangeMarkedArticle
+                                    key={`c-${r.id}`}
+                                    change={ch}
+                                    version={effective.version}
+                                    reason={effective.reason}
+                                    historyLink={`/app/r/${reg.id}/history?v=${encodeURIComponent(effective.id)}`}
+                                >
+                                    {lawBlock}
+                                </ChangeMarkedArticle>
+                            ) : (
+                                lawBlock
                             );
                         })}
                     </div>
