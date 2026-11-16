@@ -4,7 +4,7 @@
  * 폐지일 전에는 취소할 수 있고(취소도 기록), 지나면 되돌리지 않는다.
  */
 import { useState } from 'react';
-import { isAbolishedAt, todayKST, validateAbolition } from '../../../shared/regulation';
+import { earliestAbolitionDate, isAbolishedAt, todayKST, validateAbolition } from '../../../shared/regulation';
 import { callFn, errorMessage } from '../../lib/callables';
 import { useRegulationList, type RegulationMeta } from '../../lib/regulationData';
 import { Card, Notice, BusySpinner } from '../common/ui';
@@ -105,18 +105,22 @@ export function AbolishCard({ orgId, reg }: { orgId: string; reg: RegulationMeta
                             <Notice tone="warning">확정하지 않은 초안 변경이 있습니다. 폐지하면 더 고칠 수 없습니다(초안은 지워지지 않고 남습니다).</Notice>
                         </div>
                     )}
+                    {/* 2026-11-16 의결 → 효력 상실의 실제 순서대로 의결일을 먼저 받는다(개정 확정의 승인일 → 시행일과 같은 순서).
+                        폐지일 달력은 의결일·마지막 판 시행일보다 앞 날짜를 고르지 못하게 해, 저장을 눌러서야 오류를 보는 일을 줄인다 */}
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                        <div>
-                            <label className="label" htmlFor="abol-effective">
-                                폐지일(이날부터 효력 없음)
-                            </label>
-                            <input id="abol-effective" type="date" className="input" value={effective} onChange={(e) => setEffective(e.target.value)} />
-                        </div>
                         <div>
                             <label className="label" htmlFor="abol-approved">
                                 의결일
                             </label>
                             <input id="abol-approved" type="date" className="input" value={approved} max={today} onChange={(e) => setApproved(e.target.value)} />
+                            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">이사회 등에서 폐지를 결정한 날</p>
+                        </div>
+                        <div>
+                            <label className="label" htmlFor="abol-effective">
+                                폐지일(이날부터 효력 없음)
+                            </label>
+                            <input id="abol-effective" type="date" className="input" value={effective} min={earliestAbolitionDate(approved, reg.headEffective) || undefined} onChange={(e) => setEffective(e.target.value)} />
+                            <p className="mt-1 text-xs text-surface-500 dark:text-surface-400">의결일과 같거나 뒤, 마지막 판 시행일보다 뒤</p>
                         </div>
                     </div>
                     <label className="label mt-3" htmlFor="abol-reason">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayBefore, isAbolishedAt, isAbolitionPending, validateAbolition } from '../abolition';
+import { dayBefore, earliestAbolitionDate, isAbolishedAt, isAbolitionPending, validateAbolition } from '../abolition';
 
 const ctx = { today: '2026-12-20', regId: 'r1', regName: '출장여비규정', hasCommit: true, headEffective: '2025-07-01' };
 const ok = { effective: '2027-01-01', approved: '2026-12-15', reason: '복무규정에 통합', basis: '제5차 이사회 의결', replacedBy: 'r2', confirmName: '출장여비규정' };
@@ -17,6 +17,13 @@ describe('규정 폐지', () => {
     it('하루 전 날짜 — 달·해를 넘긴다', () => {
         expect(dayBefore('2027-01-01')).toBe('2026-12-31');
         expect(dayBefore('2028-03-01')).toBe('2028-02-29');
+        expect(dayBefore('2026-12-31', -1)).toBe('2027-01-01');
+    });
+
+    it('폐지일 달력의 가장 이른 날 — 의결일과 마지막 판 시행일 다음 날 중 늦은 쪽(2026-11-16)', () => {
+        expect(earliestAbolitionDate('2026-11-20', '2026-03-01')).toBe('2026-11-20');
+        expect(earliestAbolitionDate('2026-11-20', '2026-12-01')).toBe('2026-12-02');
+        expect(earliestAbolitionDate('', null)).toBe('');
     });
 
     it('올바른 입력은 통과', () => {

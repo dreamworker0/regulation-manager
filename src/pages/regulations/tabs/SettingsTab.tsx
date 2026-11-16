@@ -199,7 +199,7 @@ export default function SettingsTab() {
             <Card>
                 <h2 className="font-semibold">{reg.status === 'archived' ? '보관 해제' : '보관'}</h2>
                 <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                    보관하면 읽기 전용이 되고 목록 아래로 내려갑니다. 확정본과 이력은 그대로 남습니다.
+                    보관하면 읽기 전용이 되고 왼쪽 메뉴에서 빠집니다. 규정 목록의 [보관] 단추로 모아 볼 수 있습니다. 확정본과 이력은 그대로 남습니다.
                 </p>
                 <button
                     type="button"

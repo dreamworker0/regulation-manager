@@ -1,7 +1,7 @@
 /**
  * 기관 규정 목록 (설계 04 D-1 — 기관당 여러 규정).
  * 기관관리자는 제목 옆 [+ 새 규정]으로 새 규정을 만든다(이름 입력 창 → 만들면 원문 가져오기로 이동).
- * 보관된 규정은 아래에 따로 보여준다.
+ * 목록 위 상태 단추로 사용 중·폐지 예정·폐지·보관·전체를 골라 본다(2026-11-16, lib/regulationStatus — 예전엔 맨 아래 접힌 칸 두 개).
  * 맨 위 검색창은 모든 규정의 오늘 시행 중인 확정본 조문을 찾는다(useRegulationSearch·lib/regulationSearch).
  */
 import { useDeferredValue, useMemo, useState, type FormEvent } from 'react';
@@ -14,6 +14,7 @@ import { EmptyState, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../
 import { searchRegulations, termsPattern, type SearchGroup } from '../../lib/regulationSearch';
 import { useRegulationSearchSources } from './useRegulationSearch';
 import { isAbolishedAt, todayKST } from '../../../shared/regulation';
+import { FILTER_HINT, FILTER_LABEL, filterTabs, matchesFilter, regulationStatus, type RegFilter } from '../../lib/regulationStatus';
 
 /** 검색어 강조 */
 function Marked({ text, q }: { text: string; q: string }) {
@@ -89,16 +90,28 @@ function RegulationRow({ r }: { r: RegulationMeta }) {
             to={`/app/r/${r.id}`}
             className="flex items-center justify-between gap-3 rounded-xl border border-surface-200 dark:border-surface-700 bg-white dark:bg-surface-900 px-4 py-3 hover:border-primary-300 dark:hover:border-primary-700 hover:bg-primary-50/40 dark:hover:bg-primary-900/20"
         >
-            <div>
+            <div className="min-w-0">
                 <p className="font-semibold text-surface-900 dark:text-surface-100">{r.name}</p>
                 <p className="mt-0.5 text-sm text-surface-500 dark:text-surface-400">
-                    {r.headCommitId ? `확정본 ${r.headSequence}건 · 최근 시행일 ${r.headEffective}` : '아직 확정본이 없습니다'}
+                    {r.abolition && r.status !== 'archived'
+                        ? // 폐지(예정) 규정은 언제 폐지되는지·무엇이 대신하는지가 먼저다(2026-11-16). 휴대폰에서 날짜 가운데서 꺾이지 않게 토막마다 묶는다
+                          [`${r.abolition.effective} ${isAbolishedAt(r.abolition, todayKST()) ? '폐지' : '폐지 예정'}`, `의결 ${r.abolition.approved}`, r.abolition.replacedByName ? `대신할 규정: ${r.abolition.replacedByName}` : '']
+                              .filter(Boolean)
+                              .map((t, i) => (
+                                  <span key={i}>
+                                      {i > 0 && ' · '}
+                                      <span className="whitespace-nowrap">{t}</span>
+                                  </span>
+                              ))
+                        : r.headCommitId
+                          ? `확정본 ${r.headSequence}건 · 최근 시행일 ${r.headEffective}`
+                          : '아직 확정본이 없습니다'}
                 </p>
             </div>
             <div className="flex shrink-0 gap-1">
                 {r.visibility === 'restricted' && !r.practice && <span className="badge-neutral" title="공개 범위: 지정한 직원만">🔒 일부 공개</span>}
                 {r.status === 'archived' && <span className="badge-neutral">보관됨</span>}
-                {r.abolition && (isAbolishedAt(r.abolition, todayKST()) ? <span className="badge-neutral">폐지됨</span> : <span className="badge-warning">{r.abolition.effective} 폐지 예정</span>)}
+                {r.abolition && (isAbolishedAt(r.abolition, todayKST()) ? <span className="badge-neutral">폐지됨</span> : <span className="badge-warning">폐지 예정</span>)}
                 {r.practice ? <span className="badge-warning">연습</span> : !r.headCommitId && r.status !== 'archived' && <span className="badge-warning">준비 중</span>}
             </div>
         </Link>
@@ -163,6 +176,7 @@ export default function RegulationListPage() {
     const { list, error } = useRegulationList(orgId);
     const [creating, setCreating] = useState(false);
     const [q, setQ] = useState('');
+    const [filter, setFilter] = useState<RegFilter>('use');
     const deferredQ = useDeferredValue(q);
     // 공개 범위 밖 규정은 목록·검색에서 숨긴다 (본문은 보안 규칙이 막는다)
     // 남이 만든 연습용 규정도 숨긴다
@@ -177,8 +191,12 @@ export default function RegulationListPage() {
 
     if (error) return <Notice tone="error" title="규정 목록을 불러오지 못했습니다">{error}</Notice>;
     if (!list) return <Spinner />;
-    const archived = visible.filter((r) => r.status === 'archived');
-    const abolishedList = visible.filter((r) => r.status !== 'archived' && isAbolishedAt(r.abolition, todayKST()));
+    const today = todayKST();
+    const withStatus = visible.map((r) => ({ r, s: regulationStatus(r, today) }));
+    const tabs = filterTabs(withStatus.map((x) => x.s));
+    // 고른 묶음이 사라졌으면(예: 마지막 보관 규정을 해제) 사용 중으로 돌아간다
+    const shown = tabs.some((t) => t.key === filter) ? filter : 'use';
+    const rows = withStatus.filter((x) => matchesFilter(x.s, shown)).map((x) => x.r);
 
     return (
         <div className="space-y-6">
@@ -230,34 +248,41 @@ export default function RegulationListPage() {
                         <SearchResults groups={groups} q={deferredQ.trim()} />
                     </>
                 )
-            ) : real.length === 0 && !active.some((r) => r.practice) ? (
-                <EmptyState title="등록된 규정이 없습니다">
-                    {isAdmin ? (
-                        <>
-                            <p>첫 규정을 만들고, 지금 쓰는 규정 원문을 가져오세요.</p>
-                            <button type="button" className="btn-primary mt-4" onClick={() => setCreating(true)}>
-                                + 첫 규정 만들기
-                            </button>
-                        </>
-                    ) : (
-                        '기관관리자가 규정을 등록하면 여기에 표시됩니다.'
-                    )}
-                </EmptyState>
             ) : (
-                <div className="space-y-2">{active.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
-            )}
-
-            {abolishedList.length > 0 && !searching && (
-                <details>
-                    <summary className="cursor-pointer text-sm text-surface-500 dark:text-surface-400">폐지된 규정 {abolishedList.length}개 — 폐지 전 날짜로 조회할 때</summary>
-                    <div className="mt-2 space-y-2">{abolishedList.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
-                </details>
-            )}
-            {archived.length > 0 && !searching && (
-                <details>
-                    <summary className="cursor-pointer text-sm text-surface-500 dark:text-surface-400">보관된 규정 {archived.length}개</summary>
-                    <div className="mt-2 space-y-2">{archived.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
-                </details>
+                <div className="space-y-3">
+                    {/* 사용 중 말고 다른 상태가 있을 때만 단추를 보인다 — 폐지·보관이 없는 기관엔 군더더기 */}
+                    {tabs.length > 2 && (
+                        <div>
+                            {/* 칸을 똑같이 나누는 SegmentTabs는 휴대폰에서 '폐지 예정 1'이 두 줄로 꺾여, 줄바꿈되는 작은 단추로 둔다 */}
+                            <div className="flex flex-wrap gap-2" role="group" aria-label="상태로 골라 보기">
+                                {tabs.map((t) => (
+                                    <button key={t.key} type="button" aria-pressed={shown === t.key} onClick={() => setFilter(t.key)} className={`${shown === t.key ? 'btn-primary' : 'btn-secondary'} btn-sm whitespace-nowrap`}>
+                                        {FILTER_LABEL[t.key]} {t.count}
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="mt-2 text-sm text-surface-500 dark:text-surface-400">{FILTER_HINT[shown]}</p>
+                        </div>
+                    )}
+                    {shown !== 'use' ? (
+                        <div className="space-y-2">{rows.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
+                    ) : real.length === 0 && !active.some((r) => r.practice) ? (
+                        <EmptyState title={tabs.length > 2 ? '사용 중인 규정이 없습니다' : '등록된 규정이 없습니다'}>
+                            {isAdmin ? (
+                                <>
+                                    <p>첫 규정을 만들고, 지금 쓰는 규정 원문을 가져오세요.</p>
+                                    <button type="button" className="btn-primary mt-4" onClick={() => setCreating(true)}>
+                                        + 첫 규정 만들기
+                                    </button>
+                                </>
+                            ) : (
+                                '기관관리자가 규정을 등록하면 여기에 표시됩니다.'
+                            )}
+                        </EmptyState>
+                    ) : (
+                        <div className="space-y-2">{rows.map((r) => <RegulationRow key={r.id} r={r} />)}</div>
+                    )}
+                </div>
             )}
             {creating && orgId && <NewRegulationDialog orgId={orgId} onClose={() => setCreating(false)} />}
         </div>

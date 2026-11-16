@@ -46,11 +46,18 @@ export function isAbolitionPending(abolition: Pick<Abolition, 'effective'> | nul
     return !!abolition && abolition.effective > today;
 }
 
-/** 하루 전 날짜(YYYY-MM-DD) — '폐지 전 마지막 판 보기'에 쓴다 */
-export function dayBefore(date: string): string {
+/** 하루 전 날짜(YYYY-MM-DD) — '폐지 전 마지막 판 보기'에 쓴다. days에 -1을 주면 하루 뒤 */
+export function dayBefore(date: string, days = 1): string {
     const [y, m, d] = date.split('-').map(Number);
-    const t = new Date(Date.UTC(y!, m! - 1, d! - 1));
+    const t = new Date(Date.UTC(y!, m! - 1, d! - days));
     return t.toISOString().slice(0, 10);
+}
+
+/** 폐지일로 고를 수 있는 가장 이른 날 — 의결일 이후이면서 마지막 판 시행일 다음 날부터(validateAbolition과 같은 기준, 2026-11-16) */
+export function earliestAbolitionDate(approved: string, headEffective?: string | null): string {
+    const afterHead = headEffective && isValidDate(headEffective) ? dayBefore(headEffective, -1) : '';
+    const fromApproved = isValidDate(approved) ? approved : '';
+    return afterHead > fromApproved ? afterHead : fromApproved;
 }
 
 export interface AbolitionInput {

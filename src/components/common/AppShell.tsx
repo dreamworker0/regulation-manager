@@ -134,7 +134,7 @@ function MenuLink({ to, end, icon, badge, children }: { to: string; end?: boolea
 function RegulationLinks({ orgId }: { orgId: string }) {
     const { list } = useRegulationList(orgId);
     const { user, isAdmin } = useAuth();
-    // 폐지된 규정(오늘 기준)은 사이드바에서 뺀다 — 규정 목록의 '폐지된 규정'에서 연다(2026-11-15)
+    // 폐지된 규정(오늘 기준)은 사이드바에서 뺀다 — 규정 목록의 [폐지] 단추로 연다(2026-11-15, 단추는 11-16)
     const today = todayKST();
     const active = (list ?? []).filter((r) => r.status !== 'archived' && !isAbolishedAt(r.abolition, today) && canViewRegulation(r, user?.uid, isAdmin) && !isOthersPractice(r, user?.uid));
     if (!active.length) return null;
