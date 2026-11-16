@@ -6,6 +6,16 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import type { LimitCheck } from "./validate";
 
+/**
+ * 기본 앱이 없을 때만 만든다(2026-11-16). 예전엔 `getApps().length`로 보았는데, firebase-functions가 요청 확인(App Check) 중에
+ * 이름 붙은 앱('__FIREBASE_FUNCTIONS_SDK__')을 먼저 만들어 길이가 1이 된다 — 그러면 기본 앱을 만들지 않아
+ * getFirestore()가 "The default Firebase app does not exist"로 실패했다(운영 503, 11-15 사용자 확인을 넣은 뒤부터).
+ * 기본 함수 묶음은 시작할 때 initializeApp()을 불러 영향이 없었다.
+ */
+export function ensureDefaultApp(): void {
+    if (!getApps().some((a) => a.name === "[DEFAULT]")) initializeApp();
+}
+
 export class LimitError extends Error {
     constructor(
         message: string,
@@ -20,7 +30,7 @@ export class LimitError extends Error {
  * 사용자 문서와 기관 상태를 다시 본다(기본 묶음 requireActiveMember와 같은 기준, 2026-11-15).
  */
 export async function checkActiveMember(uid: string, orgId: string): Promise<"ok" | "inactive" | "orgDeleted"> {
-    if (!getApps().length) initializeApp();
+    ensureDefaultApp();
     const db = getFirestore();
     const [user, org] = await Promise.all([db.doc(`users/${uid}`).get(), db.doc(`organizations/${orgId}`).get()]);
     const u = user.data() ?? {};
@@ -33,7 +43,7 @@ const windowKey = (sec: number) => String(Math.floor(Date.now() / (sec * 1000)) 
 
 /** 한도를 차례로 확인하고 센다 — 하나라도 넘거나 확인할 수 없으면 LimitError */
 export async function checkLimits(plan: readonly LimitCheck[]): Promise<void> {
-    if (!getApps().length) initializeApp();
+    ensureDefaultApp();
     const db = getFirestore();
     for (const l of plan) {
         const ref = db.collection("_rateLimits").doc(`${l.name}:${l.subject.replace(/[.:/]/g, "_")}:${windowKey(l.windowSec)}`);

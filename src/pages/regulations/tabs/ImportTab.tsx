@@ -23,6 +23,7 @@ import { Card, Notice, BusySpinner } from '../../../components/common/ui';
 import { PRACTICE_SAMPLE } from '../../../lib/practice';
 import { confirmDialog } from '../../../components/common/ConfirmDialog';
 import { ImportDraftNotice } from '../../../components/regulation/ImportDraftNotice';
+import { ICON, Icon } from '../../../components/common/icons';
 
 interface PlanResponse {
     ok: boolean;
@@ -73,6 +74,8 @@ export default function ImportTab() {
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
+    // 읽는 중인 파일 이름 — HWP는 서버에서 읽어 몇 초 걸리므로 무엇을 하는지 보여 준다(2026-11-16)
+    const [reading, setReading] = useState<string | null>(null);
     /** 오류의 N행을 누르면 원문 칸의 그 줄로 이동해 선택한다 */
     function jumpToLine(line: number) {
         const ta = textRef.current;
@@ -103,7 +106,8 @@ export default function ImportTab() {
 
     async function readFile(f: File) {
         setMsg(null);
-        const r = await readImportFile(f, setBusy);
+        setReading(f.name);
+        const r = await readImportFile(f, setBusy).finally(() => setReading(null));
         if (!r.ok) {
             setMsg({ tone: r.tone, text: r.message });
             return;
@@ -188,22 +192,37 @@ export default function ImportTab() {
                 </p>
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
-                    {/* 파일을 끌어다 놓아도 연다 */}
+                    {/* 파일을 끌어다 놓아도 연다 — 2026-11-16 테두리만 굵어져 받는지 알기 어려웠다: 놓을 때 안내·읽는 중 표시를 칸 위에 띄운다 */}
                     <div
                         onDragOver={(e) => {
                             if (!e.dataTransfer.types.includes('Files')) return;
                             e.preventDefault();
+                            e.dataTransfer.dropEffect = 'copy';
                             setDragOver(true);
                         }}
-                        onDragLeave={() => setDragOver(false)}
+                        onDragLeave={(e) => {
+                            // 안쪽 요소로 옮겨 갈 때는 끄지 않는다(깜빡임 방지)
+                            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                            setDragOver(false);
+                        }}
                         onDrop={(e) => {
                             if (!e.dataTransfer.files.length) return;
                             e.preventDefault();
                             setDragOver(false);
                             void readFile(e.dataTransfer.files[0]!);
                         }}
-                        className={`rounded-xl ${dragOver ? 'ring-2 ring-primary-500 ring-offset-2 dark:ring-offset-surface-900' : ''}`}
+                        className={`relative rounded-xl ${dragOver ? 'ring-2 ring-primary-500 ring-offset-2 dark:ring-offset-surface-900' : ''}`}
                     >
+                        {(dragOver || reading) && (
+                            <div
+                                className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary-400 bg-primary-50/95 text-center text-primary-800 dark:border-primary-500 dark:bg-surface-900/95 dark:text-primary-200"
+                                role={reading ? 'status' : undefined}
+                            >
+                                {reading ? <BusySpinner on /> : <Icon d={ICON.upload} className="h-8 w-8" />}
+                                <p className="font-semibold">{reading ? `‘${reading}’ 읽는 중…` : '여기에 놓으면 파일을 엽니다'}</p>
+                                <p className="text-sm">{reading ? (/\.hwp$/i.test(reading) ? '옛 한글(.hwp)은 서버에서 읽어 몇 초 걸립니다.' : '잠시만 기다려 주세요.') : 'TXT·HWP·HWPX·DOCX'}</p>
+                            </div>
+                        )}
                         <textarea
                             ref={textRef}
                             id="imp-text"

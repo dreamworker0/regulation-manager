@@ -97,3 +97,22 @@ describe('handleReadHwp', () => {
         ).rejects.toMatchObject({ code: 'invalid-argument', message: expect.stringContaining('손상') });
     });
 });
+
+// 2026-11-16 운영 503 — firebase-functions가 만든 이름 붙은 앱이 있어도 기본 앱을 만든다
+describe('ensureDefaultApp', () => {
+    it('이름 붙은 앱만 있으면 기본 앱을 새로 만들어 getFirestore가 동작한다', async () => {
+        const { getApp, getApps, initializeApp, deleteApp } = await import('firebase-admin/app');
+        const { getFirestore } = await import('firebase-admin/firestore');
+        const { ensureDefaultApp } = await import('../limits');
+        for (const a of getApps()) await deleteApp(a);
+        initializeApp({ projectId: 'demo-test' }, '__FIREBASE_FUNCTIONS_SDK__');
+        expect(() => getApp()).toThrow();
+        ensureDefaultApp();
+        expect(getApp().name).toBe('[DEFAULT]');
+        expect(() => getFirestore()).not.toThrow();
+        ensureDefaultApp(); // 두 번 불러도 그대로
+        expect(getApps().filter((a) => a.name === '[DEFAULT]')).toHaveLength(1);
+        for (const a of getApps()) await deleteApp(a);
+    });
+});
+

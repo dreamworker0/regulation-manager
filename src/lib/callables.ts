@@ -36,12 +36,18 @@ export async function callFn<Req, Res>(name: string, data: Req): Promise<Res> {
     } catch (e) {
         const err = e as FunctionsError & { details?: { code?: string; issues?: ValidationIssue[] } };
         const code = (err.code ?? 'internal').replace(/^functions\//, '');
-        const message =
-            code === 'unavailable' || code === 'deadline-exceeded'
-                ? '서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요.'
-                : err.message || '처리 중 오류가 발생했습니다.';
-        throw new CallError(code, message, err.details?.code ?? null, err.details?.issues ?? []);
+        throw new CallError(code, callErrorText(code, err.message), err.details?.code ?? null, err.details?.issues ?? []);
     }
+}
+
+/**
+ * 오류 문구 — 연결 실패(unavailable·deadline-exceeded)는 인터넷 안내로 바꾸되, 서버가 우리말 안내를 보냈으면 그대로 쓴다(2026-11-16).
+ * 예전엔 서버의 '지금은 HWP를 읽을 수 없습니다…'(unavailable)까지 '인터넷 연결을 확인하세요'로 바뀌어 원인을 잘못 짚게 했다.
+ */
+export function callErrorText(code: string, serverMessage: string | undefined): string {
+    const fromServer = !!serverMessage && /[가-힣]/.test(serverMessage);
+    if ((code === 'unavailable' || code === 'deadline-exceeded') && !fromServer) return '서버에 연결할 수 없습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요.';
+    return serverMessage || '처리 중 오류가 발생했습니다.';
 }
 
 /** 화면에 보여줄 오류 문구 */
