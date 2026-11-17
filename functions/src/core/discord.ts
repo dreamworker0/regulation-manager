@@ -1,5 +1,6 @@
 import * as logger from "firebase-functions/logger";
 import { defineString } from "firebase-functions/params";
+import { SERVICE_NAME } from "../org/constants";
 
 /** 헬스 체크도 같은 값을 본다 — 같은 이름의 파라미터를 두 번 정의하지 않도록 여기서 내보낸다 */
 export const discordWebhookUrl = defineString("DISCORD_WEBHOOK_URL", { default: "" });
@@ -37,6 +38,9 @@ export async function sendDiscordAlert({
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
+                // 차량운행일지 등 다른 서비스와 같은 채널(웹훅)을 쓰므로 어느 서비스 알림인지
+                // 보낸 이름·꼬리말에 밝힌다. 전에는 웹훅 기본 이름(Captain Hook)만 보였다(2026-11-17).
+                username: SERVICE_NAME,
                 embeds: [
                     {
                         title,
@@ -44,6 +48,7 @@ export async function sendDiscordAlert({
                         color,
                         timestamp: new Date().toISOString(),
                         fields,
+                        footer: { text: SERVICE_NAME },
                     },
                 ],
             }),
