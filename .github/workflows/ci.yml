@@ -17,14 +17,23 @@ permissions:
 
 jobs:
   verify-quick:
-    runs-on: ubuntu-latest
+    # 실행 위치(2026-11-21) — 비공개 리포라 GitHub 서버 시간이 과금되므로 이 PC(WSL) 실행기 reg-1
+    # (이름표 regulation)에서 돌린다. 다른 리포와 달리 push도 이 PC에서 돌린다 — 에뮬레이터·E2E가 없는
+    # 빠른 검사뿐이라 다른 실행기와 겹쳐도 시간 초과 걱정이 적다.
+    # 리포 변수 CI_RUNNER를 지우면 즉시 ubuntu-latest로 돌아간다.
+    # ⛔ Dependabot PR은 항상 GitHub 서버 — `npm ci`가 외부 패키지의 설치 스크립트를 실행하므로, 상주
+    # 실행기에서 돌리면 악성 버전이 ~/.npm 등에 남아 이 PC의 다른 잡으로 번질 수 있다. 판정은 PR 작성자로
+    # 한다(github.actor는 사람이 재실행하면 바뀐다). ⚠️ 삼항의 참 쪽에 빈 값을 두지 않는다.
+    runs-on: ${{ (github.event.pull_request.user.login == 'dependabot[bot]' && 'ubuntu-latest') || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          # 이 PC 실행기에서는 GitHub 캐시를 쓰지 않는다 — ~/.npm이 그대로 남아 원격 캐시는 올리기·받기
+          # 시간만 먹는다(다른 리포 실측). 판정은 vars가 아니라 runner.environment로, 'npm'을 참 쪽에 둔다.
+          cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
           cache-dependency-path: |
             package-lock.json
             functions/package-lock.json
@@ -39,3 +48,6 @@ jobs:
         working-directory: functions-doc
       - name: 빠른 검사
         run: npm run verify:quick
+        env:
+          # 이 PC 실행기에서는 테스트 동시 작업을 4개로 줄인다(scripts/verify.mjs 머리말). GitHub 서버는 기본값.
+          CI_MAX_WORKERS: ${{ runner.environment == 'self-hosted' && '4' || '' }}

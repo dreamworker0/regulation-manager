@@ -6,14 +6,17 @@
 import { spawnSync } from 'node:child_process';
 
 const quick = process.argv.includes('--quick');
+// 테스트 동시 작업 수(2026-11-21) — CI가 이 PC(WSL) 실행기에서 돌 때만 CI_MAX_WORKERS로 줄인다.
+// 실행기 여러 개가 한 PC를 나눠 쓰므로 코어 수만큼 띄우면 메모리 부족으로 2~10배 느려진다(다른 리포 실측).
+const maxWorkers = /^\d+$/.test(process.env.CI_MAX_WORKERS ?? '') ? ` --maxWorkers=${process.env.CI_MAX_WORKERS}` : '';
 const steps = [
     { name: '약관 버전(자리표시면 경고)', cmd: 'node scripts/check-legal.mjs' },
     { name: '에이전트 안전 훅 시험', cmd: 'node .claude/hooks/guard.test.mjs' },
     { name: '웹 타입 검사', cmd: 'npm run type-check' },
     { name: '서버 함수 타입 검사', cmd: 'npx tsc --noEmit', cwd: 'functions' },
     { name: 'HWP 함수 타입 검사', cmd: 'npx tsc --noEmit', cwd: 'functions-doc' },
-    { name: '웹·공용·HWP 단위 테스트', cmd: 'npx vitest run' },
-    { name: '서버 함수 단위 테스트', cmd: 'npx jest --testPathIgnorePatterns=emulator --testPathIgnorePatterns=lib', cwd: 'functions' },
+    { name: '웹·공용·HWP 단위 테스트', cmd: `npx vitest run${maxWorkers}` },
+    { name: '서버 함수 단위 테스트', cmd: `npx jest --testPathIgnorePatterns=emulator --testPathIgnorePatterns=lib${maxWorkers}`, cwd: 'functions' },
     { name: '서버 함수 빌드', cmd: 'npm run build', cwd: 'functions' },
     { name: 'HWP 함수 빌드', cmd: 'npm run build', cwd: 'functions-doc' },
     { name: 'Firestore·Storage 보안 규칙 테스트', cmd: 'npm run test:rules', emulator: true },
