@@ -23,3 +23,4 @@ export * from './lawCitations';
 export * from './kordocBlocks';
 export * from './formatChecks';
 export * from './abolition';
+export * from './splitBook';

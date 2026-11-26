@@ -11,7 +11,10 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
-import { checkImportFormat, parseRegulationText, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
+import { BookSplitPanel } from '../../../components/regulation/BookSplitPanel';
+import { useAuth } from '../../../hooks/useAuth';
+import { takeImportHandoff } from '../../../lib/importHandoff';
+import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
@@ -63,6 +66,17 @@ export default function ImportTab() {
         if (!text.trim()) setTables([]);
     }, [text]);
 
+    // 규정집을 나눠 새로 만든 규정이면 넘겨받은 원문을 넣어 둔다(2026-11-26, BookSplitPanel). 위 효과보다 뒤에 둬야 표가 지워지지 않는다
+    const [handedOff, setHandedOff] = useState<string | null>(null);
+    useEffect(() => {
+        const h = takeImportHandoff(reg.id);
+        if (!h) return;
+        setText(h.text);
+        setTables(h.tables);
+        setHandedOff(h.text);
+    }, [reg.id]);
+    const { isAdmin } = useAuth();
+
     // 분석 + 표 붙이기 — 표는 분석기 안에서 연혁 분리·검증보다 먼저 붙는다(조문 끝 연혁 + [표 n]도 바르게, 2026-11-15).
     // 분석은 늦춘 값(useDeferredValue)으로 — 30만 자 원문에서도 글자를 칠 때 입력이 밀리지 않게
     const deferredText = useDeferredValue(text);
@@ -71,6 +85,8 @@ export default function ImportTab() {
         if (!deferredText.trim()) return null;
         return parseRegulationText(deferredText, { preamble, tables });
     }, [deferredText, preamble, tables]);
+    // 규정 여러 개가 한 원문에 들어 있는지(2026-11-26) — 2개 이상이면 나눠 만들기 안내를 띄운다
+    const bookParts = useMemo(() => (deferredText.trim() ? splitRegulationBook(deferredText, tables) : []), [deferredText, tables]);
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -282,6 +298,23 @@ export default function ImportTab() {
                     )}
                 </div>
             </Card>
+
+            {handedOff !== null && text === handedOff && (
+                <Notice tone="info" title="규정집에서 나눈 원문을 넣어 두었습니다">
+                    아래 분석 결과의 오류를 고친 뒤 초안에 반영하세요.
+                </Notice>
+            )}
+            <BookSplitPanel
+                orgId={orgId}
+                parts={bookParts}
+                preamble={preamble}
+                isAdmin={isAdmin}
+                onJump={jumpToLine}
+                onKeepFirst={(p) => {
+                    setText(p.text);
+                    setTables(p.tables);
+                }}
+            />
 
             {parsed && (
                 <Card>
