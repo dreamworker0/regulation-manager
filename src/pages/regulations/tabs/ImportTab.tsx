@@ -15,7 +15,7 @@ import { BookSplitPanel } from '../../../components/regulation/BookSplitPanel';
 import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
 import { fixesFor, type ImportFix } from '../../../lib/importFixes';
-import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
+import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichImage, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
@@ -45,6 +45,8 @@ export default function ImportTab() {
     const [text, setText] = useState('');
     // HWPX에서 읽은 표 — 원문의 "[표 n]" 줄 자리에 붙는다. 원문을 비우거나 다른 파일을 열면 바뀐다
     const [tables, setTables] = useState<RichTable[]>([]);
+    // 파일에서 꺼내 줄인 그림 — 원문의 "[그림 n]" 줄 자리 조문 비고에 붙는다(2026-11-26). 못 넣은 그림은 null
+    const [images, setImages] = useState<(RichImage | null)[]>([]);
     // AI 원문 정리 — 기관이 켰을 때만. 정리 전 글을 기억해 [되돌리기]를 둔다
     const aiCleanup = useOrgFeature(orgId, 'aiImportCleanup');
     const [beforeClean, setBeforeClean] = useState<string | null>(null);
@@ -64,7 +66,10 @@ export default function ImportTab() {
     }, [orgId, reg]);
 
     useEffect(() => {
-        if (!text.trim()) setTables([]);
+        if (!text.trim()) {
+            setTables([]);
+            setImages([]);
+        }
     }, [text]);
 
     // 규정집을 나눠 새로 만든 규정이면 넘겨받은 원문을 넣어 둔다(2026-11-26, BookSplitPanel). 위 효과보다 뒤에 둬야 표가 지워지지 않는다
@@ -74,6 +79,7 @@ export default function ImportTab() {
         if (!h) return;
         setText(h.text);
         setTables(h.tables);
+        setImages(h.images);
         setHandedOff(h.text);
     }, [reg.id]);
     const { isAdmin } = useAuth();
@@ -84,8 +90,8 @@ export default function ImportTab() {
     const analyzing = deferredText !== text;
     const parsed = useMemo(() => {
         if (!deferredText.trim()) return null;
-        return parseRegulationText(deferredText, { preamble, tables });
-    }, [deferredText, preamble, tables]);
+        return parseRegulationText(deferredText, { preamble, tables, images });
+    }, [deferredText, preamble, tables, images]);
     // 오류 바로 고치기(2026-11-26, lib/importFixes) — 원문 칸만 바꾸고, 고친 직후에는 [되돌리기]를 둔다
     const issueLines = useMemo(() => deferredText.split('\n'), [deferredText]);
     const rowById = useMemo(() => new Map((parsed?.rows ?? []).map((a) => [a.id, a])), [parsed]);
@@ -113,7 +119,7 @@ export default function ImportTab() {
         setFixedText(null);
     }
     // 규정 여러 개가 한 원문에 들어 있는지(2026-11-26) — 2개 이상이면 나눠 만들기 안내를 띄운다
-    const bookParts = useMemo(() => (deferredText.trim() ? splitRegulationBook(deferredText, tables) : []), [deferredText, tables]);
+    const bookParts = useMemo(() => (deferredText.trim() ? splitRegulationBook(deferredText, tables, images) : []), [deferredText, tables, images]);
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -159,6 +165,7 @@ export default function ImportTab() {
         }
         setText(r.text);
         setTables(r.tables);
+        setImages(r.images);
         setFileNotice(r.notice ? { text: r.notice, forText: r.text } : null);
     }
 
@@ -305,6 +312,7 @@ export default function ImportTab() {
                             </button>
                         )}
                         {tables.length > 0 && <span className="badge-primary">표 {tables.length}개 읽음 — 원문의 [표 n] 줄 자리에 붙습니다</span>}
+                        {images.some(Boolean) && <span className="badge-primary">그림 {images.filter(Boolean).length}개 읽음 — [그림 n] 줄 바로 앞 조문에 붙습니다</span>}
                         <span className="text-surface-500 dark:text-surface-400">{text.length.toLocaleString()} / 300,000자</span>
                         {analyzing && <span className="text-surface-500 dark:text-surface-400" role="status">분석 중…</span>}
                     </div>
@@ -349,6 +357,7 @@ export default function ImportTab() {
                 onKeepFirst={(p) => {
                     setText(p.text);
                     setTables(p.tables);
+                    setImages(p.images);
                 }}
             />
 

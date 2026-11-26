@@ -20,6 +20,15 @@ export const LIMITS = {
     maxRowspan: 100,
     maxColspan: 40,
     maxOriginalHistory: 100,
+
+    // 비고 속 그림(2026-11-26, 원본 명세에 없음) — Base64 글자 수. 확정본은 판마다 통째로 복사되고
+    // 조문 하나가 저장 묶음(800,000바이트)을 넘을 수 없어 작게 둔다. 가져오기가 이 안에 들도록 줄인다(imageShrink)
+    maxImagesPerNote: 10,
+    maxImageChars: 400_000, // 그림 하나 약 290KB
+    maxNoteImageChars: 600_000, // 조문 하나의 그림 합계 약 440KB
+    maxRegulationImageChars: 4_000_000, // 규정 하나의 그림 합계 약 2.9MB
+    maxImageSide: 4_000,
+    maxImageCaptionChars: 200,
 } as const;
 
 export const fmt = (n: number) => n.toLocaleString('en-US');

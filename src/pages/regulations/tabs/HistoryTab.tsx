@@ -20,7 +20,7 @@ function Value({ a, other, side }: { a: Article | null; other?: Article | null; 
     return (
         <span className="whitespace-pre-wrap">
             {theirs !== null && side ? <WordDiffText before={side === 'before' ? mine : theirs} after={side === 'before' ? theirs : mine} side={side} /> : mine}
-            {a.note && <span className="block text-xs text-surface-500 dark:text-surface-400">[비고] {a.note.startsWith('@@') ? '(별지 표·원문 연혁)' : a.note}</span>}
+            {a.note && <span className="block text-xs text-surface-500 dark:text-surface-400">[비고] {a.note.startsWith('@@') ? '(별지 표·원문 연혁·그림)' : a.note}</span>}
         </span>
     );
 }

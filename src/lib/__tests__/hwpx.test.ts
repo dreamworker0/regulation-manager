@@ -197,3 +197,31 @@ describe('한글 표', () => {
         expect(sec).toContain('개정 내용 및 사유');
     });
 });
+
+// 2026-11-26 비고 속 그림 — 본문 그림 블록으로, BinData·차례(content.hpf)·hc:img 번호가 이어진다(한컴오피스로 열기·PDF 확인함)
+describe('HWPX 본문 그림', () => {
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    const commit = { id: 'C1', version: 'v1.0', effective: '2026-01-01', approved: '2026-01-01', mode: 'AMENDMENT', reason: '' } as never;
+    const note = (w: number, h: number) => serializeRichNote({ version: 1, tables: [], plainNote: '', originalHistory: [], images: [{ mime: 'image/png', data: PNG, width: w, height: h, caption: '조직도' }] });
+    const row = (n: string): DisplayArticle => ({ id: 'a', order: 10, type: '조', number: '제2조', title: '조직', body: '다음 그림과 같다.', note: n, parent: '' });
+
+    it('그림은 본문 폭 안으로 줄이고 작은 그림은 키우지 않으며, 설명은 그 아래 줄', () => {
+        const big = regulationBlocks('직제규정', commit, [row(note(2000, 1000))]);
+        const img = big.find((b) => b.kind === 'image');
+        expect(img && img.kind === 'image' && [img.image.width, img.image.height]).toEqual([566, 283]);
+        expect(big[big.indexOf(img!) + 1]).toMatchObject({ kind: 'body', runs: [{ text: '조직도' }] });
+        const small = regulationBlocks('직제규정', commit, [row(note(200, 100))]).find((b) => b.kind === 'image');
+        expect(small && small.kind === 'image' && [small.image.width, small.image.height]).toEqual([200, 100]);
+    });
+
+    it('로고(BIN0001) 다음 번호로 BinData·차례·hc:img가 맞물린다', () => {
+        const blocks = regulationBlocks('직제규정', commit, [row(note(200, 100))]);
+        const files = unzipSync(buildHwpx({ header: { orgName: '복지관', logo: { bytes: new Uint8Array([1]), type: 'png', width: 10, height: 10 } }, blocks }));
+        expect(Object.keys(files).filter((k) => k.startsWith('BinData/')).sort()).toEqual(['BinData/BIN0001.png', 'BinData/BIN0002.png']);
+        const hpf = strFromU8(files['Contents/content.hpf']!);
+        expect(hpf).toContain('<opf:item id="BIN0002" href="BinData/BIN0002.png" media-type="image/png" isEmbeded="1"/>');
+        const sec = strFromU8(files['Contents/section0.xml']!);
+        expect(sec).toContain('binaryItemIDRef="BIN0002"');
+        expect(sec.match(/<hp:pic /g)).toHaveLength(2);
+    });
+});

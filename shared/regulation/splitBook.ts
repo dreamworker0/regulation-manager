@@ -13,8 +13,8 @@
  *
  * 순수 함수 — Firebase·DOM 의존 없음. 원문 글자는 바꾸지 않는다(표 표시 줄 번호만 규정별로 다시 매긴다).
  */
-import { TABLE_MARK } from './importTables';
-import type { RichTable } from './richNote';
+import { IMAGE_MARK, TABLE_MARK } from './importTables';
+import type { RichImage, RichTable } from './richNote';
 
 export interface BookPart {
     /** 찾은 규정 이름(제목 줄). 첫 규정은 제목 줄이 없으면 '' */
@@ -28,6 +28,8 @@ export interface BookPart {
     body: string;
     /** 이 규정에 붙을 표(원문의 [표 n] 순서) */
     tables: RichTable[];
+    /** 이 규정에 붙을 그림(원문의 [그림 n] 순서, 못 꺼낸 그림은 null) — 표처럼 규정 안에서 1부터 다시 매긴다(2026-11-26) */
+    images: (RichImage | null)[];
 }
 
 const RE_SUPP = /^부\s*칙(?![가-힣])/;
@@ -69,7 +71,7 @@ function pickTitle(lines: readonly string[], idx: readonly number[]): number | u
  * 원문을 규정별로 나눈다. 규정이 하나뿐이면 길이 1인 배열.
  * tables는 원문의 "[표 n]" 표시 줄이 가리키는 표(파일에서 읽은 순서).
  */
-export function splitRegulationBook(text: string, tables: readonly RichTable[] = []): BookPart[] {
+export function splitRegulationBook(text: string, tables: readonly RichTable[] = [], images: readonly (RichImage | null)[] = []): BookPart[] {
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     // 각 규정의 [시작 줄 위치, 제목 줄 위치]
     const starts: { at: number; title: number | undefined }[] = [];
@@ -107,7 +109,15 @@ export function splitRegulationBook(text: string, tables: readonly RichTable[] =
         // 끝의 빈 줄은 다음 규정과의 사이 — 빼고 줄 번호를 센다
         while (slice.length && !slice[slice.length - 1]!.trim()) slice = slice.slice(0, -1);
         const own: RichTable[] = [];
+        const ownImages: (RichImage | null)[] = [];
         const renum = slice.map((line) => {
+            const g = line.match(IMAGE_MARK);
+            if (g) {
+                const n = Number(g[1]) - 1;
+                if (n >= images.length) return line; // 그림 목록 밖 번호(붙여 넣은 글 등)는 원문대로 — 분석기가 자리만 알린다
+                ownImages.push(images[n] ?? null);
+                return line.replace(/\[그림\s*\d+\]/, `[그림 ${ownImages.length}]`);
+            }
             const m = line.match(TABLE_MARK);
             if (!m) return line;
             const t = tables[Number(m[1]) - 1];
@@ -118,6 +128,6 @@ export function splitRegulationBook(text: string, tables: readonly RichTable[] =
         const titleAt = b.title !== undefined ? b.title - b.at : -1;
         const name = titleAt >= 0 ? renum[titleAt]!.trim() : '';
         const body = renum.filter((_, i) => i !== titleAt).join('\n').replace(/^\n+/, '');
-        return { name, startLine: b.at + 1, endLine: b.at + slice.length, text: renum.join('\n'), body, tables: own };
+        return { name, startLine: b.at + 1, endLine: b.at + slice.length, text: renum.join('\n'), body, tables: own, images: ownImages };
     });
 }

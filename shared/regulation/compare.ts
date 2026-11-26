@@ -15,7 +15,7 @@
 import type { Article, MeaningField } from './types';
 import { compareOrderId } from './hash';
 import { diffArticles, type ArticleChange } from './diff';
-import { parseRichNote } from './richNote';
+import { imageFingerprint, parseRichNote } from './richNote';
 
 export const MAX_COMPARE_GROUPS = 250;
 export const MAX_COMPARE_REASON_CHARS = 4_000;
@@ -65,6 +65,10 @@ export function noteToLines(note: string): string[] {
     r.value.tables.forEach((t, i) => {
         lines.push(`[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`);
         for (const row of t.rows) lines.push(row.map((c) => c.text.replace(/\n/g, ' ')).join(' | '));
+    });
+    // 그림은 데이터 대신 크기와 짧은 지문으로 — 그림을 바꾸면 대비표에 바뀐 줄로 나온다(2026-11-26)
+    (r.value.images ?? []).forEach((g, i) => {
+        lines.push(`[그림 ${i + 1}${g.caption ? ' ' + g.caption : ''}] ${g.width}×${g.height} #${imageFingerprint(g.data)}`);
     });
     return lines;
 }

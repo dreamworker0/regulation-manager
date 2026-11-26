@@ -32,6 +32,12 @@ export function fitSize(w: number, h: number, max = LOGO_MAX_SIDE): { width: num
 export const validLogoSize = (l: Pick<OrgLogo, 'width' | 'height'>) =>
     typeof l.width === 'number' && typeof l.height === 'number' && Number.isFinite(l.width) && Number.isFinite(l.height) && l.width > 0 && l.height > 0;
 
+/** 그림을 상자 안에 — 작은 그림은 키우지 않는다(로고용 printSize는 최대 크기까지 키운다). 조문 비고 그림 내보내기(2026-11-26) */
+export function fitBox(g: { width: number; height: number }, maxW: number, maxH: number): { width: number; height: number } {
+    const k = Math.min(1, maxW / g.width, maxH / g.height);
+    return { width: Math.max(1, Math.round(g.width * k)), height: Math.max(1, Math.round(g.height * k)) };
+}
+
 export function printSize(logo: Pick<OrgLogo, 'width' | 'height'>, maxHeight = 48, maxWidth = 180): { width: number; height: number } {
     // 크기가 깨진 로고는 정사각형으로 본다(나눗셈 오류 대신 작은 정사각형)
     if (!validLogoSize(logo)) return { width: maxHeight, height: maxHeight };

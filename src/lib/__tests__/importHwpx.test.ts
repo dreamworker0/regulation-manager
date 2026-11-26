@@ -123,4 +123,29 @@ describe('readHwpx — 그림 자리', () => {
         expect(parsed.issues.filter((i) => i.code === 'IMAGE_NOT_IMPORTED').map((i) => i.line)).toEqual([2, 4]);
         expect(parsed.rows[0]!.body).toBe('조직은 다음 그림과 같다.\n앞 글\n뒤 글');
     });
+
+    it('그림(hp:pic → hc:img binaryItemIDRef → content.hpf → BinData)의 바이트를 꺼낸다 — OLE·없는 파일·EMF는 null', () => {
+        const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+        const body =
+            run('<hp:t>제1조(조직) 조직은 다음과 같다.</hp:t>') +
+            run('<hp:pic id="1"><hc:img xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core" binaryItemIDRef="image1"/></hp:pic>') +
+            run('<hp:ole id="2"/>') +
+            run('<hp:pic id="3"><hc:img xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core" binaryItemIDRef="image9"/></hp:pic>') +
+            run('<hp:pic id="4"><hc:img xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core" binaryItemIDRef="image2"/></hp:pic>');
+        const hpf =
+            '<opf:package xmlns:opf="http://www.idpf.org/2007/opf/"><opf:manifest>' +
+            '<opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/>' +
+            '<opf:item id="image1" href="BinData/image1.png" media-type="image/png"/>' +
+            '<opf:item id="image2" href="BinData/image2.emf" media-type="image/emf"/>' +
+            '</opf:manifest><opf:spine><opf:itemref idref="section0"/></opf:spine></opf:package>';
+        const bytes = zipSync({
+            'Contents/section0.xml': strToU8(`<hs:sec ${HP}>${body}</hs:sec>`),
+            'Contents/content.hpf': strToU8(hpf),
+            'BinData/image1.png': PNG,
+            'BinData/image2.emf': new Uint8Array([1, 2, 3]),
+        });
+        const r = readHwpx(bytes);
+        expect(r.text.split('\n').filter((l) => l.startsWith('[그림'))).toEqual(['[그림 1]', '[그림 2]', '[그림 3]', '[그림 4]']);
+        expect(r.images).toEqual([{ mime: 'image/png', data: btoa(String.fromCharCode(...PNG)) }, null, null, null]);
+    });
 });

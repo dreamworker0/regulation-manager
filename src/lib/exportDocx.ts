@@ -5,6 +5,7 @@
  * 별지 표는 셀 병합(rowspan/colspan)까지 재구성한다. 파일명은 shared/compare의 규칙을 쓴다.
  */
 import {
+    imageDataUrl,
     noteToLines,
     parseRichNote,
     regulationFileName,
@@ -15,7 +16,7 @@ import {
 import type { CommitMeta } from './regulationData';
 import type { DisplayArticle } from '../components/regulation/articleView';
 import { articleHead } from '../components/regulation/articleView';
-import { dataUrlBytes, printSize, type OrgLogo } from './orgLogo';
+import { dataUrlBytes, fitBox, printSize, type OrgLogo } from './orgLogo';
 
 /** 출력 머리 — 설정의 출력 로고와 기관명. 기관명이 없으면 머리글을 넣지 않는다 */
 export interface Branding {
@@ -132,6 +133,13 @@ export async function buildRegulationDocx(regulationName: string, commit: Commit
             for (const [i, t] of note.value.tables.entries()) {
                 children.push(new d.Paragraph({ children: [new d.TextRun({ text: `[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, bold: true, font: FONT })] }));
                 children.push(await tableFrom(t));
+            }
+            // 비고 속 그림(2026-11-26) — 본문 폭(약 600px) 안에 맞춘다
+            for (const [i, g] of (note.value.images ?? []).entries()) {
+                const { bytes, type } = dataUrlBytes(imageDataUrl(g));
+                const alt = g.caption || `그림 ${i + 1}`;
+                children.push(new d.Paragraph({ children: [new d.ImageRun({ type, data: bytes, transformation: fitBox(g, 600, 800), altText: { name: alt, description: alt, title: alt } })] }));
+                if (g.caption) children.push(new d.Paragraph({ children: [new d.TextRun({ text: g.caption, size: 18, color: '555555', font: FONT })] }));
             }
         } else if (a.note) {
             // 깨진 리치 비고도 버리지 않고 원문 그대로 남긴다

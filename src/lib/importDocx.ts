@@ -10,7 +10,7 @@
  */
 import { strFromU8 } from 'fflate';
 import { ArchiveLimitError, unzipSelected } from './zipLimits';
-import { imageMarker, tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
+import { bytesToBase64, imageMarker, imageMimeOf, isDecodableImage, MAX_RAW_IMAGE_BYTES, tableMarker, takeExportLabel, type RawImage, type RichCell, type RichTable } from '../../shared/regulation';
 
 export class DocxReadError extends Error {}
 
@@ -122,8 +122,19 @@ function numberer(numbering: Numbering) {
  * 그림 자리 표지(2026-11-26) — 문단 글 안에 한 줄로 끼워 두고, readDocx가 "[그림 n]" 줄로 바꾼다(칸 안에서는 지운다).
  * 글자로 쓰이지 않는 사용자 영역 문자라 원문 글과 겹치지 않는다.
  */
-const IMAGE_TOKEN = '';
+const IMAGE_TOKEN = '\uE000';
 const IMAGE_ELEMENTS = new Set(['drawing', 'pict', 'object']);
+/** 자리 표지 줄: 표지 문자 + 그림 관계 ID(rId, 없으면 빈칸) */
+const IMAGE_LINE = new RegExp(`^${IMAGE_TOKEN}([^\\n]*)$`);
+const IMAGE_LINE_IN_TEXT = new RegExp(`\\n${IMAGE_TOKEN}[^\\n]*\\n`, 'g');
+
+/** <w:drawing>의 a:blip r:embed, <w:pict>의 v:imagedata r:id — 그림 파일을 가리키는 관계 ID */
+function imageRelId(el: Element): string {
+    const blip = el.getElementsByTagNameNS('*', 'blip')[0];
+    const vml = el.getElementsByTagNameNS('*', 'imagedata')[0];
+    const pick = (e: Element | undefined, local: string) => (e ? [...e.attributes].find((a) => a.localName === local)?.value : undefined);
+    return pick(blip, 'embed') ?? pick(vml, 'id') ?? '';
+}
 
 /** 문단 안 글 — 삭제분·필드 코드는 빼고, 탭·줄바꿈은 글자로. 그림은 자리 표지 줄로 */
 function runText(el: Element): string {
@@ -131,7 +142,7 @@ function runText(el: Element): string {
     for (const c of el.children) {
         const n = c.localName;
         if (n === 'del' || n === 'instrText' || n === 'delText' || n === 'pPr' || n === 'rPr') continue;
-        if (IMAGE_ELEMENTS.has(n)) s += `\n${IMAGE_TOKEN}\n`;
+        if (IMAGE_ELEMENTS.has(n)) s += `\n${IMAGE_TOKEN}${imageRelId(c)}\n`;
         else if (n === 't') s += c.textContent ?? '';
         else if (n === 'tab') s += '\t';
         else if (n === 'br' || n === 'cr') s += '\n';
@@ -152,7 +163,7 @@ function cellText(tc: Element, num: ReturnType<typeof numberer>): string {
     return blocks(tc)
         .map((b) => (b.localName === 'p' ? paragraphText(b, num) : tableToRich(b, num).rows.map((r) => r.map((c) => c.text).join(' ')).join(' ')))
         .join('\n')
-        .replaceAll(`\n${IMAGE_TOKEN}\n`, '') // 표 칸 안 그림은 자리 줄을 둘 수 없어 뺀다(runText가 앞뒤에 붙인 줄바꿈째)
+        .replace(IMAGE_LINE_IN_TEXT, '') // 표 칸 안 그림은 자리 줄을 둘 수 없어 뺀다(runText가 앞뒤에 붙인 줄바꿈째)
         .replace(/[ \t]+\n/g, '\n')
         .trim();
 }
@@ -201,12 +212,52 @@ export function tableToRich(tbl: Element, num: ReturnType<typeof numberer>): Ric
     return { caption: '', rows: rows.filter((r) => r.length > 0) };
 }
 
-/** DOCX 바이트 → 가져오기 입력(본문 글 + 표) */
-export function readDocx(bytes: Uint8Array): { text: string; tables: RichTable[] } {
+/** 관계 ID → word/ 아래 파일 경로(word/_rels/document.xml.rels) */
+function relTargets(xml: Uint8Array | undefined): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!xml) return out;
+    try {
+        const doc = new DOMParser().parseFromString(strFromU8(xml), 'application/xml');
+        for (const r of doc.getElementsByTagNameNS('*', 'Relationship')) {
+            const id = r.getAttribute('Id');
+            const target = r.getAttribute('Target');
+            if (id && target && r.getAttribute('TargetMode') !== 'External') out.set(id, target.startsWith('/') ? target.slice(1) : `word/${target.replace(/^\.\//, '')}`);
+        }
+    } catch {
+        // 관계 파일을 못 읽으면 그림은 자리만
+    }
+    return out;
+}
+
+/** 그림 파일을 푸는 합계 한도 — 본문 XML 한도와 따로(그림당 상한은 MAX_RAW_IMAGE_BYTES) */
+const MAX_IMAGE_UNZIP_BYTES = 60 * 1024 * 1024;
+
+/** 관계 ID 목록 → 줄이기 전 그림(못 찾거나 열 수 없는 형식·너무 큰 것은 null) */
+function docxImages(bytes: Uint8Array, rels: readonly string[], relXml: Uint8Array | undefined): (RawImage | null)[] {
+    if (!rels.some(Boolean)) return rels.map(() => null);
+    const targets = relTargets(relXml);
+    const wanted = new Set(rels.map((r) => targets.get(r)).filter((t): t is string => !!t));
+    let files: Record<string, Uint8Array> = {};
+    try {
+        files = unzipSelected(bytes, (n) => wanted.has(n), MAX_IMAGE_UNZIP_BYTES);
+    } catch {
+        return rels.map(() => null);
+    }
+    return rels.map((r) => {
+        const path = targets.get(r);
+        const data = path ? files[path] : undefined;
+        const mime = path ? imageMimeOf(path) : '';
+        if (!data || !data.length || data.length > MAX_RAW_IMAGE_BYTES || !isDecodableImage(mime)) return null;
+        return { mime, data: bytesToBase64(data) };
+    });
+}
+
+/** DOCX 바이트 → 가져오기 입력(본문 글 + 표 + 그림) */
+export function readDocx(bytes: Uint8Array): { text: string; tables: RichTable[]; images: (RawImage | null)[] } {
     let files: Record<string, Uint8Array>;
     try {
-        // 본문과 번호 매기기 XML만 푼다 — 그림(word/media) 등은 풀지 않는다
-        files = unzipSelected(bytes, (n) => n === 'word/document.xml' || n === 'word/numbering.xml');
+        // 본문·번호 매기기·관계 XML만 먼저 푼다 — 그림(word/media)은 쓰인 것만 따로 푼다(docxImages)
+        files = unzipSelected(bytes, (n) => n === 'word/document.xml' || n === 'word/numbering.xml' || n === 'word/_rels/document.xml.rels');
     } catch (e) {
         if (e instanceof ArchiveLimitError) throw new DocxReadError(e.message);
         throw new DocxReadError('DOCX 파일을 열 수 없습니다. 워드에서 .docx 형식으로 저장했는지 확인하세요.');
@@ -221,15 +272,18 @@ export function readDocx(bytes: Uint8Array): { text: string; tables: RichTable[]
 
     const lines: string[] = [];
     const tables: RichTable[] = [];
-    let images = 0;
+    const rels: string[] = [];
     for (const b of blocks(body)) {
         if (b.localName === 'p') {
             // 그림만 있는 문단은 runText가 붙인 앞뒤 빈 줄을 버린다(문단 사이에 빈 줄이 생기지 않게)
             const parts = paragraphText(b, num).split('\n');
-            const hasImage = parts.some((l) => l.trim() === IMAGE_TOKEN);
+            const hasImage = parts.some((l) => IMAGE_LINE.test(l.trim()));
             for (const l of parts) {
-                if (l.trim() === IMAGE_TOKEN) lines.push(imageMarker(images++));
-                else if (!hasImage || l.trim()) lines.push(l.replaceAll(IMAGE_TOKEN, ''));
+                const m = l.trim().match(IMAGE_LINE);
+                if (m) {
+                    lines.push(imageMarker(rels.length));
+                    rels.push(m[1]!.trim());
+                } else if (!hasImage || l.trim()) lines.push(l.replaceAll(IMAGE_TOKEN, ''));
             }
         } else {
             const t = tableToRich(b, num);
@@ -246,5 +300,5 @@ export function readDocx(bytes: Uint8Array): { text: string; tables: RichTable[]
         .join('\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
-    return { text, tables };
+    return { text, tables, images: docxImages(bytes, rels, files['word/_rels/document.xml.rels']) };
 }

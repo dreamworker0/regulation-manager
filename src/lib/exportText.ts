@@ -5,7 +5,7 @@
  * - MD: 장·절은 제목(##), 조 머리는 굵게, 항·호·목은 &emsp;로 들여쓴다. <개정 …> 같은 연혁 꺾쇠는 &lt;로 바꾼다.
  * - HTML: 파일 하나로 열리는 문서(스타일·로고 포함). 별지 표는 칸 합치기까지 그대로 살린다.
  */
-import { parseRichNote, type CompareGroup, type RichTable } from '../../shared/regulation';
+import { imageDataUrl, parseRichNote, type CompareGroup, type RichTable } from '../../shared/regulation';
 import type { CommitMeta } from './regulationData';
 import type { DisplayArticle } from '../components/regulation/articleView';
 import { articleHead } from '../components/regulation/articleView';
@@ -41,6 +41,8 @@ export function regulationTxt(name: string, commit: Commit, rows: DisplayArticle
             for (const [i, t] of note.value.tables.entries()) {
                 out.push(`${pad}[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, ...tableLines(t).map((l) => pad + l));
             }
+            // 글 파일에는 그림을 넣을 수 없어 자리만(2026-11-26)
+            (note.value.images ?? []).forEach((g, i) => out.push(`${pad}[그림 ${i + 1}${g.caption ? ' ' + g.caption : ''}]`));
         } else if (a.note) out.push(pad + a.note); // 깨진 리치 비고도 원문 그대로
     }
     return out.join('\r\n') + '\r\n';
@@ -91,6 +93,8 @@ export function regulationMd(name: string, commit: Commit, rows: DisplayArticle[
             for (const [i, t] of note.value.tables.entries()) {
                 out.push(`**[표 ${i + 1}${t.caption ? ' ' + mdText(t.caption) : ''}]**`, '', ...mdTable(t), '');
             }
+            // 마크다운은 data: 그림 주소를 넣으면 파일이 지나치게 커져 자리만(2026-11-26)
+            (note.value.images ?? []).forEach((g, i) => out.push(`*[그림 ${i + 1}${g.caption ? ' ' + mdText(g.caption) : ''}]*`, ''));
         }
     }
     return out.join('\n').replace(/\n{3,}/g, '\n\n');
@@ -147,6 +151,11 @@ export function regulationHtml(name: string, commit: Commit, rows: DisplayArticl
         if (note.ok) {
             if (note.value.plainNote) body.push(`<p class="note">${htmlText(note.value.plainNote).replace(/\n/g, '<br>')}</p>`);
             note.value.tables.forEach((t, i) => body.push(htmlTable(t, i)));
+            // HTML은 한 파일로 열리게 그림을 data: 주소로 넣는다(2026-11-26)
+            (note.value.images ?? []).forEach((g, i) => {
+                const alt = htmlText(g.caption || `그림 ${i + 1}`);
+                body.push(`<figure><img src="${imageDataUrl(g)}" alt="${alt}" width="${g.width}" height="${g.height}" style="max-width:100%;height:auto">${g.caption ? `<figcaption>${htmlText(g.caption)}</figcaption>` : ''}</figure>`);
+            });
         }
     }
     const logo = logoImg(branding, 40, 160);

@@ -15,7 +15,7 @@
 // "firebase-functions/v2" 전체가 아니라 필요한 부분만 — 전체를 불러오면 Firestore 트리거 쪽 부품까지 찾는다(2026-11-14)
 import { setGlobalOptions } from "firebase-functions/v2/options";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { kordocItems, type KordocBlock } from "../../shared/regulation/kordocBlocks";
+import { kordocItems, type ImportItem, type KordocBlock, type KordocExtractedImage } from "../../shared/regulation/kordocBlocks";
 import { checkHwpInput, hwpLimitPlan, MAX_BYTES } from "./validate";
 import { checkActiveMember, checkLimits, LimitError } from "./limits";
 
@@ -24,10 +24,22 @@ setGlobalOptions({ region: "asia-northeast3", maxInstances: 5 });
 export { MAX_BYTES };
 const ENFORCE_APP_CHECK = process.env.FUNCTIONS_EMULATOR !== "true";
 
-type KordocResult = { success: boolean; fileType?: string; blocks?: KordocBlock[]; error?: string; code?: string; isImageBased?: boolean };
+type KordocResult = { success: boolean; fileType?: string; blocks?: KordocBlock[]; images?: KordocExtractedImage[]; error?: string; code?: string; isImageBased?: boolean };
 // kordoc은 ESM이 기본이지만 require 진입점도 있다 — 처음 부를 때만 불러온다(차가운 시작을 줄이려고)
 let kordoc: { parse: (buf: ArrayBuffer, opts?: { images?: boolean }) => Promise<KordocResult> } | null = null;
 const load = async () => (kordoc ??= (await import("kordoc")) as unknown as NonNullable<typeof kordoc>);
+
+/** 응답에 싣는 그림 합계 상한(Base64 글자) — 넘는 그림은 자리만 남긴다(null). 응답 크기·화면 메모리 보호(2026-11-26) */
+export const MAX_RESPONSE_IMAGE_CHARS = 12 * 1024 * 1024;
+
+export function capImages(items: ImportItem[], max = MAX_RESPONSE_IMAGE_CHARS): ImportItem[] {
+    let total = 0;
+    return items.map((it) => {
+        if (!("image" in it) || !it.image) return it;
+        total += it.image.data.length;
+        return total > max ? { image: null } : it;
+    });
+}
 
 export interface HwpDeps {
     checkLimits: typeof checkLimits;
@@ -82,9 +94,10 @@ export async function handleReadHwp(auth: { uid: string; token: Record<string, u
         const pw = /password|암호|encrypt/i.test(`${r.error ?? ""} ${r.code ?? ""}`);
         throw new HttpsError("invalid-argument", pw ? `암호가 걸린 ${label}는 읽을 수 없습니다. 암호를 풀고 다시 저장해 여세요.` : broken);
     }
-    const items = kordocItems(r.blocks ?? []);
-    // 본문은 남기지 않는다 — 크기·개수만
-    console.log("[readHwpFile]", JSON.stringify({ kind, bytes: buf.length, blocks: r.blocks?.length ?? 0, items: items.length, tables: items.filter((i) => "table" in i).length }));
+    const items = capImages(kordocItems(r.blocks ?? [], r.images ?? []));
+    // 본문·그림은 남기지 않는다 — 크기·개수만
+    const imgs = items.filter((i): i is { image: { mime: string; data: string } | null } => "image" in i);
+    console.log("[readHwpFile]", JSON.stringify({ kind, bytes: buf.length, blocks: r.blocks?.length ?? 0, items: items.length, tables: items.filter((i) => "table" in i).length, images: imgs.length, imagesKept: imgs.filter((i) => i.image).length }));
     return { items };
 }
 
@@ -94,7 +107,7 @@ export const readHwpFile = onCall({ memory: "1GiB", cpu: 1, concurrency: 2, time
     handleReadHwp(request.auth ? { uid: request.auth.uid, token: request.auth.token as Record<string, unknown> } : undefined, request.data, {
         checkLimits,
         checkMember: checkActiveMember,
-        // 그림은 옮기지 않으므로 바이트를 싣지 않는다(자리 블록만 남음 → "[그림 n]" 줄, 2026-11-26). 메모리·시간도 준다
-        parse: async (buf) => (await load()).parse(buf, { images: false }),
+        // 그림 바이트도 받는다(2026-11-26) — 화면이 줄여 조문 비고에 넣는다. 응답 크기는 capImages가 묶는다
+        parse: async (buf) => (await load()).parse(buf, { images: true }),
     }),
 );

@@ -6,13 +6,14 @@
  *  - PDF(2026-11-26): 처음엔 브라우저 pdf.js로 글자만 꺼냈으나 띄어쓰기가 빠지고 표가 줄글로 섞여, 같은 PDF에서 띄어쓰기·표를
  *    맞게 읽은 서버 kordoc으로 바꿨다. 그래도 원본 파일보다 어긋날 수 있어 읽은 뒤 늘 경고(notice)를 띄운다.
  */
-import { assembleImport, IMAGE_MARK, reflowPdfText, type RichTable } from '../../shared/regulation';
+import { assembleImport, IMAGE_MARK, reflowPdfText, type RawImage, type RichImage, type RichTable } from '../../shared/regulation';
 import { callFn, errorMessage } from './callables';
 import { fileSizeProblem } from './zipLimits';
 
 export type ImportFileResult =
-    // notice: 읽기는 했지만 알려야 할 것(PDF는 줄바꿈·띄어쓰기·표가 원본과 다를 수 있음)
-    | { ok: true; text: string; tables: RichTable[]; notice?: string }
+    // notice: 읽기는 했지만 알려야 할 것(PDF는 줄바꿈·띄어쓰기·표가 원본과 다를 수 있음, 그림 개수)
+    // images: "[그림 n]" 자리의 줄인 그림(못 넣은 그림은 null) — 분석기가 그 조문 비고에 붙인다(2026-11-26)
+    | { ok: true; text: string; tables: RichTable[]; images: (RichImage | null)[]; notice?: string }
     | { ok: false; tone: 'warning' | 'error'; message: string };
 
 /** PDF를 읽은 뒤 늘 보이는 경고 */
@@ -20,16 +21,23 @@ export const PDF_NOTICE =
     'PDF는 글자를 놓은 위치만 담고 있어 원본 파일보다 덜 정확합니다. 줄바꿈·띄어쓰기나 표의 칸 나눔이 원본과 다를 수 있으니 아래 분석 결과와 원본을 꼭 대조하세요. 원본 한글(HWP·HWPX)·워드(DOCX) 파일이 있으면 그 파일이 더 정확합니다.';
 
 /**
- * 읽은 글에 그림 자리 줄("[그림 n]")이 있으면 알린다(2026-11-26) — 그림은 옮기지 않으므로, 무엇이 빠졌는지 알게.
- * 분석 결과에도 그림마다 줄 번호와 함께 경고가 나온다(parser IMAGE_NOT_IMPORTED).
+ * 읽은 결과의 그림을 줄이고(imageShrink) 알릴 것을 모은다(2026-11-26).
+ * 그림은 원문 칸의 "[그림 n]" 줄 자리 바로 앞 조문의 비고에 붙는다. 못 넣은 그림(형식·크기)은 자리만 남고 분석 결과에 줄 번호와 함께 나온다.
  */
-export function withNotices(r: { text: string; tables: RichTable[] }, isPdf = false): Extract<ImportFileResult, { ok: true }> {
-    const images = r.text.split(/\n/).filter((l) => IMAGE_MARK.test(l)).length;
+export async function withNotices(r: { text: string; tables: RichTable[]; images?: readonly (RawImage | null)[] }, isPdf = false): Promise<Extract<ImportFileResult, { ok: true }>> {
+    const marks = r.text.split(/\n/).filter((l) => IMAGE_MARK.test(l)).length;
+    const raw = r.images ?? [];
+    const images = raw.some(Boolean) ? await (await import('./imageShrink')).shrinkImages(raw) : raw.map(() => null);
+    const kept = images.filter(Boolean).length;
     const notes = [
         isPdf ? PDF_NOTICE : '',
-        images ? `그림 ${images}개는 가져오지 않았습니다(원문 칸의 [그림 n] 줄 자리). 조직도·서식처럼 꼭 필요한 그림이면 확정한 뒤 규정 편집에서 보완하세요.` : '',
+        marks
+            ? kept === marks
+                ? `그림 ${marks}개를 줄여서 원문 칸 [그림 n] 자리 바로 앞 조문의 비고에 넣습니다. 반영한 뒤 그림이 맞는 조문에 들어갔는지 확인하세요.`
+                : `그림 ${marks}개 중 ${kept}개는 줄여서 [그림 n] 자리 바로 앞 조문의 비고에 넣고, ${marks - kept}개는 형식(EMF·WMF 등)이나 크기 때문에 넣지 못해 자리만 알립니다.`
+            : '',
     ].filter(Boolean);
-    return { ok: true, text: r.text, tables: r.tables, ...(notes.length ? { notice: notes.join(' ') } : {}) };
+    return { ok: true, text: r.text, tables: r.tables, images, ...(notes.length ? { notice: notes.join(' ') } : {}) };
 }
 
 /** 서버가 읽는 옛 한글·PDF 파일 한도(서버 readHwpFile과 같다) */
@@ -64,7 +72,7 @@ export async function readImportFile(f: File, onBusy: (busy: boolean) => void = 
             const res = await callFn<{ file: string }, { items: Parameters<typeof assembleImport>[0] }>('readHwpFile', { file });
             const r = assembleImport(res.items);
             // PDF는 앞 문단에 붙어 버린 부칙·조 머리를 다시 줄로 나눈다(2026-11-26, shared/regulation/pdfReflow)
-            return withNotices(isPdf ? { ...r, text: reflowPdfText(r.text) } : r, isPdf);
+            return await withNotices(isPdf ? { ...r, text: reflowPdfText(r.text) } : r, isPdf);
         } catch (e) {
             return { ok: false, tone: 'error', message: errorMessage(e) };
         } finally {
@@ -79,7 +87,7 @@ export async function readImportFile(f: File, onBusy: (busy: boolean) => void = 
             const [{ HwpxReadError, readHwpx }, { DocxReadError, readDocx }] = await Promise.all([import('./importHwpx'), import('./importDocx')]);
             try {
                 const bytes = new Uint8Array(await f.arrayBuffer());
-                return withNotices(isDocx ? readDocx(bytes) : readHwpx(bytes));
+                return await withNotices(isDocx ? readDocx(bytes) : readHwpx(bytes));
             } catch (e) {
                 const known = e instanceof HwpxReadError || e instanceof DocxReadError;
                 return { ok: false, tone: 'error', message: known ? (e as Error).message : `${isDocx ? 'DOCX' : 'HWPX'}를 읽지 못했습니다. (${errorMessage(e)})` };
@@ -94,5 +102,5 @@ export async function readImportFile(f: File, onBusy: (busy: boolean) => void = 
     if (name.endsWith('.doc')) {
         return { ok: false, tone: 'warning', message: '옛 워드 형식(.doc)은 읽을 수 없습니다. 워드에서 [다른 이름으로 저장]을 눌러 Word 문서(.docx)로 저장한 뒤 그 파일을 여세요.' };
     }
-    return { ok: true, text: await f.text(), tables: [] };
+    return { ok: true, text: await f.text(), tables: [], images: [] };
 }

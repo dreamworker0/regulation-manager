@@ -17,7 +17,7 @@
 import type { Article, ArticleType } from './types';
 import { LIMITS, fmt } from './limits';
 import { extractTrailingHistory } from './originalHistory';
-import { parseRichNote, serializeRichNote, type RichTable } from './richNote';
+import { parseRichNote, serializeRichNote, type RichImage, type RichNote, type RichTable } from './richNote';
 import { normalizeArticles } from './normalize';
 import { duplicateMainArticleNumbers, validateArticles } from './validate';
 import { RegulationValidationError } from './errors';
@@ -64,6 +64,11 @@ export interface ParseOptions {
      * 조문 끝이 "…<개정 2023. 5. 1.>\n[표 1]"이어도 표 줄을 뺀 뒤 연혁이 제대로 떨어지게 한다(2026-11-15).
      */
     tables?: readonly RichTable[];
+    /**
+     * 파일에서 꺼내 줄인 그림(2026-11-26) — 원문의 "[그림 n]" 줄 자리, 바로 앞 조문의 비고에 붙인다.
+     * null은 꺼내지 못한 그림(형식·크기) — 자리만 알린다. 없으면(붙여 넣은 글 등) 그림 자리는 경고만.
+     */
+    images?: readonly (RichImage | null)[];
 }
 
 export interface ParseResult {
@@ -209,6 +214,8 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
     let form = ''; // 별지
     let annex = ''; // 별표
     let tooMany = false;
+    // 조문 ID → 붙일 그림(원문 순서) — 표·원문 연혁을 다 붙인 뒤 비고에 더한다
+    const pendingImages = new Map<string, { img: RichImage; line: number; n: string }[]>();
 
     const byId = new Map<string, Article>();
     const add = (type: ArticleType, number: string, title: string, body: string, parent: string, line: number) => {
@@ -240,9 +247,20 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
         if (!l) continue;
         let m: RegExpMatchArray | null;
 
-        // 그림 자리 줄 — 본문에 넣지 않고 어디였는지만 알린다(2026-11-26)
+        // 그림 자리 줄 — 본문에 넣지 않는다. 그림이 있으면 바로 앞 조문의 비고에 붙이고, 없으면 자리만 알린다(2026-11-26)
         if ((m = l.match(IMAGE_MARK))) {
-            warn('IMAGE_NOT_IMPORTED', `그림 ${m[1]}은(는) 가져오지 않습니다. 필요한 그림이면 확정한 뒤 규정 편집에서 보완하세요.`, ln);
+            const img = options.images?.[Number(m[1]) - 1];
+            const target = rows[rows.length - 1];
+            if (img && target) {
+                if (!pendingImages.has(target.id)) pendingImages.set(target.id, []);
+                pendingImages.get(target.id)!.push({ img, line: ln, n: m[1]! });
+            } else if (img) {
+                warn('IMAGE_NOT_IMPORTED', `그림 ${m[1]}은(는) 첫 조문 앞에 있어 붙일 조문이 없습니다. 필요하면 확정한 뒤 규정 편집에서 넣으세요.`, ln);
+            } else if (img === null) {
+                warn('IMAGE_NOT_IMPORTED', `그림 ${m[1]}은(는) 형식(EMF·WMF 등)이나 크기 때문에 가져오지 못했습니다. 필요하면 PNG·JPG로 저장해 규정 편집에서 넣으세요.`, ln);
+            } else {
+                warn('IMAGE_NOT_IMPORTED', `그림 ${m[1]}은(는) 가져오지 않습니다. 필요한 그림이면 확정한 뒤 규정 편집에서 보완하세요.`, ln);
+            }
             continue;
         }
 
@@ -358,6 +376,25 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
         const cur = a.note ? parseRichNote(a.note, a.id) : null;
         const base = cur?.ok ? cur.value : { version: 1 as const, tables: [], plainNote: a.note, originalHistory: [] };
         a.note = serializeRichNote({ ...base, originalHistory: [...base.originalHistory, ...h.tags] });
+    }
+
+    // 그림 붙이기(2026-11-26) — 표·원문 연혁을 다 붙인 뒤 비고에 더한다. 조문 하나의 개수·합계 한도를 넘는 그림은 빼고 알린다
+    for (const [id, list] of pendingImages) {
+        const a = byId.get(id);
+        if (!a) continue;
+        const cur = parseRichNote(a.note, a.id);
+        const base: RichNote = cur.ok ? cur.value : { version: 1, tables: [], plainNote: a.note, originalHistory: [] };
+        const images = [...(base.images ?? [])];
+        let total = images.reduce((n, g) => n + g.data.length, 0);
+        for (const { img, line, n } of list) {
+            if (images.length >= LIMITS.maxImagesPerNote || total + img.data.length > LIMITS.maxNoteImageChars) {
+                warn('IMAGE_NOT_IMPORTED', `그림 ${n}은(는) 한 조문에 넣을 수 있는 그림 한도(${LIMITS.maxImagesPerNote}개·약 ${Math.floor((LIMITS.maxNoteImageChars * 3) / 4 / 1024)}KB)를 넘어 빼었습니다.`, line, id);
+                continue;
+            }
+            images.push(img);
+            total += img.data.length;
+        }
+        if (images.length) a.note = serializeRichNote({ ...base, images });
     }
 
     // 사후 검사: 중복 경로 + 전체 검증 (필수값 누락 포함)

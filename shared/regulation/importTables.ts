@@ -18,6 +18,35 @@ export const TABLE_MARK = /^\s*\[표\s*(\d+)\](?:\s.*)?$/;
 export const IMAGE_MARK = /^\s*\[그림\s*(\d+)\]\s*$/;
 export const imageMarker = (index: number) => `[그림 ${index + 1}]`;
 
+/**
+ * 파일에서 꺼낸 그림(줄이기 전) — Base64. 서버(kordoc)·브라우저(HWPX·DOCX)가 같은 모양으로 넘기고,
+ * 화면이 줄여(imageShrink) 비고용 RichImage로 바꾼다(2026-11-26). 못 꺼낸 그림 자리는 null.
+ */
+export interface RawImage {
+    mime: string;
+    data: string;
+}
+
+/** 브라우저가 줄일 수 있는(그림으로 열 수 있는) 형식 — EMF·WMF·TIFF 등은 열지 못해 자리만 남긴다 */
+export const DECODABLE_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/bmp', 'image/webp'] as const;
+export const isDecodableImage = (mime: string) => (DECODABLE_IMAGE_MIMES as readonly string[]).includes(mime.toLowerCase());
+
+/** 줄이기 전 그림 하나의 상한 — 이보다 크면 꺼내지 않는다(서버 응답·브라우저 메모리 보호) */
+export const MAX_RAW_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** 파일 이름 확장자 → 그림 형식(HWPX·DOCX 안의 그림 파일) */
+export function imageMimeOf(name: string): string {
+    const ext = name.toLowerCase().split('.').pop() ?? '';
+    return ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', emf: 'image/emf', wmf: 'image/wmf', tif: 'image/tiff', tiff: 'image/tiff' } as Record<string, string>)[ext] ?? 'application/octet-stream';
+}
+
+/** 바이트 → Base64(브라우저·Node 22 모두 btoa가 있다). 큰 배열도 스택이 넘치지 않게 나눠 바꾼다 */
+export function bytesToBase64(bytes: Uint8Array): string {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+}
+
 export function tableMarker(index: number, t: RichTable): string {
     const cols = Math.max(0, ...t.rows.map((r) => r.reduce((n, c) => n + c.colspan, 0)));
     return `[표 ${index + 1}] (${t.rows.length}행×${cols}열${t.caption ? ` · ${t.caption}` : ''})`;
@@ -40,12 +69,17 @@ export function takeExportLabel(lines: string[]): { taken: boolean; caption: str
  * 줄·표 목록 → 가져오기 입력(본문 글 + 표). 표 자리에는 "[표 n] …" 줄을 넣고, 표 바로 앞의 내보내기 이름표는 뺀다.
  * 서버에서 읽어 온 HWP(kordoc) 결과를 화면이 이 함수로 맞춘다.
  */
-export function assembleImport(items: readonly ({ text: string } | { table: RichTable })[]): { text: string; tables: RichTable[] } {
+export function assembleImport(items: readonly ({ text: string } | { table: RichTable } | { image: RawImage | null })[]): { text: string; tables: RichTable[]; images: (RawImage | null)[] } {
     const lines: string[] = [];
     const tables: RichTable[] = [];
+    const images: (RawImage | null)[] = [];
     for (const it of items) {
         if ('text' in it) lines.push(...it.text.split('\n'));
-        else if (it.table.rows.length) {
+        else if ('image' in it) {
+            // 그림 자리 줄 + 그 번호의 그림(못 꺼낸 그림은 null — 자리만 알린다)
+            lines.push(imageMarker(images.length));
+            images.push(it.image);
+        } else if (it.table.rows.length) {
             const t = { ...it.table };
             const label = takeExportLabel(lines);
             if (label.caption && !t.caption) t.caption = label.caption;
@@ -58,7 +92,7 @@ export function assembleImport(items: readonly ({ text: string } | { table: Rich
         .join('\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
-    return { text, tables };
+    return { text, tables, images };
 }
 
 export interface AttachIssue {

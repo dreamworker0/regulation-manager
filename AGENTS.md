@@ -60,6 +60,7 @@ npm run deploy -- --dry-run    # 할 일만 보여 주기
 - **규정 데이터는 화면이 직접 쓰지 않는다.** 모든 쓰기는 callable(`functions/src/regulation/*Callables.ts`)이 규정 문서의 기준값(guard)을 트랜잭션으로 확인한 뒤 새 리비전·확정본을 쓰고 포인터만 바꾼다(`store.ts` 머리말). 판단 규칙은 `shared/regulation`에만 둔다.
 - 확정본(스냅샷·변경 이력)은 불변이다. 정정은 별도 기록(corrections)으로 덧씌운다. 해시(HASH-01)로 손상을 확인한다.
 - **폐지는 보관과 다른 공식 결정이다**(2026-11-15, 원본 명세에 없음). 확정본 이력(commits)에 넣지 않고 규정 문서의 `abolition`(지금 상태)·`abolitionLog`(폐지·취소 기록)에 둔다 — 판단은 `shared/regulation/abolition.ts`(`isAbolishedAt`). 폐지일부터 효력 없음·그 전 날짜 조회는 그대로, 폐지일 전에만 취소, 폐지(예정)이면 `requireEditor`가 편집을 막는다. 날짜로 규정을 고르는 곳(조회·질문 답변·법령 점검·목록)은 `isAbolishedAt`을 함께 본다.
+- **그림은 조문 비고(리치 비고 `images`)에 담는다**(2026-11-26, 원본 명세에 없음). 별도 Storage 없이 규정 데이터와 같은 권한·해시·확정본 불변을 따른다. 확정본마다 통째로 복사되므로 한도를 작게 둔다(`limits.ts` — 그림당·조문당·규정당), 가져오기·편집은 브라우저가 줄여 넣는다(`src/lib/imageShrink.ts`). 그림이 없는 비고는 `images` 키를 쓰지 않아 기존 비고의 직렬화(=해시)가 바뀌지 않게 한다. 비고를 새로 조립하는 곳(병합·연혁 유지 등)은 그림을 잃지 않게 한다. AI 프롬프트·검색에는 그림 데이터를 넣지 않는다.
 - 묶음(chunk) 형식을 바꿀 때는 옛 형식 읽기를 웹(`src/lib/chunkJoin.ts`)·서버(`functions/src/regulation/chunks.ts`) 모두에 남긴다 — 운영 DB에 옛 문서가 있다.
 - callable의 입출력 계약과 함수 이름은 그대로 둔다(배포된 화면·함수 이름이 묶여 있다). 파일을 나눠도 `callables.ts`가 다시 내보낸다.
 - 권한은 클레임만 믿지 않는다 — 쓰기·민감 읽기는 `requireActiveMember`로 사용자 문서의 최신 역할·상태를 다시 본다.

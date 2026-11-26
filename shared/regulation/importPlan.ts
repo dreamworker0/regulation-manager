@@ -97,11 +97,14 @@ export function mergeNotes(oldNote: string, newNote: string): string {
     if (!n.ok) return newNote; // 깨진 입력은 그대로 두고 검증에서 거부되게 한다
     if (!o.ok) return newNote;
     const history = [...new Set([...o.value.originalHistory, ...n.value.originalHistory])];
+    // 그림도 표처럼 — 새 입력에 있으면 새것, 없으면 기존 것을 유지(2026-11-26)
+    const images = n.value.images?.length ? n.value.images : o.value.images;
     return serializeRichNote({
         version: 1,
         tables: n.value.tables.length ? n.value.tables : o.value.tables,
         plainNote: n.value.plainNote || o.value.plainNote,
         originalHistory: history,
+        ...(images?.length ? { images } : {}),
     });
 }
 

@@ -10,7 +10,7 @@ import { ARTICLE_TYPES, type Article, type ArticleType } from './types';
 import { LIMITS, fmt } from './limits';
 import { RegulationValidationError, type ValidationIssue } from './errors';
 import { compactNumber } from './numbering';
-import { isRichNote, parseRichNote } from './richNote';
+import { isRichNote, parseRichNote, richNoteImageChars, richNoteTextLength } from './richNote';
 import { contentBytes } from './hash';
 
 const MAX_ISSUES = 100;
@@ -50,8 +50,10 @@ export function validateArticleShape(a: Article): ValidationIssue[] {
     if (a.body.length > LIMITS.maxBodyChars) {
         push('BODY_TOO_LONG', `본문은 ${fmt(LIMITS.maxBodyChars)}자 이하여야 합니다. (현재 ${fmt(a.body.length)}자)`);
     }
-    if (a.note.length > LIMITS.maxNoteChars) {
-        push('NOTE_TOO_LONG', `비고는 ${fmt(LIMITS.maxNoteChars)}자 이하여야 합니다. (현재 ${fmt(a.note.length)}자)`);
+    // 그림 데이터는 글자 수에서 뺀다 — 그림 한도는 따로 본다(richNote, 2026-11-26)
+    const noteChars = richNoteTextLength(a.note);
+    if (noteChars > LIMITS.maxNoteChars) {
+        push('NOTE_TOO_LONG', `비고는 ${fmt(LIMITS.maxNoteChars)}자 이하여야 합니다. (현재 ${fmt(noteChars)}자)`);
     }
 
     switch (a.type) {
@@ -166,6 +168,13 @@ export function validateArticles(rows: readonly Article[]): ValidationIssue[] {
     }
 
     if (issues.length === 0) {
+        const imageChars = rows.reduce((n, a) => n + richNoteImageChars(a.note), 0);
+        if (imageChars > LIMITS.maxRegulationImageChars) {
+            add({
+                code: 'IMAGES_TOO_LARGE',
+                message: `한 규정의 그림은 모두 합쳐 약 ${fmt(Math.floor((LIMITS.maxRegulationImageChars * 3) / 4 / 1024 / 1024))}MB까지입니다. 그림을 줄이거나 규정을 나누어 주세요.`,
+            });
+        }
         const bytes = contentBytes(rows);
         if (bytes > LIMITS.maxContentBytes) {
             add({

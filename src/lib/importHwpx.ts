@@ -10,7 +10,7 @@
  */
 import { strFromU8 } from 'fflate';
 import { ArchiveLimitError, unzipSelected } from './zipLimits';
-import { imageMarker, tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
+import { bytesToBase64, imageMarker, imageMimeOf, isDecodableImage, MAX_RAW_IMAGE_BYTES, tableMarker, takeExportLabel, type RawImage, type RichCell, type RichTable } from '../../shared/regulation';
 
 export class HwpxReadError extends Error {}
 
@@ -33,10 +33,18 @@ function tText(t: Element): string {
     return s;
 }
 
-type Piece = { kind: 'text'; text: string } | { kind: 'table'; table: Element } | { kind: 'image' };
+/** ref: 그림 바이트를 가리키는 binaryItemIDRef(content.hpf의 item id) — OLE·묶음 개체는 없음(자리만) */
+type Piece = { kind: 'text'; text: string } | { kind: 'table'; table: Element } | { kind: 'image'; ref: string | null };
 
-/** 그림·그리기 개체 — 옮기지 않고 자리만 "[그림 n]" 줄로 남긴다(2026-11-26) */
+/** 그림·그리기 개체 — 그림(pic)은 바이트까지, OLE·묶음 개체는 자리 "[그림 n]"만(2026-11-26) */
 const IMAGE_ELEMENTS = new Set(['pic', 'ole', 'container']);
+
+/** <hp:pic> 안 <hc:img binaryItemIDRef="image1"/> */
+function imageRef(el: Element): string | null {
+    if (el.localName !== 'pic') return null;
+    const img = el.getElementsByTagNameNS('*', 'img')[0];
+    return img?.getAttribute('binaryItemIDRef') || null;
+}
 
 /** 문단 하나 → 글 조각과 표를 나온 순서대로(문단 속 직접 글 조각과 직접 표만) */
 function paragraphPieces(p: Element): Piece[] {
@@ -52,7 +60,7 @@ function paragraphPieces(p: Element): Piece[] {
             } else if (IMAGE_ELEMENTS.has(c.localName)) {
                 if (buf) out.push({ kind: 'text', text: buf });
                 buf = '';
-                out.push({ kind: 'image' });
+                out.push({ kind: 'image', ref: imageRef(c) });
             }
         }
     }
@@ -122,8 +130,52 @@ function sectionOrder(files: Record<string, Uint8Array>): string[] {
     return sections.sort((a, b) => Number(a.match(/(\d+)\.xml$/i)![1]) - Number(b.match(/(\d+)\.xml$/i)![1]));
 }
 
-/** HWPX 바이트 → 가져오기 입력(본문 글 + 표). 표 자리에는 "[표 n] …" 줄이 들어간다 */
-export function readHwpx(bytes: Uint8Array): { text: string; tables: RichTable[] } {
+/** content.hpf의 item id → { href, media-type } (그림 파일 찾기) */
+function manifestItems(hpf: Uint8Array | undefined): Map<string, { href: string; mime: string }> {
+    const out = new Map<string, { href: string; mime: string }>();
+    if (!hpf) return out;
+    try {
+        const doc = new DOMParser().parseFromString(strFromU8(hpf), 'application/xml');
+        for (const it of doc.getElementsByTagNameNS('*', 'item')) {
+            const id = it.getAttribute('id');
+            const href = it.getAttribute('href');
+            if (id && href) out.set(id, { href: href.startsWith('BinData/') || href.startsWith('Contents/') ? href : `BinData/${href.replace(/^.*\//, '')}`, mime: it.getAttribute('media-type') ?? '' });
+        }
+    } catch {
+        // 차례를 못 읽으면 그림은 자리만
+    }
+    return out;
+}
+
+/** 그림 파일을 푸는 합계 한도 — 본문 XML 한도와 따로(그림당 상한은 MAX_RAW_IMAGE_BYTES) */
+const MAX_IMAGE_UNZIP_BYTES = 60 * 1024 * 1024;
+
+/** 그림 자리 ref 목록 → 줄이기 전 그림(못 찾거나 열 수 없는 형식·너무 큰 것은 null) */
+export function hwpxImages(bytes: Uint8Array, refs: readonly (string | null)[], hpf: Uint8Array | undefined): (RawImage | null)[] {
+    if (!refs.some(Boolean)) return refs.map(() => null);
+    const items = manifestItems(hpf);
+    const wanted = new Map<string, string>(); // 파일 경로 → 형식
+    for (const r of refs) {
+        const it = r ? items.get(r) : undefined;
+        if (it) wanted.set(it.href, it.mime || imageMimeOf(it.href));
+    }
+    let files: Record<string, Uint8Array> = {};
+    try {
+        files = unzipSelected(bytes, (n) => wanted.has(n), MAX_IMAGE_UNZIP_BYTES);
+    } catch {
+        return refs.map(() => null); // 그림이 너무 크면 글·표만 가져온다
+    }
+    return refs.map((r) => {
+        const it = r ? items.get(r) : undefined;
+        const data = it ? files[it.href] : undefined;
+        const mime = it ? (it.mime || imageMimeOf(it.href)).toLowerCase() : '';
+        if (!data || !data.length || data.length > MAX_RAW_IMAGE_BYTES || !isDecodableImage(mime)) return null;
+        return { mime, data: bytesToBase64(data) };
+    });
+}
+
+/** HWPX 바이트 → 가져오기 입력(본문 글 + 표 + 그림). 표 자리에는 "[표 n] …", 그림 자리에는 "[그림 n]" 줄이 들어간다 */
+export function readHwpx(bytes: Uint8Array): { text: string; tables: RichTable[]; images: (RawImage | null)[] } {
     let files: Record<string, Uint8Array>;
     try {
         // 본문 구역과 차례(content.hpf)만 푼다 — 그림(BinData) 등은 풀지 않는다
@@ -137,14 +189,17 @@ export function readHwpx(bytes: Uint8Array): { text: string; tables: RichTable[]
 
     const lines: string[] = [];
     const tables: RichTable[] = [];
-    let images = 0;
+    const refs: (string | null)[] = [];
     for (const name of order) {
         const doc = new DOMParser().parseFromString(strFromU8(files[name]!), 'application/xml');
         if (doc.getElementsByTagName('parsererror').length) throw new HwpxReadError('HWPX 본문을 읽지 못했습니다. 파일이 손상되었을 수 있습니다.');
         for (const p of kids(doc.documentElement, 'p')) {
             for (const piece of paragraphPieces(p)) {
                 if (piece.kind === 'text') lines.push(...piece.text.split('\n'));
-                else if (piece.kind === 'image') lines.push(imageMarker(images++));
+                else if (piece.kind === 'image') {
+                    lines.push(imageMarker(refs.length));
+                    refs.push(piece.ref);
+                }
                 else {
                     const t = tableToRich(piece.table);
                     // 우리 내보내기가 표 앞에 쓴 이름표([표 n 제목])는 빼고 제목으로
@@ -161,5 +216,5 @@ export function readHwpx(bytes: Uint8Array): { text: string; tables: RichTable[]
         .join('\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
-    return { text, tables };
+    return { text, tables, images: hwpxImages(bytes, refs, files['Contents/content.hpf']) };
 }

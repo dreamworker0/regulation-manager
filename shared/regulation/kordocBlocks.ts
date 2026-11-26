@@ -8,7 +8,7 @@
  * RichTable(가려지는 칸을 쓰지 않음)과 같은 모양으로 만든다. 글의 `\$`는 kordoc이 수식과 구분하려 붙인 것이라 `$`로 되돌린다.
  */
 import type { RichCell, RichTable } from './richNote';
-import { imageMarker } from './importTables';
+import { bytesToBase64, isDecodableImage, MAX_RAW_IMAGE_BYTES, type RawImage } from './importTables';
 
 /** kordoc IRBlock 중 쓰는 부분만 */
 export interface KordocBlock {
@@ -22,9 +22,11 @@ export interface KordocBlock {
         hasHeader?: boolean;
         caption?: string;
     };
+    /** 그림 바이트 — kordoc을 images: true로 부를 때만 있다 */
+    imageData?: { data: Uint8Array; mimeType: string };
 }
 
-export type ImportItem = { text: string } | { table: RichTable };
+export type ImportItem = { text: string } | { table: RichTable } | { image: RawImage | null };
 
 const unescape = (s: string) => s.replace(/\\\$/g, '$');
 
@@ -47,17 +49,32 @@ export function kordocTable(t: NonNullable<KordocBlock['table']>): RichTable {
     return { caption: unescape(t.caption ?? '').trim(), rows };
 }
 
+/** kordoc 결과의 그림 목록(PDF는 그림 바이트가 블록이 아니라 여기에 파일 이름으로 있다) */
+export interface KordocExtractedImage {
+    filename: string;
+    data: Uint8Array;
+    mimeType: string;
+}
+
+/** kordoc 그림 블록 → 줄이기 전 그림. 브라우저가 열 수 없는 형식(EMF·WMF 등)·너무 큰 그림은 null(자리만) */
+function rawImage(b: KordocBlock, byName: ReadonlyMap<string, KordocExtractedImage>): RawImage | null {
+    // HWP·HWPX는 블록에 바이트가, PDF는 블록 글(text)이 그림 목록의 파일 이름이다(2026-11-26 확인)
+    const d = b.imageData ?? (b.text ? byName.get(b.text) : undefined);
+    if (!d || !isDecodableImage(d.mimeType) || d.data.length === 0 || d.data.length > MAX_RAW_IMAGE_BYTES) return null;
+    return { mime: d.mimeType.toLowerCase(), data: bytesToBase64(d.data) };
+}
+
 /**
- * 블록 → 줄·표 목록(원문 순서). 구분선은 뺀다. 목록은 항목 글을 한 줄씩.
- * 그림은 옮기지 않고 자리만 "[그림 n]" 줄로 남긴다(2026-11-26) — 분석기가 줄 번호와 함께 알린다.
+ * 블록 → 줄·표·그림 목록(원문 순서). 구분선은 뺀다. 목록은 항목 글을 한 줄씩.
+ * 그림은 자리("[그림 n]" 줄, assembleImport)와 바이트를 함께 넘긴다(2026-11-26) — 화면이 줄여 그 조문 비고에 넣는다.
  */
-export function kordocItems(blocks: readonly KordocBlock[]): ImportItem[] {
+export function kordocItems(blocks: readonly KordocBlock[], extracted: readonly KordocExtractedImage[] = []): ImportItem[] {
     const out: ImportItem[] = [];
-    let images = 0;
+    const byName = new Map(extracted.map((i) => [i.filename, i]));
     const walk = (list: readonly KordocBlock[]) => {
         for (const b of list) {
             if (b.type === 'table' && b.table) out.push({ table: kordocTable(b.table) });
-            else if (b.type === 'image') out.push({ text: imageMarker(images++) });
+            else if (b.type === 'image') out.push({ image: rawImage(b, byName) });
             else if (b.type === 'list') {
                 if (b.text) out.push({ text: unescape(b.text) });
                 walk(b.children ?? []);

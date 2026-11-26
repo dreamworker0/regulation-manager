@@ -18,7 +18,8 @@ export type IssueCode =
     | 'DUPLICATE_SIBLING_NUMBER'
     | 'RICH_NOTE_INVALID'
     | 'RICH_NOTE_LIMIT'
-    | 'CONTENT_TOO_LARGE';
+    | 'CONTENT_TOO_LARGE'
+    | 'IMAGES_TOO_LARGE';
 
 export interface ValidationIssue {
     code: IssueCode;

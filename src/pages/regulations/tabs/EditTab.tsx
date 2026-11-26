@@ -12,7 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
-import { ARTICLE_TYPES, ALLOWED_PARENTS, type Article, type ArticleType } from '../../../../shared/regulation';
+import { ARTICLE_TYPES, ALLOWED_PARENTS, noteToLines, type Article, type ArticleType } from '../../../../shared/regulation';
 import { backupKey, fieldsKey, readBackup, writeBackup, type ArticleFields } from '../../../lib/editBackup';
 import { NoteEditor } from '../../../components/regulation/NoteEditor';
 import { StaleDraftNotice } from '../../../components/regulation/StaleDraftNotice';
@@ -184,7 +184,8 @@ export default function EditTab() {
     }
     async function copyMine() {
         if (!form) return;
-        const text = [[form.number, form.title && `(${form.title})`].filter(Boolean).join(''), form.body, form.note && `비고: ${form.note}`].filter(Boolean).join('\n');
+        // 비고는 읽을 수 있는 줄로 — 그림 데이터(Base64)를 그대로 복사하지 않게(2026-11-26)
+        const text = [[form.number, form.title && `(${form.title})`].filter(Boolean).join(''), form.body, form.note && `비고: ${noteToLines(form.note).join('\n')}`].filter(Boolean).join('\n');
         const ok = await copyText(text);
         setResult({ tone: ok ? 'success' : 'error', text: ok ? '내 입력을 복사했습니다.' : '복사하지 못했습니다. 본문 칸을 직접 선택해 복사하세요.' });
     }

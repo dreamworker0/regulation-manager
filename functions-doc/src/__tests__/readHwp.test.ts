@@ -152,24 +152,31 @@ describe('PDF 읽기', () => {
         expect(parsed.rows.find((a) => a.type === '별표')!.note).toContain('70,000원');
     }, 60000);
 
-    // 2026-11-26 그림은 옮기지 않고 자리만 — 서버는 그림 바이트 없이(images: false) 읽는다
-    const kordocNoImages = async (b: ArrayBuffer) => ((await import('kordoc')) as unknown as { parse: (b: ArrayBuffer, o: object) => Promise<never> }).parse(b, { images: false });
-    it('실제 kordoc: 그림이 든 HWP는 그 자리에 [그림 1] 줄, 분석하면 본문에 들어가지 않고 경고', async () => {
+    // 2026-11-26 그림 — 서버는 운영과 같이 images: true로 읽고, 그림 바이트를 자리와 함께 넘긴다
+    const kordocWithImages = async (b: ArrayBuffer) => ((await import('kordoc')) as unknown as { parse: (b: ArrayBuffer, o: object) => Promise<never> }).parse(b, { images: true });
+    it('실제 kordoc: 그림이 든 HWP는 그 자리에 [그림 1] 줄과 PNG 바이트, 분석하면 제2조 비고에 붙는다', async () => {
         vi.spyOn(console, 'log').mockImplementation(() => {});
-        const r = await handleReadHwp(AUTH, { file: b64(fixture('image-sample.hwp')) }, { checkLimits: vi.fn().mockResolvedValue(undefined), parse: kordocNoImages });
+        const r = await handleReadHwp(AUTH, { file: b64(fixture('image-sample.hwp')) }, { checkLimits: vi.fn().mockResolvedValue(undefined), parse: kordocWithImages });
         const { text } = assembleImport(r.items);
         const lines = text.split('\n');
         expect(lines.indexOf('[그림 1]')).toBe(lines.findIndex((l) => l.startsWith('제2조(조직)')) + 1);
-        const parsed = parseRegulationText(text, { preamble: 'exclude' });
-        expect(parsed.issues.filter((i) => i.code === 'IMAGE_NOT_IMPORTED')).toHaveLength(1);
+        const { images } = assembleImport(r.items);
+        expect(images).toHaveLength(1);
+        expect(images[0]?.mime).toBe('image/png');
+        // 화면이 줄인 뒤(여기서는 그대로) 분석기에 넘기면 제2조 비고에 붙는다
+        const rich = images.map((g) => (g ? { mime: 'image/png' as const, data: g.data, width: 200, height: 100, caption: '' } : null));
+        const parsed = parseRegulationText(text, { preamble: 'exclude', images: rich });
+        expect(parsed.issues.filter((i) => i.code === 'IMAGE_NOT_IMPORTED')).toHaveLength(0);
         expect(parsed.rows.map((a) => a.type)).toEqual(['조', '조', '조', '부칙']);
+        expect(parsed.rows[1]!.note).toContain('"images"');
     }, 60000);
 
-    it('실제 kordoc: 그림이 든 PDF는 부칙이 앞 조문에 붙어 나오지만 줄 보정으로 되살린다', async () => {
+    it('실제 kordoc: 그림이 든 PDF도 그림 바이트를 넘기고(그림 목록의 파일 이름으로 이음), 앞 조문에 붙은 부칙은 줄 보정으로 되살린다', async () => {
         vi.spyOn(console, 'log').mockImplementation(() => {});
-        const r = await handleReadHwp(AUTH, { file: b64(fixture('image-sample.pdf')) }, { checkLimits: vi.fn().mockResolvedValue(undefined), parse: kordocNoImages });
+        const r = await handleReadHwp(AUTH, { file: b64(fixture('image-sample.pdf')) }, { checkLimits: vi.fn().mockResolvedValue(undefined), parse: kordocWithImages });
         const { text } = assembleImport(r.items);
         expect(text).toContain('[그림 1]');
+        expect(assembleImport(r.items).images[0]?.mime).toBe('image/png');
         expect(text).toMatch(/둔다\. 부칙/); // kordoc이 붙여 낸 그대로
         const fixed = reflowPdfText(text);
         const parsed = parseRegulationText(fixed, { preamble: 'exclude' });

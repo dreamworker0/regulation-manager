@@ -16,8 +16,8 @@ const file = (name: string, content: string | Uint8Array, size?: number) => {
 };
 
 describe('readImportFile', () => {
-    it('TXT는 글 그대로, 표 없음', async () => {
-        await expect(readImportFile(file('a.txt', '제1조(목적) 본문'))).resolves.toEqual({ ok: true, text: '제1조(목적) 본문', tables: [] });
+    it('TXT는 글 그대로, 표·그림 없음', async () => {
+        await expect(readImportFile(file('a.txt', '제1조(목적) 본문'))).resolves.toEqual({ ok: true, text: '제1조(목적) 본문', tables: [], images: [] });
     });
     it('옛 워드(.doc)·너무 큰 파일은 안내', async () => {
         await expect(readImportFile(file('a.doc', 'x'))).resolves.toMatchObject({ ok: false, tone: 'warning' });

@@ -2,8 +2,8 @@
  * 조문 표시 — 현행·과거 버전 조회, 초안 목록, 미리보기에서 함께 쓴다.
  * 들여쓰기: 항 1단계, 호 2단계, 목 3단계. 연혁은 본문 끝(<신설> <개정>)과 별도 줄([전문개정] [제목개정]).
  */
-import type { Article, RichTable } from '../../../shared/regulation';
-import { noteToLines, parseRichNote } from '../../../shared/regulation';
+import type { Article, RichImage, RichTable } from '../../../shared/regulation';
+import { imageDataUrl, noteToLines, parseRichNote } from '../../../shared/regulation';
 import { termsPattern } from '../../lib/regulationSearch';
 
 export const INDENT: Record<string, string> = { 항: 'pl-4', 호: 'pl-8', 목: 'pl-12' };
@@ -65,14 +65,39 @@ function NoteView({ note, fallback }: { note: string; fallback: string[] }) {
     const r = parseRichNote(note);
     if (!r.ok) return fallback.length ? <PlainNote lines={fallback} /> : null;
     const plain = r.value.plainNote ? r.value.plainNote.split('\n') : [];
-    if (plain.length === 0 && r.value.tables.length === 0) return null;
+    const images = r.value.images ?? [];
+    if (plain.length === 0 && r.value.tables.length === 0 && images.length === 0) return null;
     return (
         <>
             {plain.length > 0 && <PlainNote lines={plain} />}
             {r.value.tables.map((t, i) => (
                 <RichTableView key={i} table={t} />
             ))}
+            {images.map((g, i) => (
+                <RichImageView key={i} image={g} index={i} />
+            ))}
         </>
+    );
+}
+
+/**
+ * 비고 속 그림(2026-11-26) — 조직도·서식 같은 가져온 그림. data: 주소로 그린다(CSP img-src에 data: 허용).
+ * 화면 폭에 맞춰 줄고, 인쇄에서도 한 쪽 안에 들게 한다. 다크 모드에서도 원본 색(흰 바탕) 그대로 보이게 바탕을 흰색으로 둔다.
+ */
+export function RichImageView({ image, index }: { image: RichImage; index: number }) {
+    const alt = image.caption || `그림 ${index + 1}`;
+    return (
+        <figure className="my-3 print:break-inside-avoid">
+            <img
+                src={imageDataUrl(image)}
+                alt={alt}
+                width={image.width}
+                height={image.height}
+                loading="lazy"
+                className="h-auto max-w-full rounded border border-surface-200 bg-white dark:border-surface-700 print:max-h-[24cm]"
+            />
+            {image.caption && <figcaption className="mt-1 text-sm text-surface-600 dark:text-surface-300">{image.caption}</figcaption>}
+        </figure>
     );
 }
 

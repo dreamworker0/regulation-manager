@@ -50,7 +50,12 @@ export interface TableBlock {
     /** 첫 줄이 머리줄이면 쪽이 넘어가도 반복한다 */
     repeatHeader?: boolean;
 }
-export type Block = TextBlock | TableBlock;
+/** 본문 그림(2026-11-26, 조문 비고 속 그림) — 크기는 부르는 쪽이 본문 폭 안으로 맞춘다 */
+export interface ImageBlock {
+    kind: 'image';
+    image: HwpxLogo;
+}
+export type Block = TextBlock | TableBlock | ImageBlock;
 export interface HwpxLogo {
     bytes: Uint8Array;
     type: 'png' | 'jpg';
@@ -185,8 +190,17 @@ function tableXml(t: TableBlock, nextId: () => number, textWidth: number): strin
  * 문단 하나 — 글 안의 줄바꿈은 같은 모양의 문단으로 나눈다(한글에서 가장 안전한 방식).
  * 그래서 문단 하나가 여러 <hp:p>가 될 수 있다. 표 블록은 표 하나를 담은 문단이 된다.
  */
-export function blockXml(b: Block, nextId: () => number, textWidth = TEXT_WIDTH): string {
+/**
+ * @param binIds 그림 블록 → BinData 항목 id(buildHwpxFiles가 매긴다). 없으면 그림은 건너뛴다
+ */
+export function blockXml(b: Block, nextId: () => number, textWidth = TEXT_WIDTH, binIds?: Map<ImageBlock, string>): string {
     if (b.kind === 'table') return tableXml(b, nextId, textWidth);
+    if (b.kind === 'image') {
+        const bin = binIds?.get(b);
+        if (!bin) return '';
+        // 글자처럼 다루는 그림(treatAsChar) 한 문단 — 머리말 로고와 같은 모양(2026-11-15 한글 열기 확인)
+        return `<hp:p id="${nextId()}" paraPrIDRef="${PARA.body}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="${CHAR.normal}">${picXml(b.image, nextId(), bin)}</hp:run></hp:p>`;
+    }
     const lines: Run[][] = [[]];
     for (const r of b.runs) {
         const parts = r.text.split('\n');
@@ -203,7 +217,7 @@ export function blockXml(b: Block, nextId: () => number, textWidth = TEXT_WIDTH)
         .join('');
 }
 
-function picXml(logo: HwpxLogo, id: number): string {
+function picXml(logo: HwpxLogo, id: number, bin = 'BIN0001'): string {
     const w = Math.round(logo.width * PX_TO_HWPUNIT);
     const h = Math.round(logo.height * PX_TO_HWPUNIT);
     return (
@@ -213,7 +227,7 @@ function picXml(logo: HwpxLogo, id: number): string {
         `<hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/></hp:renderingInfo>` +
         `<hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="${w}" y="0"/><hc:pt2 x="${w}" y="${h}"/><hc:pt3 x="0" y="${h}"/></hp:imgRect>` +
         `<hp:imgClip left="0" right="${w}" top="0" bottom="${h}"/><hp:inMargin left="0" right="0" top="0" bottom="0"/><hp:imgDim dimwidth="${w}" dimheight="${h}"/>` +
-        `<hc:img binaryItemIDRef="BIN0001" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/><hp:effects/>` +
+        `<hc:img binaryItemIDRef="${bin}" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/><hp:effects/>` +
         `<hp:sz width="${w}" height="${h}" widthRelTo="ABSOLUTE" heightRelTo="ABSOLUTE" protect="0"/>` +
         `<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>` +
         `<hp:outMargin left="0" right="0" top="0" bottom="0"/><hp:shapeComment/></hp:pic>`
@@ -235,7 +249,7 @@ function headerCtrlXml(header: NonNullable<HwpxInput['header']>, nextId: () => n
 /** 미리보기 글 (Preview/PrvText.txt) — 앞부분만 */
 export function previewText(blocks: Block[], max = 1000): string {
     return blocks
-        .map((b) => (b.kind === 'table' ? b.rows.map((r) => r.map((c) => c.text).join('\t')).join('\r\n') : b.runs.map((r) => r.text).join('')))
+        .map((b) => (b.kind === 'table' ? b.rows.map((r) => r.map((c) => c.text).join('\t')).join('\r\n') : b.kind === 'image' ? '[그림]' : b.runs.map((r) => r.text).join('')))
         .join('\r\n')
         .slice(0, max);
 }
@@ -248,20 +262,26 @@ export function buildHwpxFiles(input: HwpxInput): Zippable {
     const header = input.header?.orgName ? headerCtrlXml(input.header, nextId, textWidth) : '';
     // 가로 쪽: 한글은 용지 크기는 그대로 두고 landscape="NARROWLY"로 돌린다
     const head = input.landscape ? sectionHead.replace('landscape="WIDELY"', 'landscape="NARROWLY"') : sectionHead;
-    const section = head.replace('<!--HEADER-->', header) + input.blocks.map((b) => blockXml(b, nextId, textWidth)).join('') + '</hs:sec>';
     const logo = input.header?.orgName ? input.header.logo : null;
+    // 본문 그림 — 로고(BIN0001) 다음 번호부터(2026-11-26)
+    const binIds = new Map<ImageBlock, string>();
+    const bins: { id: string; image: HwpxLogo }[] = [];
+    for (const b of input.blocks) {
+        if (b.kind !== 'image') continue;
+        const bid = `BIN${String(bins.length + 2).padStart(4, '0')}`;
+        binIds.set(b, bid);
+        bins.push({ id: bid, image: b.image });
+    }
+    const section = head.replace('<!--HEADER-->', header) + input.blocks.map((b) => blockXml(b, nextId, textWidth, binIds)).join('') + '</hs:sec>';
     // 문서 정보의 만든·고친 날짜는 내보낸 시각으로(틀에 남은 고정 날짜를 쓰지 않는다)
     const now = (input.now ?? new Date()).toISOString().replace(/\.\d{3}Z$/, 'Z');
     const dated = contentHpf
         .replace(/(<opf:meta name="CreatedDate" content="text">)[^<]*(<\/opf:meta>)/, `$1${now}$2`)
         .replace(/(<opf:meta name="ModifiedDate" content="text">)[^<]*(<\/opf:meta>)/, `$1${now}$2`)
         .replace(/(<opf:meta name="date" content="text">)[^<]*(<\/opf:meta>)/, `$1${now.slice(0, 10)}$2`);
-    const hpf = logo
-        ? dated.replace(
-              '</opf:manifest>',
-              `<opf:item id="BIN0001" href="BinData/BIN0001.${logo.type}" media-type="image/${logo.type === 'png' ? 'png' : 'jpeg'}" isEmbeded="1"/></opf:manifest>`,
-          )
-        : dated;
+    const binItem = (bid: string, img: HwpxLogo) => `<opf:item id="${bid}" href="BinData/${bid}.${img.type}" media-type="image/${img.type === 'png' ? 'png' : 'jpeg'}" isEmbeded="1"/>`;
+    const items = [...(logo ? [binItem('BIN0001', logo)] : []), ...bins.map((b) => binItem(b.id, b.image))];
+    const hpf = items.length ? dated.replace('</opf:manifest>', `${items.join('')}</opf:manifest>`) : dated;
     const files: Zippable = {
         mimetype: [strToU8('application/hwp+zip'), { level: 0 }],
         'version.xml': strToU8(versionXml),
@@ -275,6 +295,7 @@ export function buildHwpxFiles(input: HwpxInput): Zippable {
         'Preview/PrvText.txt': strToU8(previewText(input.blocks)),
     };
     if (logo) files[`BinData/BIN0001.${logo.type}`] = [logo.bytes, { level: 0 }];
+    for (const b of bins) files[`BinData/${b.id}.${b.image.type}`] = [b.image.bytes, { level: 0 }];
     return files;
 }
 

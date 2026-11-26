@@ -5,15 +5,17 @@
  * (칸 합치기·머리 칸 음영 포함). 신구조문대비표는 가로 쪽이다.
  * 조문 → 블록 변환(regulationBlocks·comparisonBlocks)은 순수 함수라 테스트하고, 실제 묶기는 hwpx/build.ts가 한다.
  */
-import { comparisonFileName, parseRichNote, regulationFileName, type CompareGroup, type RichTable } from '../../shared/regulation';
+import { comparisonFileName, imageDataUrl, parseRichNote, regulationFileName, type CompareGroup, type RichTable } from '../../shared/regulation';
 import type { CommitMeta } from './regulationData';
 import type { DisplayArticle } from '../components/regulation/articleView';
 import { articleHead } from '../components/regulation/articleView';
 import type { Branding } from './exportDocx';
-import { dataUrlBytes, printSize } from './orgLogo';
+import { dataUrlBytes, fitBox, printSize } from './orgLogo';
 import type { Block, HwpxInput, TableBlock, TextBlock } from './hwpx/build';
 
 type TextKind = TextBlock['kind'];
+/** 본문 그림 최대 폭(px) — A4 본문 너비 42520 HWPUNIT ÷ 75(hwpx/build TEXT_WIDTH·PX_TO_HWPUNIT) */
+const BODY_IMAGE_MAX_PX = 566;
 const KIND_BY_TYPE: Record<string, TextKind> = { 장: 'heading', 절: 'heading', 부칙: 'heading', 별표: 'heading', 조: 'jo', 항: 'hang', 호: 'ho', 목: 'mok' };
 
 /** 별지 표 → 한글 표 (칸 합치기·머리 칸 그대로) */
@@ -62,6 +64,12 @@ export function regulationBlocks(
             for (const [i, t] of note.value.tables.entries()) {
                 blocks.push({ kind: 'body', runs: [{ text: `[표 ${i + 1}${t.caption ? ' ' + t.caption : ''}]`, style: 'bold' }] });
                 blocks.push(richTableBlock(t));
+            }
+            // 비고 속 그림(2026-11-26) — 본문 폭(약 560px) 안에, 작은 그림은 키우지 않는다
+            for (const g of note.value.images ?? []) {
+                const { bytes, type } = dataUrlBytes(imageDataUrl(g));
+                blocks.push({ kind: 'image', image: { bytes, type, ...fitBox(g, BODY_IMAGE_MAX_PX, 900) } });
+                if (g.caption) blocks.push({ kind: 'body', runs: [{ text: g.caption, style: 'meta' }] });
             }
         } else if (a.note) {
             // 깨진 리치 비고도 버리지 않고 원문 그대로 남긴다(화면 noteToLines와 같게)

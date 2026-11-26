@@ -154,3 +154,25 @@ describe('여러 쪽 신구조문대비표 — 바뀐 조문 40개', () => {
         expectAllRows(r);
     });
 });
+
+// 2026-11-26 비고 속 그림 — 내보낸 HWPX·DOCX를 다시 가져오면 같은 그림이 같은 조문 자리로 돌아온다
+describe('그림 왕복', () => {
+    const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    const note = serializeRichNote({ version: 1, tables: [], plainNote: '', originalHistory: [], images: [{ mime: 'image/png', data: PNG, width: 1, height: 1, caption: '' }] });
+    const rows = [
+        { id: 'a1', order: 10, type: '조', number: '제1조', title: '목적', body: '목적을 정한다.', note: '', parent: '' },
+        { id: 'a2', order: 20, type: '조', number: '제2조', title: '조직', body: '다음 그림과 같다.', note, parent: '' },
+    ] as never[];
+    const commit = { id: 'C1', version: 'v1.0', effective: '2026-01-01', approved: '2026-01-01', mode: 'AMENDMENT', reason: '' } as never;
+    const check = (r: { text: string; images: ({ mime: string; data: string } | null)[] }) => {
+        expect(r.images).toEqual([{ mime: 'image/png', data: PNG }]);
+        const parsed = parseRegulationText(r.text, { preamble: 'exclude', images: r.images.map((g) => (g ? { mime: 'image/png' as const, data: g.data, width: 1, height: 1, caption: '' } : null)) });
+        const n = parseRichNote(parsed.rows.find((a) => a.number === '제2조')!.note);
+        expect(n.ok && n.value.images?.[0]!.data).toBe(PNG);
+    };
+    it('HWPX', () => check(readHwpx(buildHwpx({ blocks: regulationBlocks('직제규정', commit, rows) }))));
+    it('DOCX', async () => {
+        const { blob } = await buildRegulationDocx('직제규정', commit, rows);
+        check(readDocx(new Uint8Array(await blob.arrayBuffer())));
+    });
+});

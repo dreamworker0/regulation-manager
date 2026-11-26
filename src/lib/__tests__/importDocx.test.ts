@@ -123,4 +123,30 @@ describe('readDocx — 그림 자리', () => {
         expect(text.split('\n')).toEqual(['제1조(조직) 조직은 다음과 같다.', '[그림 1]', '앞 글', '[그림 2]', '뒤 글', '제2조(서식) 서식은 별지와 같다.', '[표 1] (1행×1열)']);
         expect(tables[0]!.rows[0]![0]!.text).toBe('칸 글');
     });
+
+    it('그림(a:blip r:embed·v:imagedata r:id → 관계 파일 → word/media)의 바이트를 꺼낸다 — 바깥 연결·없는 관계는 null', () => {
+        const JPG = new Uint8Array([0xff, 0xd8, 0xff, 9, 8, 7]);
+        const R = 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml"';
+        const body =
+            p('제1조(조직) 조직은 다음과 같다.') +
+            `<w:p><w:r><w:drawing ${R}><a:graphic><a:graphicData><a:blip r:embed="rId5"/></a:graphicData></a:graphic></w:drawing></w:r></w:p>` +
+            `<w:p><w:r><w:pict ${R}><v:shape><v:imagedata r:id="rId6"/></v:shape></w:pict></w:r></w:p>` +
+            `<w:p><w:r><w:drawing ${R}><a:blip r:embed="rId7"/></w:drawing></w:r></w:p>` +
+            `<w:p><w:r><w:drawing ${R}><a:blip r:embed="rId99"/></w:drawing></w:r></w:p>`;
+        const rels =
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+            '<Relationship Id="rId5" Type="image" Target="media/image1.jpeg"/>' +
+            '<Relationship Id="rId6" Type="image" Target="media/image1.jpeg"/>' +
+            '<Relationship Id="rId7" Type="image" Target="http://example.com/a.png" TargetMode="External"/>' +
+            '</Relationships>';
+        const bytes = zipSync({
+            'word/document.xml': strToU8(`<w:document ${W}><w:body>${body}</w:body></w:document>`),
+            'word/_rels/document.xml.rels': strToU8(rels),
+            'word/media/image1.jpeg': JPG,
+        });
+        const r = readDocx(bytes);
+        const jpg = { mime: 'image/jpeg', data: btoa(String.fromCharCode(...JPG)) };
+        expect(r.text.split('\n').filter((l) => l.startsWith('[그림'))).toEqual(['[그림 1]', '[그림 2]', '[그림 3]', '[그림 4]']);
+        expect(r.images).toEqual([jpg, jpg, null, null]);
+    });
 });

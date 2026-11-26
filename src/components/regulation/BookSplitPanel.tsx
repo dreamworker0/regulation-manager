@@ -59,7 +59,7 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
 
     // 새 규정의 첫 조문 앞 줄(제정·개정 날짜 등)은 고른 방식대로, 고르지 않았으면 '기타'로 보존한다(잃지 않게)
     const pre = preamble === 'error' ? 'keep' : preamble;
-    const parsed = useMemo(() => parts.map((p, i) => (i === 0 ? null : parseRegulationText(p.body, { preamble: pre, tables: p.tables }))), [parts, pre]);
+    const parsed = useMemo(() => parts.map((p, i) => (i === 0 ? null : parseRegulationText(p.body, { preamble: pre, tables: p.tables, images: p.images }))), [parts, pre]);
 
     if (results) {
         return (
@@ -120,11 +120,11 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                         await callFn('applyImport', { orgId, regId, incoming, mode: 'MERGE', draftHash: plan.draftHash, planHash: plan.planHash });
                         entry = { regId, name, status: 'applied', issues: 0 };
                     } else {
-                        entry = { regId, name, status: saveImportHandoff(regId, { text: parts[i]!.body, tables: parts[i]!.tables }) ? 'handoff' : 'lost', issues: 1 };
+                        entry = { regId, name, status: saveImportHandoff(regId, { text: parts[i]!.body, tables: parts[i]!.tables, images: parts[i]!.images }) ? 'handoff' : 'lost', issues: 1 };
                     }
                 } else {
                     const n = r.issues.filter((x) => x.level === 'error').length || 1;
-                    entry = { regId, name, status: saveImportHandoff(regId, { text: parts[i]!.body, tables: parts[i]!.tables }) ? 'handoff' : 'lost', issues: n };
+                    entry = { regId, name, status: saveImportHandoff(regId, { text: parts[i]!.body, tables: parts[i]!.tables, images: parts[i]!.images }) ? 'handoff' : 'lost', issues: n };
                 }
                 made[i] = entry;
                 setDone({ ...made });
@@ -169,7 +169,7 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                                 <button type="button" className="underline" onClick={() => onJump(p.startLine)} title="원문의 이 줄로 이동">
                                     {p.startLine}행
                                 </button>
-                                ~{p.endLine}행{p.tables.length ? ` · 표 ${p.tables.length}개` : ''}
+                                ~{p.endLine}행{p.tables.length ? ` · 표 ${p.tables.length}개` : ''}{p.images.some(Boolean) ? ` · 그림 ${p.images.filter(Boolean).length}개` : ''}
                             </span>
                             {i > 0 && (done[i] ? <span className="badge-success">만듦</span> : errs ? <span className="badge-warning">오류 {errs}건 — 만든 뒤 고침</span> : <span className="badge-neutral">초안까지 넣음</span>)}
                             </div>
