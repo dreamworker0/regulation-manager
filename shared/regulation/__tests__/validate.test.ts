@@ -58,6 +58,13 @@ describe('T09 전체 검증 (TREE-02)', () => {
         ]);
         expect(codes(rows)).toContain('PARENT_TYPE_NOT_ALLOWED');
     });
+    it('부칙 바로 아래 호는 허용(2026-11-26)', () => {
+        const rows = withOrders([
+            art('s', '부칙', '부칙'),
+            art('h', '호', '1.', { body: '(시행일) 이 규정은 공포한 날부터 시행한다.', parent: 's' }),
+        ]);
+        expect(codes(rows)).toEqual([]);
+    });
     it('순환 부모를 거부', () => {
         const rows = withOrders([
             art('p', '항', '①', { body: '본문', parent: 'h' }),

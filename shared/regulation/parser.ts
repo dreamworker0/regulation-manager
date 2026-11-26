@@ -293,9 +293,10 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             if (!f.title && !f.body) f.title = l.replace(RE.formTitle, '$1').trim();
             else appendBody(form, l);
         } else if ((m = l.match(RE.item))) {
-            const parent = paragraph || article;
-            if (!parent) err('ORPHAN_ITEM', '호 앞에 조 또는 항이 필요합니다.', ln);
-            else if (!paragraph) warn('ITEM_UNDER_ARTICLE', '항이 없어 호를 조에 직접 연결합니다.', ln);
+            // 조가 없는 부칙 아래 "1. (시행일) …"은 부칙에 바로 붙인다 — 예전에는 오류로 막았다(2026-11-26)
+            const parent = paragraph || article || supplement;
+            if (!parent) err('ORPHAN_ITEM', '호 앞에 조·항 또는 부칙이 필요합니다.', ln);
+            else if (!paragraph && article) warn('ITEM_UNDER_ARTICLE', '항이 없어 호를 조에 직접 연결합니다.', ln);
             item = add('호', m[1]!.replace(/\s/g, ''), '', m[2]!, parent, ln);
         } else if ((m = l.match(RE.subitem))) {
             if (!item) err('ORPHAN_SUBITEM', '목 앞에 호가 필요합니다.', ln);

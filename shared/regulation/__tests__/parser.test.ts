@@ -162,6 +162,40 @@ describe('T21 번호 형식', () => {
         expect(r.rows[1]!.parent).toBe(r.rows[0]!.id);
     });
 
+    it('조가 없는 부칙 아래 "1. (시행일) …"은 부칙의 호다 — 오류·경고 없이(2026-11-26)', () => {
+        const r = parseRegulationText(
+            [
+                '제20조(규정의 해석) 규정은 객관적이고 합리적으로 해석하여야 한다.',
+                '부칙',
+                '1. (시행일) 이 규정은 2024년 1월 1일부터 시행한다.',
+                '2. (개정일) 제6조, 제9조는 2024년 3월 5일부터 시행한다.',
+                '3. (법령 등의 우선) 관련 법령이 정하는 바에 따른다.',
+                '가. 하위 목도 붙는다',
+            ].join('\n'),
+        );
+        expect(r.issues).toEqual([]);
+        const supp = r.rows.find((a) => a.type === '부칙')!;
+        const items = r.rows.filter((a) => a.type === '호');
+        expect(items.map((a) => [a.number, a.parent])).toEqual([
+            ['1.', supp.id],
+            ['2.', supp.id],
+            ['3.', supp.id],
+        ]);
+        expect(r.rows.find((a) => a.type === '목')!.parent).toBe(items[2]!.id);
+    });
+
+    it('부칙의 항 아래 호는 항에 붙는다', () => {
+        const r = parseRegulationText('부칙\n① (시행일) 다음과 같다.\n1. 첫째');
+        expect(r.issues).toEqual([]);
+        expect(r.rows[2]!.parent).toBe(r.rows[1]!.id);
+    });
+
+    it('장 제목 바로 뒤 호처럼 부모가 없으면 여전히 오류', () => {
+        const r = parseRegulationText('제1장 총칙\n1. 떠도는 번호');
+        expect(codes(r)).toContain('ORPHAN_ITEM');
+        expect(r.ok).toBe(false);
+    });
+
     it('조와 같은 줄의 ①②는 항으로 나눈다', () => {
         const r = parseRegulationText('제1조(목적) ① 첫째 항이다. ② 둘째 항이다.');
         expect(r.rows.map((a) => [a.type, a.number, a.body])).toEqual([
