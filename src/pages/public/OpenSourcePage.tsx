@@ -20,7 +20,7 @@ const FEATURED: Item[] = [
         url: 'https://github.com/chrisryugj/kordoc',
         license: 'MIT',
         copyright: 'Copyright (c) 2026 chrisryugj',
-        use: '가져오기에서 옛 한글 파일(.hwp)의 글과 표를 읽습니다(서버에서 사용).',
+        use: '가져오기에서 옛 한글 파일(.hwp)과 PDF의 글과 표를 읽습니다(서버에서 사용).',
     },
     {
         name: 'korean-law-mcp',
@@ -43,6 +43,7 @@ const LIBRARIES: Item[] = [
     { name: 'Google Gen AI SDK', url: 'https://github.com/googleapis/js-genai', license: 'Apache-2.0', use: 'AI 기능(Gemini) 호출' },
     { name: 'docx', url: 'https://github.com/dolanmiu/docx', license: 'MIT', use: 'DOCX(워드) 저장' },
     { name: 'fflate', url: 'https://github.com/101arrowz/fflate', license: 'MIT', use: 'HWPX·DOCX 압축 읽기·쓰기' },
+    { name: 'PDF.js', url: 'https://github.com/mozilla/pdf.js', license: 'Apache-2.0', use: 'PDF 읽기(서버, kordoc 안에서)' },
     { name: 'Recharts', url: 'https://github.com/recharts/recharts', license: 'MIT', use: '통계 그래프' },
     { name: 'Nodemailer', url: 'https://github.com/nodemailer/nodemailer', license: 'MIT-0', use: '안내 메일 발송' },
     { name: 'Sentry JavaScript SDK', url: 'https://github.com/getsentry/sentry-javascript', license: 'MIT', use: '서버 오류 기록' },

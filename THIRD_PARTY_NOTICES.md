@@ -37,7 +37,8 @@ SOFTWARE.
 ## kordoc
 
 - 저장소: https://github.com/chrisryugj/kordoc
-- 쓰는 곳: `functions-doc/` — 옛 한글 파일(.hwp) 읽기(`readHwpFile`). npm 패키지로 그대로 쓴다(코드를 고치지 않음).
+- 쓰는 곳: `functions-doc/` — 옛 한글 파일(.hwp)·PDF 읽기(`readHwpFile`). npm 패키지로 그대로 쓴다(코드를 고치지 않음).
+  PDF는 kordoc이 pdfjs-dist(Mozilla PDF.js, Apache-2.0)로 읽는다 — 라이선스 전문은 `functions-doc/node_modules/pdfjs-dist/LICENSE`(2026-11-26).
 
 ```
 MIT License

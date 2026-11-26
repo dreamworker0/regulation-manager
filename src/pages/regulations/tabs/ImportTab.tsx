@@ -1,7 +1,7 @@
 /**
  * 조문 일괄 가져오기 (IMPORT-01~03).
  *
- * 1. 붙여넣기·TXT·HWPX·DOCX → 브라우저에서 분석(외부 AI 없음, 저장 안 함)
+ * 1. 붙여넣기·TXT·HWPX·DOCX → 브라우저에서 분석(외부 AI 없음, 저장 안 함). PDF는 HWP처럼 서버(kordoc)에서 읽고, 읽은 뒤 대조 경고를 띄운다(2026-11-26)
  *    옛 한글(.hwp)은 브라우저가 읽지 못해 서버(readHwpFile, kordoc)에서 읽어 같은 모양(줄·표)으로 받는다 — 파일은 저장하지 않는다
  *    HWPX는 본문 글과 표를 따로 읽어, 표 자리에 "[표 n]" 줄을 두고 분석 뒤 그 자리의 조문 비고에 표를 붙인다(2026-11-14)
  * 2. 방식(병합·범위 대체)과 붙일 위치를 골라 서버에 계획 요청 — 서버가 같은 엔진으로 다시 계산한다
@@ -120,6 +120,8 @@ export default function ImportTab() {
         return c;
     }, [parsed]);
 
+    // 파일을 읽은 뒤의 경고(PDF는 줄바꿈·띄어쓰기·표가 원본과 다를 수 있음, 2026-11-26) — 그 파일의 글이 원문 칸에 있는 동안만 보인다
+    const [fileNotice, setFileNotice] = useState<{ text: string; forText: string } | null>(null);
     async function readFile(f: File) {
         setMsg(null);
         setReading(f.name);
@@ -130,6 +132,7 @@ export default function ImportTab() {
         }
         setText(r.text);
         setTables(r.tables);
+        setFileNotice(r.notice ? { text: r.notice, forText: r.text } : null);
     }
 
     async function cleanWithAi() {
@@ -202,9 +205,9 @@ export default function ImportTab() {
             <Card>
                 <h2 className="font-semibold">1. 원문 입력</h2>
                 <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
-                    규정 전문을 붙여 넣거나 TXT·HWP·HWPX·DOCX 파일을 고르세요. 한글(HWP·HWPX)·워드(DOCX)는 별표의 표를 표 그대로, 워드의 자동 번호(①, 1.,
-                    가.)도 살려 가져옵니다(옛 워드 .doc는 .docx로 저장해 여세요). 분석은 이 브라우저에서 하며 저장하지 않습니다. HWP만 서버에서 읽고 바로
-                    버립니다.
+                    규정 전문을 붙여 넣거나 TXT·HWP·HWPX·DOCX·PDF 파일을 고르세요. 한글(HWP·HWPX)·워드(DOCX)는 별표의 표를 표 그대로, 워드의 자동 번호(①, 1.,
+                    가.)도 살려 가져옵니다(옛 워드 .doc는 .docx로 저장해 여세요). PDF도 표까지 읽지만 원본보다 덜 정확해, 원본 한글·워드 파일이 있으면
+                    그쪽을 쓰세요(스캔한 PDF는 읽지 못합니다). 분석은 이 브라우저에서 하며 저장하지 않습니다. HWP·PDF만 서버에서 읽고 바로 버립니다.
                 </p>
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor="imp-text">규정 원문</label>
@@ -236,7 +239,7 @@ export default function ImportTab() {
                             >
                                 {reading ? <BusySpinner on /> : <Icon d={ICON.upload} className="h-8 w-8" />}
                                 <p className="font-semibold">{reading ? `‘${reading}’ 읽는 중…` : '여기에 놓으면 파일을 엽니다'}</p>
-                                <p className="text-sm">{reading ? (/\.hwp$/i.test(reading) ? '옛 한글(.hwp)은 서버에서 읽어 몇 초 걸립니다.' : '잠시만 기다려 주세요.') : 'TXT·HWP·HWPX·DOCX'}</p>
+                                <p className="text-sm">{reading ? (/\.(hwp|pdf)$/i.test(reading) ? '옛 한글(.hwp)·PDF는 서버에서 읽어 몇 초 걸립니다.' : '잠시만 기다려 주세요.') : 'TXT·HWP·HWPX·DOCX·PDF'}</p>
                             </div>
                         )}
                         <textarea
@@ -261,7 +264,7 @@ export default function ImportTab() {
                         <input
                             ref={fileRef}
                             type="file"
-                            accept=".txt,.hwpx,.hwp,.docx,.doc,text/plain"
+                            accept=".txt,.hwpx,.hwp,.docx,.doc,.pdf,text/plain,application/pdf"
                             hidden
                             onChange={(e) => {
                                 const f = e.target.files?.[0];
@@ -278,6 +281,12 @@ export default function ImportTab() {
                         <span className="text-surface-500 dark:text-surface-400">{text.length.toLocaleString()} / 300,000자</span>
                         {analyzing && <span className="text-surface-500 dark:text-surface-400" role="status">분석 중…</span>}
                     </div>
+                    {fileNotice && fileNotice.forText === text && (
+                        <Notice tone="warning" title="원본과 꼭 대조하세요">
+                            {fileNotice.text}
+                            {aiCleanup && ' 줄이 어긋났으면 [AI로 줄 정리]를 눌러 보세요.'}
+                        </Notice>
+                    )}
                     {cleanMsg && (
                         <Notice tone={cleanMsg.tone}>
                             {cleanMsg.text}

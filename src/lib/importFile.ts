@@ -1,30 +1,44 @@
 /**
- * 가져오기 파일 읽기 — TXT·HWPX·DOCX는 브라우저에서, 옛 한글(.hwp)은 서버(readHwpFile)에서 읽어 같은 모양(글 + 표)으로 돌려준다.
+ * 가져오기 파일 읽기 — TXT·HWPX·DOCX는 브라우저에서, 옛 한글(.hwp)·PDF는 서버(readHwpFile, kordoc)에서 읽어 같은 모양(글 + 표)으로 돌려준다.
  * 2026-11-15 ImportTab에서 뗐다(동작 그대로). 화면은 결과만 받아 원문 칸·표·안내를 채운다.
- *  - 파일 크기 한도를 먼저 본다(HWPX·DOCX 20MB, TXT 5MB, HWP 7MB)
+ *  - 파일 크기 한도를 먼저 본다(HWPX·DOCX 20MB, TXT 5MB, HWP·PDF 7MB)
  *  - HWPX·DOCX 읽기 모듈은 파일을 열 때만 내려받는다(첫 화면 묶음을 가볍게)
+ *  - PDF(2026-11-26): 처음엔 브라우저 pdf.js로 글자만 꺼냈으나 띄어쓰기가 빠지고 표가 줄글로 섞여, 같은 PDF에서 띄어쓰기·표를
+ *    맞게 읽은 서버 kordoc으로 바꿨다. 그래도 원본 파일보다 어긋날 수 있어 읽은 뒤 늘 경고(notice)를 띄운다.
  */
 import { assembleImport, type RichTable } from '../../shared/regulation';
 import { callFn, errorMessage } from './callables';
 import { fileSizeProblem } from './zipLimits';
 
 export type ImportFileResult =
-    | { ok: true; text: string; tables: RichTable[] }
+    // notice: 읽기는 했지만 알려야 할 것(PDF는 줄바꿈·띄어쓰기·표가 원본과 다를 수 있음)
+    | { ok: true; text: string; tables: RichTable[]; notice?: string }
     | { ok: false; tone: 'warning' | 'error'; message: string };
 
-/** 서버가 읽는 옛 한글 파일 한도 */
+/** PDF를 읽은 뒤 늘 보이는 경고 */
+export const PDF_NOTICE =
+    'PDF는 글자를 놓은 위치만 담고 있어 원본 파일보다 덜 정확합니다. 줄바꿈·띄어쓰기나 표의 칸 나눔이 원본과 다를 수 있으니 아래 분석 결과와 원본을 꼭 대조하세요. 원본 한글(HWP·HWPX)·워드(DOCX) 파일이 있으면 그 파일이 더 정확합니다.';
+
+/** 서버가 읽는 옛 한글·PDF 파일 한도(서버 readHwpFile과 같다) */
 export const MAX_HWP_BYTES = 7 * 1024 * 1024;
 
-/** 파일을 읽어 가져오기 입력으로. 서버를 부르는 동안(HWP·HWPX·DOCX) onBusy(true/false)를 알린다 */
+/** 파일을 읽어 가져오기 입력으로. 서버를 부르는 동안(HWP·PDF·HWPX·DOCX) onBusy(true/false)를 알린다 */
 export async function readImportFile(f: File, onBusy: (busy: boolean) => void = () => undefined): Promise<ImportFileResult> {
     const name = f.name.toLowerCase();
     const tooBig = fileSizeProblem(name, f.size);
     if (tooBig) return { ok: false, tone: 'warning', message: tooBig };
 
-    if (name.endsWith('.hwp')) {
-        // 옛 한글 형식은 서버에서 읽는다(7MB까지) — 결과는 HWPX·DOCX와 같은 줄·표 모양
+    const isPdf = name.endsWith('.pdf');
+    if (name.endsWith('.hwp') || isPdf) {
+        // 옛 한글 형식·PDF는 서버에서 읽는다(7MB까지, 저장하지 않음) — 결과는 HWPX·DOCX와 같은 줄·표 모양
         if (f.size > MAX_HWP_BYTES) {
-            return { ok: false, tone: 'warning', message: 'HWP 파일이 너무 큽니다(7MB까지). 한글에서 [파일 › 다른 이름으로 저장]으로 HWPX로 저장해 여세요.' };
+            return {
+                ok: false,
+                tone: 'warning',
+                message: isPdf
+                    ? 'PDF가 너무 큽니다(7MB까지). 원본 한글 파일을 HWPX로 저장해 열거나, 규정을 나누어 PDF로 저장한 뒤 여세요.'
+                    : 'HWP 파일이 너무 큽니다(7MB까지). 한글에서 [파일 › 다른 이름으로 저장]으로 HWPX로 저장해 여세요.',
+            };
         }
         onBusy(true);
         try {
@@ -35,7 +49,7 @@ export async function readImportFile(f: File, onBusy: (busy: boolean) => void = 
                 r.readAsDataURL(f);
             });
             const res = await callFn<{ file: string }, { items: Parameters<typeof assembleImport>[0] }>('readHwpFile', { file });
-            return { ok: true, ...assembleImport(res.items) };
+            return { ok: true, ...assembleImport(res.items), ...(isPdf ? { notice: PDF_NOTICE } : {}) };
         } catch (e) {
             return { ok: false, tone: 'error', message: errorMessage(e) };
         } finally {

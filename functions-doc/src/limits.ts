@@ -62,14 +62,14 @@ export async function checkLimits(plan: readonly LimitCheck[]): Promise<void> {
             });
         } catch (err) {
             console.error("[readHwpFile] 한도 확인 실패", l.name, (err as Error).message);
-            throw new LimitError("지금은 HWP를 읽을 수 없습니다. 잠시 후 다시 시도하거나 한글에서 HWPX로 저장해 여세요.", "unavailable");
+            throw new LimitError("지금은 파일(HWP·PDF)을 읽을 수 없습니다. 잠시 후 다시 시도하거나 한글에서 HWPX로 저장해 여세요.", "unavailable");
         }
         if (exceeded) {
             console.warn("[readHwpFile] 한도 초과", l.name);
             throw new LimitError(
                 l.name === "hwpUserHour"
-                    ? "HWP 읽기를 너무 자주 했습니다. 1시간 뒤 다시 시도하거나 한글에서 HWPX로 저장해 여세요."
-                    : "오늘은 HWP 읽기 사용량이 많아 잠시 쉬고 있습니다. 한글에서 HWPX로 저장해 여세요.",
+                    ? "HWP·PDF 읽기를 너무 자주 했습니다. 1시간 뒤 다시 시도하거나 한글에서 HWPX로 저장해 여세요."
+                    : "오늘은 HWP·PDF 읽기 사용량이 많아 잠시 쉬고 있습니다. 한글에서 HWPX로 저장해 여세요.",
                 "exceeded",
             );
         }

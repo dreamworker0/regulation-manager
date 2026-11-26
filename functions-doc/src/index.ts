@@ -2,6 +2,9 @@
  * readHwpFile — 옛 한글 형식(.hwp, HWP 5·3) 파일을 읽어 가져오기 입력(문단 줄·표)으로 돌려준다(2026-11-14).
  *
  * 브라우저는 .hwp(OLE 바이너리)를 읽을 수 없어 서버에서 kordoc(github.com/chrisryugj/kordoc, MIT)으로 읽는다.
+ * PDF도 같은 함수로 읽는다(2026-11-26) — 브라우저 pdf.js로 글자만 꺼내 보니 띄어쓰기가 빠지고 표가 줄글로 섞였는데,
+ * kordoc은 같은 PDF에서 띄어쓰기·표(병합 칸 포함)를 맞게 읽었다. 함수 이름·입출력({file} → {items})은 그대로(배포된 화면과 묶여 있다).
+ * kordoc의 PDF 부품 pdfjs-dist(4.10.38, kordoc이 요구하는 판)만 직접 의존성으로 넣었다 — pdfium(수식·그림)·OCR은 빼서 스캔본은 읽지 못한다.
  * - 파일은 저장하지 않는다(요청 안에서 읽고 버림). 7MB까지. 문서 본문은 기록에 남기지 않는다(크기·개수만).
  * - 기관에 가입한 사람(또는 시스템관리자)만, App Check 필수.
  * - 비용 방어(2026-11-15): 입력 길이·Base64·OLE 머리를 먼저 거르고, 사람(시간)·기관(하루)·전체(하루) 한도를 센 뒤에만 파싱한다.
@@ -21,7 +24,7 @@ setGlobalOptions({ region: "asia-northeast3", maxInstances: 5 });
 export { MAX_BYTES };
 const ENFORCE_APP_CHECK = process.env.FUNCTIONS_EMULATOR !== "true";
 
-type KordocResult = { success: boolean; fileType?: string; blocks?: KordocBlock[]; error?: string };
+type KordocResult = { success: boolean; fileType?: string; blocks?: KordocBlock[]; error?: string; code?: string; isImageBased?: boolean };
 // kordoc은 ESM이 기본이지만 require 진입점도 있다 — 처음 부를 때만 불러온다(차가운 시작을 줄이려고)
 let kordoc: { parse: (buf: ArrayBuffer) => Promise<KordocResult> } | null = null;
 const load = async () => (kordoc ??= (await import("kordoc")) as unknown as NonNullable<typeof kordoc>);
@@ -50,7 +53,7 @@ export async function handleReadHwp(auth: { uid: string; token: Record<string, u
             state = await deps.checkMember(auth.uid, orgId);
         } catch (err) {
             console.error("[readHwpFile] 사용자 확인 실패", (err as Error).message);
-            throw new HttpsError("unavailable", "지금은 HWP를 읽을 수 없습니다. 잠시 후 다시 시도해 주세요.");
+            throw new HttpsError("unavailable", "지금은 파일(HWP·PDF)을 읽을 수 없습니다. 잠시 후 다시 시도해 주세요.");
         }
         if (state === "inactive") throw new HttpsError("permission-denied", "이 기관에서 사용할 수 있는 상태가 아닙니다.");
         if (state === "orgDeleted") throw new HttpsError("failed-precondition", "삭제된 기관입니다. 운영자에게 문의하세요.");
@@ -63,21 +66,25 @@ export async function handleReadHwp(auth: { uid: string; token: Record<string, u
         throw err;
     }
 
-    const buf = input.buf;
+    const { buf, kind } = input;
+    const label = kind === "pdf" ? "PDF" : "HWP";
+    const broken = kind === "pdf" ? "PDF를 읽지 못했습니다. 파일이 손상되었을 수 있습니다. 원본 한글·워드 파일이 있으면 그 파일을 여세요." : "HWP를 읽지 못했습니다. 파일이 손상되었을 수 있습니다. 한글에서 HWPX로 저장해 여세요.";
     let r: KordocResult;
     try {
         r = await deps.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
     } catch (err) {
-        console.error("[readHwpFile] 읽기 실패", (err as Error).message);
-        throw new HttpsError("invalid-argument", "HWP를 읽지 못했습니다. 파일이 손상되었을 수 있습니다. 한글에서 HWPX로 저장해 여세요.");
+        console.error("[readHwpFile] 읽기 실패", kind, (err as Error).message);
+        throw new HttpsError("invalid-argument", broken);
     }
-    if (!r.success || r.fileType !== "hwp") {
-        const pw = /password|암호/i.test(r.error ?? "");
-        throw new HttpsError("invalid-argument", pw ? "암호가 걸린 HWP는 읽을 수 없습니다. 한글에서 암호를 풀고 다시 저장해 여세요." : "HWP를 읽지 못했습니다. 파일이 손상되었을 수 있습니다. 한글에서 HWPX로 저장해 여세요.");
+    if (!r.success || r.fileType !== kind) {
+        // 스캔한 PDF — OCR 부품(약 294MB)은 설치하지 않아 글자 없는 PDF는 읽지 못한다
+        if (kind === "pdf" && r.isImageBased) throw new HttpsError("invalid-argument", "이 PDF에는 글자가 없습니다(스캔한 문서로 보입니다). 그림으로 된 PDF는 읽을 수 없으니 원본 한글·워드 파일을 여세요.");
+        const pw = /password|암호|encrypt/i.test(`${r.error ?? ""} ${r.code ?? ""}`);
+        throw new HttpsError("invalid-argument", pw ? `암호가 걸린 ${label}는 읽을 수 없습니다. 암호를 풀고 다시 저장해 여세요.` : broken);
     }
     const items = kordocItems(r.blocks ?? []);
     // 본문은 남기지 않는다 — 크기·개수만
-    console.log("[readHwpFile]", JSON.stringify({ bytes: buf.length, blocks: r.blocks?.length ?? 0, items: items.length, tables: items.filter((i) => "table" in i).length }));
+    console.log("[readHwpFile]", JSON.stringify({ kind, bytes: buf.length, blocks: r.blocks?.length ?? 0, items: items.length, tables: items.filter((i) => "table" in i).length }));
     return { items };
 }
 

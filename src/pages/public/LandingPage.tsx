@@ -78,7 +78,7 @@ const FEATURES = [
     {
         icon: '📥',
         title: '기존 문서 가져오기',
-        desc: 'HWP·HWPX·DOCX·TXT 파일이나 붙여 넣은 글을 조문으로 나눕니다. 반영 전에 기존 초안과 비교해 확인합니다.',
+        desc: 'HWP·HWPX·DOCX·PDF·TXT 파일이나 붙여 넣은 글을 조문으로 나눕니다. 반영 전에 기존 초안과 비교해 확인합니다.',
     },
 ];
 
