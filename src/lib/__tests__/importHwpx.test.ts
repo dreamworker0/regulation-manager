@@ -6,6 +6,7 @@
  *   - 분석기와 표 붙이기까지 이으면 별표 조문의 비고에 표가 들어간다
  */
 import { describe, expect, it } from 'vitest';
+import { strToU8, zipSync } from 'fflate';
 import { buildHwpx, type Block } from '../hwpx/build';
 import { readHwpx, HwpxReadError } from '../importHwpx';
 import { attachTables, parseRegulationText, parseRichNote, serializeRichNote, type RichTable } from '../../../shared/regulation';
@@ -100,5 +101,26 @@ describe('attachTables — 분석기와 이어서', () => {
     it('표가 없으면 그대로', () => {
         const parsed = parseRegulationText('제1조(목적) 목적');
         expect(attachTables(parsed.rows, [])).toEqual({ rows: parsed.rows, issues: [] });
+    });
+});
+
+// 2026-11-26 그림은 옮기지 않고 자리만 — 본문의 그림은 "[그림 n]" 줄, 표 칸 안 그림은 뺀다
+describe('readHwpx — 그림 자리', () => {
+    const HP = 'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section"';
+    const run = (inner: string) => `<hp:p><hp:run>${inner}</hp:run></hp:p>`;
+    const sec = (body: string) => zipSync({ 'Contents/section0.xml': strToU8(`<hs:sec ${HP}>${body}</hs:sec>`) });
+
+    it('문단 속 그림·OLE 개체는 그 자리에 [그림 n] 줄, 칸 안 그림은 빠진다 — 분석하면 줄 번호와 함께 경고', () => {
+        const body =
+            run('<hp:t>제1조(조직) 조직은 다음 그림과 같다.</hp:t>') +
+            run('<hp:pic id="1"/>') +
+            run('<hp:t>앞 글</hp:t><hp:ole id="2"/><hp:t>뒤 글</hp:t>') +
+            run('<hp:tbl rowCnt="1" colCnt="1"><hp:tr><hp:tc><hp:subList><hp:p><hp:run><hp:t>칸 글</hp:t><hp:pic id="3"/></hp:run></hp:p></hp:subList></hp:tc></hp:tr></hp:tbl>');
+        const { text: t, tables } = readHwpx(sec(body));
+        expect(t.split('\n')).toEqual(['제1조(조직) 조직은 다음 그림과 같다.', '[그림 1]', '앞 글', '[그림 2]', '뒤 글', '[표 1] (1행×1열)']);
+        expect(tables[0]!.rows[0]![0]!.text).toBe('칸 글');
+        const parsed = parseRegulationText(t, { tables });
+        expect(parsed.issues.filter((i) => i.code === 'IMAGE_NOT_IMPORTED').map((i) => i.line)).toEqual([2, 4]);
+        expect(parsed.rows[0]!.body).toBe('조직은 다음 그림과 같다.\n앞 글\n뒤 글');
     });
 });

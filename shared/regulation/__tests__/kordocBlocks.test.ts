@@ -52,7 +52,7 @@ describe('kordocTable', () => {
 });
 
 describe('kordocItems → assembleImport → 분석·표 붙이기', () => {
-    it('문단·제목·목록은 줄로, 그림·구분선은 빼고, 표는 별표에 붙는다', () => {
+    it('문단·제목·목록은 줄로, 구분선은 빼고, 그림은 자리 줄로, 표는 별표에 붙는다', () => {
         const blocks: KordocBlock[] = [
             { type: 'heading', text: '여비규정' },
             { type: 'paragraph', text: '제1조(목적) 이 규정은 여비에 관한 사항을 정한다.' },
@@ -68,10 +68,15 @@ describe('kordocItems → assembleImport → 분석·표 붙이기', () => {
             '여비규정',
             '제1조(목적) 이 규정은 여비에 관한 사항을 정한다.',
             '제2조(정의) 출장이란 근무지 밖 업무를 말한다.',
+            '[그림 1]', // 2026-11-26 그림은 옮기지 않고 자리만
             '[별표 1] 출장비 지급 기준',
             '[표 1] (3행×3열 · 출장비)',
         ]);
-        const { rows, issues } = attachTables(parseRegulationText(text, { preamble: 'exclude' }).rows, tables);
+        const parsed = parseRegulationText(text, { preamble: 'exclude' });
+        // 그림 자리 줄은 본문에 들어가지 않고 줄 번호와 함께 알린다
+        expect(parsed.issues.filter((i) => i.code === 'IMAGE_NOT_IMPORTED').map((i) => i.line)).toEqual([4]);
+        expect(parsed.rows.some((a) => a.body.includes('[그림'))).toBe(false);
+        const { rows, issues } = attachTables(parsed.rows, tables);
         expect(issues).toEqual([]);
         const note = parseRichNote(rows.find((a) => a.type === '별표')!.note);
         expect(note.ok && note.value.tables[0]!.caption).toBe('출장비');

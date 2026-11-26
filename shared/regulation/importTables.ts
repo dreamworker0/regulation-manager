@@ -11,6 +11,13 @@ import { parseRichNote, serializeRichNote, type RichTable } from './richNote';
 /** 표시 줄 — "[표 3]" 뒤에 설명이 붙어도 된다 */
 export const TABLE_MARK = /^\s*\[표\s*(\d+)\](?:\s.*)?$/;
 
+/**
+ * 그림 자리 줄(2026-11-26) — 가져오기는 그림을 옮기지 않지만, 어디에 그림이 있었는지는 알린다.
+ * 파일 읽기(HWPX·DOCX·kordoc)가 그림 자리에 이 줄을 넣고, 분석기는 이 줄을 본문에서 빼고 줄 번호와 함께 경고한다.
+ */
+export const IMAGE_MARK = /^\s*\[그림\s*(\d+)\]\s*$/;
+export const imageMarker = (index: number) => `[그림 ${index + 1}]`;
+
 export function tableMarker(index: number, t: RichTable): string {
     const cols = Math.max(0, ...t.rows.map((r) => r.reduce((n, c) => n + c.colspan, 0)));
     return `[표 ${index + 1}] (${t.rows.length}행×${cols}열${t.caption ? ` · ${t.caption}` : ''})`;

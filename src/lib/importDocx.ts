@@ -10,7 +10,7 @@
  */
 import { strFromU8 } from 'fflate';
 import { ArchiveLimitError, unzipSelected } from './zipLimits';
-import { tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
+import { imageMarker, tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
 
 export class DocxReadError extends Error {}
 
@@ -118,13 +118,21 @@ function numberer(numbering: Numbering) {
 
 // ───────── 글 ─────────
 
-/** 문단 안 글 — 삭제분·필드 코드는 빼고, 탭·줄바꿈은 글자로 */
+/**
+ * 그림 자리 표지(2026-11-26) — 문단 글 안에 한 줄로 끼워 두고, readDocx가 "[그림 n]" 줄로 바꾼다(칸 안에서는 지운다).
+ * 글자로 쓰이지 않는 사용자 영역 문자라 원문 글과 겹치지 않는다.
+ */
+const IMAGE_TOKEN = '';
+const IMAGE_ELEMENTS = new Set(['drawing', 'pict', 'object']);
+
+/** 문단 안 글 — 삭제분·필드 코드는 빼고, 탭·줄바꿈은 글자로. 그림은 자리 표지 줄로 */
 function runText(el: Element): string {
     let s = '';
     for (const c of el.children) {
         const n = c.localName;
         if (n === 'del' || n === 'instrText' || n === 'delText' || n === 'pPr' || n === 'rPr') continue;
-        if (n === 't') s += c.textContent ?? '';
+        if (IMAGE_ELEMENTS.has(n)) s += `\n${IMAGE_TOKEN}\n`;
+        else if (n === 't') s += c.textContent ?? '';
         else if (n === 'tab') s += '\t';
         else if (n === 'br' || n === 'cr') s += '\n';
         else if (n === 'noBreakHyphen') s += '-';
@@ -144,6 +152,7 @@ function cellText(tc: Element, num: ReturnType<typeof numberer>): string {
     return blocks(tc)
         .map((b) => (b.localName === 'p' ? paragraphText(b, num) : tableToRich(b, num).rows.map((r) => r.map((c) => c.text).join(' ')).join(' ')))
         .join('\n')
+        .replaceAll(`\n${IMAGE_TOKEN}\n`, '') // 표 칸 안 그림은 자리 줄을 둘 수 없어 뺀다(runText가 앞뒤에 붙인 줄바꿈째)
         .replace(/[ \t]+\n/g, '\n')
         .trim();
 }
@@ -212,9 +221,17 @@ export function readDocx(bytes: Uint8Array): { text: string; tables: RichTable[]
 
     const lines: string[] = [];
     const tables: RichTable[] = [];
+    let images = 0;
     for (const b of blocks(body)) {
-        if (b.localName === 'p') lines.push(...paragraphText(b, num).split('\n'));
-        else {
+        if (b.localName === 'p') {
+            // 그림만 있는 문단은 runText가 붙인 앞뒤 빈 줄을 버린다(문단 사이에 빈 줄이 생기지 않게)
+            const parts = paragraphText(b, num).split('\n');
+            const hasImage = parts.some((l) => l.trim() === IMAGE_TOKEN);
+            for (const l of parts) {
+                if (l.trim() === IMAGE_TOKEN) lines.push(imageMarker(images++));
+                else if (!hasImage || l.trim()) lines.push(l.replaceAll(IMAGE_TOKEN, ''));
+            }
+        } else {
             const t = tableToRich(b, num);
             if (t.rows.length === 0) continue;
             // 우리 내보내기가 표 앞에 쓴 이름표([표 n 제목])는 빼고 제목으로

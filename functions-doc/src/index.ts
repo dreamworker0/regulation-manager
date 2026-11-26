@@ -26,7 +26,7 @@ const ENFORCE_APP_CHECK = process.env.FUNCTIONS_EMULATOR !== "true";
 
 type KordocResult = { success: boolean; fileType?: string; blocks?: KordocBlock[]; error?: string; code?: string; isImageBased?: boolean };
 // kordoc은 ESM이 기본이지만 require 진입점도 있다 — 처음 부를 때만 불러온다(차가운 시작을 줄이려고)
-let kordoc: { parse: (buf: ArrayBuffer) => Promise<KordocResult> } | null = null;
+let kordoc: { parse: (buf: ArrayBuffer, opts?: { images?: boolean }) => Promise<KordocResult> } | null = null;
 const load = async () => (kordoc ??= (await import("kordoc")) as unknown as NonNullable<typeof kordoc>);
 
 export interface HwpDeps {
@@ -94,6 +94,7 @@ export const readHwpFile = onCall({ memory: "1GiB", cpu: 1, concurrency: 2, time
     handleReadHwp(request.auth ? { uid: request.auth.uid, token: request.auth.token as Record<string, unknown> } : undefined, request.data, {
         checkLimits,
         checkMember: checkActiveMember,
-        parse: async (buf) => (await load()).parse(buf),
+        // 그림은 옮기지 않으므로 바이트를 싣지 않는다(자리 블록만 남음 → "[그림 n]" 줄, 2026-11-26). 메모리·시간도 준다
+        parse: async (buf) => (await load()).parse(buf, { images: false }),
     }),
 );

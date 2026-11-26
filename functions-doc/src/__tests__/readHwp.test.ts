@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assembleImport, parseRegulationText, splitRegulationBook } from '../../../shared/regulation';
+import { assembleImport, parseRegulationText, reflowPdfText, splitRegulationBook } from '../../../shared/regulation';
 import { checkHwpInput, hwpLimitPlan, MAX_BASE64_CHARS, MAX_BYTES } from '../validate';
 import { handleReadHwp } from '../index';
 import { LimitError } from '../limits';
@@ -150,6 +150,31 @@ describe('PDF 읽기', () => {
         const parsed = parseRegulationText(text, { preamble: 'exclude', tables });
         expect(parsed.issues.filter((i) => i.level === 'error')).toEqual([]);
         expect(parsed.rows.find((a) => a.type === '별표')!.note).toContain('70,000원');
+    }, 60000);
+
+    // 2026-11-26 그림은 옮기지 않고 자리만 — 서버는 그림 바이트 없이(images: false) 읽는다
+    const kordocNoImages = async (b: ArrayBuffer) => ((await import('kordoc')) as unknown as { parse: (b: ArrayBuffer, o: object) => Promise<never> }).parse(b, { images: false });
+    it('실제 kordoc: 그림이 든 HWP는 그 자리에 [그림 1] 줄, 분석하면 본문에 들어가지 않고 경고', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const r = await handleReadHwp(AUTH, { file: b64(fixture('image-sample.hwp')) }, { checkLimits: vi.fn().mockResolvedValue(undefined), parse: kordocNoImages });
+        const { text } = assembleImport(r.items);
+        const lines = text.split('\n');
+        expect(lines.indexOf('[그림 1]')).toBe(lines.findIndex((l) => l.startsWith('제2조(조직)')) + 1);
+        const parsed = parseRegulationText(text, { preamble: 'exclude' });
+        expect(parsed.issues.filter((i) => i.code === 'IMAGE_NOT_IMPORTED')).toHaveLength(1);
+        expect(parsed.rows.map((a) => a.type)).toEqual(['조', '조', '조', '부칙']);
+    }, 60000);
+
+    it('실제 kordoc: 그림이 든 PDF는 부칙이 앞 조문에 붙어 나오지만 줄 보정으로 되살린다', async () => {
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const r = await handleReadHwp(AUTH, { file: b64(fixture('image-sample.pdf')) }, { checkLimits: vi.fn().mockResolvedValue(undefined), parse: kordocNoImages });
+        const { text } = assembleImport(r.items);
+        expect(text).toContain('[그림 1]');
+        expect(text).toMatch(/둔다\. 부칙/); // kordoc이 붙여 낸 그대로
+        const fixed = reflowPdfText(text);
+        const parsed = parseRegulationText(fixed, { preamble: 'exclude' });
+        expect(parsed.rows.map((a) => a.type)).toEqual(['조', '조', '조', '부칙']);
+        expect(parsed.rows[2]!.body).toBe('부서는 기획팀과 운영팀으로 둔다.');
     }, 60000);
 });
 

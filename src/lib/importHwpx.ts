@@ -10,7 +10,7 @@
  */
 import { strFromU8 } from 'fflate';
 import { ArchiveLimitError, unzipSelected } from './zipLimits';
-import { tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
+import { imageMarker, tableMarker, takeExportLabel, type RichCell, type RichTable } from '../../shared/regulation';
 
 export class HwpxReadError extends Error {}
 
@@ -33,7 +33,10 @@ function tText(t: Element): string {
     return s;
 }
 
-type Piece = { kind: 'text'; text: string } | { kind: 'table'; table: Element };
+type Piece = { kind: 'text'; text: string } | { kind: 'table'; table: Element } | { kind: 'image' };
+
+/** 그림·그리기 개체 — 옮기지 않고 자리만 "[그림 n]" 줄로 남긴다(2026-11-26) */
+const IMAGE_ELEMENTS = new Set(['pic', 'ole', 'container']);
 
 /** 문단 하나 → 글 조각과 표를 나온 순서대로(문단 속 직접 글 조각과 직접 표만) */
 function paragraphPieces(p: Element): Piece[] {
@@ -46,6 +49,10 @@ function paragraphPieces(p: Element): Piece[] {
                 if (buf) out.push({ kind: 'text', text: buf });
                 buf = '';
                 out.push({ kind: 'table', table: c });
+            } else if (IMAGE_ELEMENTS.has(c.localName)) {
+                if (buf) out.push({ kind: 'text', text: buf });
+                buf = '';
+                out.push({ kind: 'image' });
             }
         }
     }
@@ -59,7 +66,9 @@ function subListText(sub: Element | undefined): string {
     return kids(sub, 'p')
         .map((p) =>
             paragraphPieces(p)
-                .map((x) => (x.kind === 'text' ? x.text : tableToRich(x.table).rows.map((r) => r.map((c) => c.text).join(' ')).join(' ')))
+                // 칸 안 그림은 자리 줄을 둘 수 없어 뺀다(2026-11-26)
+                .filter((x) => x.kind !== 'image')
+                .map((x) => (x.kind === 'text' ? x.text : x.kind === 'table' ? tableToRich(x.table).rows.map((r) => r.map((c) => c.text).join(' ')).join(' ') : ''))
                 .join(' '),
         )
         .join('\n')
@@ -128,12 +137,14 @@ export function readHwpx(bytes: Uint8Array): { text: string; tables: RichTable[]
 
     const lines: string[] = [];
     const tables: RichTable[] = [];
+    let images = 0;
     for (const name of order) {
         const doc = new DOMParser().parseFromString(strFromU8(files[name]!), 'application/xml');
         if (doc.getElementsByTagName('parsererror').length) throw new HwpxReadError('HWPX 본문을 읽지 못했습니다. 파일이 손상되었을 수 있습니다.');
         for (const p of kids(doc.documentElement, 'p')) {
             for (const piece of paragraphPieces(p)) {
                 if (piece.kind === 'text') lines.push(...piece.text.split('\n'));
+                else if (piece.kind === 'image') lines.push(imageMarker(images++));
                 else {
                     const t = tableToRich(piece.table);
                     // 우리 내보내기가 표 앞에 쓴 이름표([표 n 제목])는 빼고 제목으로

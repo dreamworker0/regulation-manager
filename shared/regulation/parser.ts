@@ -22,7 +22,7 @@ import { normalizeArticles } from './normalize';
 import { duplicateMainArticleNumbers, validateArticles } from './validate';
 import { RegulationValidationError } from './errors';
 import { buildPaths } from './paths';
-import { attachTables, type AttachIssue } from './importTables';
+import { attachTables, IMAGE_MARK, type AttachIssue } from './importTables';
 
 export const MAX_IMPORT_CHARS = 300_000;
 
@@ -40,6 +40,7 @@ export interface ParseIssue {
         | 'ITEM_UNDER_ARTICLE'
         | 'TABLE_LIKE_TEXT'
         | 'ANNEX_TABLE_NOT_PRESERVED'
+        | 'IMAGE_NOT_IMPORTED'
         | 'DUPLICATE_PATH'
         | 'DUPLICATE_ARTICLE_NUMBER'
         | 'VALIDATION'
@@ -238,6 +239,12 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
         const ln = i + 1;
         if (!l) continue;
         let m: RegExpMatchArray | null;
+
+        // 그림 자리 줄 — 본문에 넣지 않고 어디였는지만 알린다(2026-11-26)
+        if ((m = l.match(IMAGE_MARK))) {
+            warn('IMAGE_NOT_IMPORTED', `그림 ${m[1]}은(는) 가져오지 않습니다. 필요한 그림이면 확정한 뒤 규정 편집에서 보완하세요.`, ln);
+            continue;
+        }
 
         if ((m = l.match(RE.chapter))) {
             chapter = add('장', `제${m[1]}장`, stripParens(m[2]!), '', '', ln);

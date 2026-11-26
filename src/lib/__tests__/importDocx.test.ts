@@ -109,3 +109,18 @@ describe('readDocx — 워드 자동 번호', () => {
         expect(note.ok && note.value.tables).toEqual([{ ...TABLE, rows: TABLE.rows.map((r, i) => r.map((c) => ({ ...c, text: i === 2 && c.text === '2만원' ? '2만원' : c.text }))) }]);
     });
 });
+
+// 2026-11-26 그림은 옮기지 않고 자리만 — 본문 그림은 "[그림 n]" 줄, 표 칸 안 그림은 뺀다
+describe('readDocx — 그림 자리', () => {
+    it('그림만 있는 문단·글 사이 그림은 [그림 n] 줄로, 칸 안 그림은 빠진다', () => {
+        const body =
+            p('제1조(조직) 조직은 다음과 같다.') +
+            `<w:p><w:r><w:drawing><wp:inline/></w:drawing></w:r></w:p>` +
+            `<w:p><w:r><w:t>앞 글</w:t></w:r><w:r><w:pict/></w:r><w:r><w:t>뒤 글</w:t></w:r></w:p>` +
+            p('제2조(서식) 서식은 별지와 같다.') +
+            `<w:tbl><w:tr><w:tc><w:p><w:r><w:t>칸 글</w:t></w:r><w:r><w:drawing/></w:r></w:p></w:tc></w:tr></w:tbl>`;
+        const { text, tables } = readDocx(docx(body.replace('<wp:inline/>', '')));
+        expect(text.split('\n')).toEqual(['제1조(조직) 조직은 다음과 같다.', '[그림 1]', '앞 글', '[그림 2]', '뒤 글', '제2조(서식) 서식은 별지와 같다.', '[표 1] (1행×1열)']);
+        expect(tables[0]!.rows[0]![0]!.text).toBe('칸 글');
+    });
+});

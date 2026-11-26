@@ -6,7 +6,7 @@
  *  - PDF(2026-11-26): 처음엔 브라우저 pdf.js로 글자만 꺼냈으나 띄어쓰기가 빠지고 표가 줄글로 섞여, 같은 PDF에서 띄어쓰기·표를
  *    맞게 읽은 서버 kordoc으로 바꿨다. 그래도 원본 파일보다 어긋날 수 있어 읽은 뒤 늘 경고(notice)를 띄운다.
  */
-import { assembleImport, type RichTable } from '../../shared/regulation';
+import { assembleImport, IMAGE_MARK, reflowPdfText, type RichTable } from '../../shared/regulation';
 import { callFn, errorMessage } from './callables';
 import { fileSizeProblem } from './zipLimits';
 
@@ -18,6 +18,19 @@ export type ImportFileResult =
 /** PDF를 읽은 뒤 늘 보이는 경고 */
 export const PDF_NOTICE =
     'PDF는 글자를 놓은 위치만 담고 있어 원본 파일보다 덜 정확합니다. 줄바꿈·띄어쓰기나 표의 칸 나눔이 원본과 다를 수 있으니 아래 분석 결과와 원본을 꼭 대조하세요. 원본 한글(HWP·HWPX)·워드(DOCX) 파일이 있으면 그 파일이 더 정확합니다.';
+
+/**
+ * 읽은 글에 그림 자리 줄("[그림 n]")이 있으면 알린다(2026-11-26) — 그림은 옮기지 않으므로, 무엇이 빠졌는지 알게.
+ * 분석 결과에도 그림마다 줄 번호와 함께 경고가 나온다(parser IMAGE_NOT_IMPORTED).
+ */
+export function withNotices(r: { text: string; tables: RichTable[] }, isPdf = false): Extract<ImportFileResult, { ok: true }> {
+    const images = r.text.split(/\n/).filter((l) => IMAGE_MARK.test(l)).length;
+    const notes = [
+        isPdf ? PDF_NOTICE : '',
+        images ? `그림 ${images}개는 가져오지 않았습니다(원문 칸의 [그림 n] 줄 자리). 조직도·서식처럼 꼭 필요한 그림이면 확정한 뒤 규정 편집에서 보완하세요.` : '',
+    ].filter(Boolean);
+    return { ok: true, text: r.text, tables: r.tables, ...(notes.length ? { notice: notes.join(' ') } : {}) };
+}
 
 /** 서버가 읽는 옛 한글·PDF 파일 한도(서버 readHwpFile과 같다) */
 export const MAX_HWP_BYTES = 7 * 1024 * 1024;
@@ -49,7 +62,9 @@ export async function readImportFile(f: File, onBusy: (busy: boolean) => void = 
                 r.readAsDataURL(f);
             });
             const res = await callFn<{ file: string }, { items: Parameters<typeof assembleImport>[0] }>('readHwpFile', { file });
-            return { ok: true, ...assembleImport(res.items), ...(isPdf ? { notice: PDF_NOTICE } : {}) };
+            const r = assembleImport(res.items);
+            // PDF는 앞 문단에 붙어 버린 부칙·조 머리를 다시 줄로 나눈다(2026-11-26, shared/regulation/pdfReflow)
+            return withNotices(isPdf ? { ...r, text: reflowPdfText(r.text) } : r, isPdf);
         } catch (e) {
             return { ok: false, tone: 'error', message: errorMessage(e) };
         } finally {
@@ -64,7 +79,7 @@ export async function readImportFile(f: File, onBusy: (busy: boolean) => void = 
             const [{ HwpxReadError, readHwpx }, { DocxReadError, readDocx }] = await Promise.all([import('./importHwpx'), import('./importDocx')]);
             try {
                 const bytes = new Uint8Array(await f.arrayBuffer());
-                return { ok: true, ...(isDocx ? readDocx(bytes) : readHwpx(bytes)) };
+                return withNotices(isDocx ? readDocx(bytes) : readHwpx(bytes));
             } catch (e) {
                 const known = e instanceof HwpxReadError || e instanceof DocxReadError;
                 return { ok: false, tone: 'error', message: known ? (e as Error).message : `${isDocx ? 'DOCX' : 'HWPX'}를 읽지 못했습니다. (${errorMessage(e)})` };

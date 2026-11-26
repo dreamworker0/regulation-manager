@@ -14,6 +14,7 @@ import { Link } from 'react-router-dom';
 import { BookSplitPanel } from '../../../components/regulation/BookSplitPanel';
 import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
+import { fixesFor, type ImportFix } from '../../../lib/importFixes';
 import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
@@ -85,6 +86,32 @@ export default function ImportTab() {
         if (!deferredText.trim()) return null;
         return parseRegulationText(deferredText, { preamble, tables });
     }, [deferredText, preamble, tables]);
+    // 오류 바로 고치기(2026-11-26, lib/importFixes) — 원문 칸만 바꾸고, 고친 직후에는 [되돌리기]를 둔다
+    const issueLines = useMemo(() => deferredText.split('\n'), [deferredText]);
+    const rowById = useMemo(() => new Map((parsed?.rows ?? []).map((a) => [a.id, a])), [parsed]);
+    const [titleEdit, setTitleEdit] = useState<{ k: number; value: string; fix: ImportFix } | null>(null);
+    const [beforeFix, setBeforeFix] = useState<string | null>(null);
+    const [fixedText, setFixedText] = useState<string | null>(null);
+    const [fixMsg, setFixMsg] = useState<string | null>(null);
+    function applyFix(fix: ImportFix, input?: string) {
+        setFixMsg(null);
+        if (analyzing) return;
+        const next = fix.apply(text, input);
+        if (next === null) {
+            setFixMsg(fix.input ? '제목에는 괄호와 줄바꿈을 넣을 수 없습니다.' : '이 줄은 자동으로 고칠 수 없습니다. 원문 칸에서 직접 고치세요.');
+            return;
+        }
+        setBeforeFix(text);
+        setFixedText(next);
+        setTitleEdit(null);
+        setText(next);
+    }
+    function undoFix() {
+        if (beforeFix === null) return;
+        setText(beforeFix);
+        setBeforeFix(null);
+        setFixedText(null);
+    }
     // 규정 여러 개가 한 원문에 들어 있는지(2026-11-26) — 2개 이상이면 나눠 만들기 안내를 띄운다
     const bookParts = useMemo(() => (deferredText.trim() ? splitRegulationBook(deferredText, tables) : []), [deferredText, tables]);
     const textRef = useRef<HTMLTextAreaElement>(null);
@@ -282,7 +309,7 @@ export default function ImportTab() {
                         {analyzing && <span className="text-surface-500 dark:text-surface-400" role="status">분석 중…</span>}
                     </div>
                     {fileNotice && fileNotice.forText === text && (
-                        <Notice tone="warning" title="원본과 꼭 대조하세요">
+                        <Notice tone="warning" title="확인해 주세요">
                             {fileNotice.text}
                             {aiCleanup && ' 줄이 어긋났으면 [AI로 줄 정리]를 눌러 보세요.'}
                         </Notice>
@@ -341,26 +368,80 @@ export default function ImportTab() {
                             </select>
                         </div>
                     )}
+                    {fixedText !== null && fixedText === text && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm" role="status">
+                            <span className="text-surface-600 dark:text-surface-300">원문 칸을 고쳤습니다.</span>
+                            <button type="button" className="btn-secondary btn-sm" onClick={undoFix}>
+                                되돌리기
+                            </button>
+                        </div>
+                    )}
                     {parsed.issues.length > 0 && (
-                        <ul className="mt-3 max-h-60 space-y-1 overflow-y-auto text-sm">
-                            {parsed.issues.map((i, k) => (
-                                <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
-                                    {i.level === 'error' ? '오류' : '경고'}
-                                    {'line' in i && i.line ? (
-                                        <>
-                                            {' '}
-                                            <button type="button" className="font-semibold underline" onClick={() => jumpToLine(i.line!)} title="원문의 이 줄로 이동">
-                                                {i.line}행
-                                            </button>
-                                        </>
-                                    ) : (
-                                        ''
-                                    )}
-                                    : {i.message}
-                                </li>
-                            ))}
+                        <ul className="mt-3 max-h-80 space-y-1.5 overflow-y-auto text-sm">
+                            {parsed.issues.map((i, k) => {
+                                // 고치기 단추(2026-11-26) — 분석이 원문을 따라잡았을 때만(줄 번호가 어긋나지 않게)
+                                const fixes = analyzing ? [] : fixesFor(i, i.articleId ? rowById.get(i.articleId) : undefined, issueLines);
+                                const editing = titleEdit?.k === k ? titleEdit : null;
+                                return (
+                                    <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
+                                        {i.level === 'error' ? '오류' : '경고'}
+                                        {'line' in i && i.line ? (
+                                            <>
+                                                {' '}
+                                                <button type="button" className="font-semibold underline" onClick={() => jumpToLine(i.line!)} title="원문의 이 줄로 이동">
+                                                    {i.line}행
+                                                </button>
+                                            </>
+                                        ) : (
+                                            ''
+                                        )}
+                                        : {i.message}
+                                        {fixes.length > 0 && !editing && (
+                                            <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+                                                {fixes.map((f) => (
+                                                    <button
+                                                        key={f.key}
+                                                        type="button"
+                                                        className="btn-secondary btn-sm"
+                                                        aria-label={`${i.line}행 ${f.label}`}
+                                                        onClick={() => (f.input ? setTitleEdit({ k, value: '', fix: f }) : applyFix(f))}
+                                                    >
+                                                        {f.label}
+                                                    </button>
+                                                ))}
+                                            </span>
+                                        )}
+                                        {editing && (
+                                            <form
+                                                className="mt-1 flex flex-wrap items-center gap-2"
+                                                onSubmit={(e) => {
+                                                    e.preventDefault();
+                                                    applyFix(editing.fix, editing.value);
+                                                }}
+                                            >
+                                                <input
+                                                    className="input w-48 max-w-full"
+                                                    autoFocus
+                                                    aria-label={editing.fix.input!.label}
+                                                    placeholder={editing.fix.input!.placeholder}
+                                                    value={editing.value}
+                                                    maxLength={60}
+                                                    onChange={(e) => setTitleEdit({ ...editing, value: e.target.value })}
+                                                />
+                                                <button className="btn-primary btn-sm" disabled={!editing.value.trim()}>
+                                                    넣기
+                                                </button>
+                                                <button type="button" className="btn-secondary btn-sm" onClick={() => setTitleEdit(null)}>
+                                                    취소
+                                                </button>
+                                            </form>
+                                        )}
+                                    </li>
+                                );
+                            })}
                         </ul>
                     )}
+                    {fixMsg && <p className="mt-2 text-sm text-red-700 dark:text-red-300" role="alert">{fixMsg}</p>}
                     {!parsed.ok && <div className="mt-3"><Notice tone="error">오류를 고친 뒤 다시 분석하세요. 오류가 있으면 반영할 수 없습니다.</Notice></div>}
                     {parsed.ok && (
                         <section className="mt-4 border-t border-surface-200 pt-3 dark:border-surface-700" aria-labelledby="format-check-title">

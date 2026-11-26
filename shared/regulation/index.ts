@@ -24,3 +24,4 @@ export * from './kordocBlocks';
 export * from './formatChecks';
 export * from './abolition';
 export * from './splitBook';
+export * from './pdfReflow';

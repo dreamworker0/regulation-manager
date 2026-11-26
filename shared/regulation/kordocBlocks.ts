@@ -8,6 +8,7 @@
  * RichTable(가려지는 칸을 쓰지 않음)과 같은 모양으로 만든다. 글의 `\$`는 kordoc이 수식과 구분하려 붙인 것이라 `$`로 되돌린다.
  */
 import type { RichCell, RichTable } from './richNote';
+import { imageMarker } from './importTables';
 
 /** kordoc IRBlock 중 쓰는 부분만 */
 export interface KordocBlock {
@@ -46,15 +47,23 @@ export function kordocTable(t: NonNullable<KordocBlock['table']>): RichTable {
     return { caption: unescape(t.caption ?? '').trim(), rows };
 }
 
-/** 블록 → 줄·표 목록(원문 순서). 그림·구분선은 뺀다. 목록은 항목 글을 한 줄씩 */
+/**
+ * 블록 → 줄·표 목록(원문 순서). 구분선은 뺀다. 목록은 항목 글을 한 줄씩.
+ * 그림은 옮기지 않고 자리만 "[그림 n]" 줄로 남긴다(2026-11-26) — 분석기가 줄 번호와 함께 알린다.
+ */
 export function kordocItems(blocks: readonly KordocBlock[]): ImportItem[] {
     const out: ImportItem[] = [];
-    for (const b of blocks) {
-        if (b.type === 'table' && b.table) out.push({ table: kordocTable(b.table) });
-        else if (b.type === 'list') {
-            if (b.text) out.push({ text: unescape(b.text) });
-            out.push(...kordocItems(b.children ?? []));
-        } else if ((b.type === 'paragraph' || b.type === 'heading') && b.text !== undefined) out.push({ text: unescape(b.text) });
-    }
+    let images = 0;
+    const walk = (list: readonly KordocBlock[]) => {
+        for (const b of list) {
+            if (b.type === 'table' && b.table) out.push({ table: kordocTable(b.table) });
+            else if (b.type === 'image') out.push({ text: imageMarker(images++) });
+            else if (b.type === 'list') {
+                if (b.text) out.push({ text: unescape(b.text) });
+                walk(b.children ?? []);
+            } else if ((b.type === 'paragraph' || b.type === 'heading') && b.text !== undefined) out.push({ text: unescape(b.text) });
+        }
+    };
+    walk(blocks);
     return out;
 }
