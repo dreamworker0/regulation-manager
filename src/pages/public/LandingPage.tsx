@@ -346,7 +346,7 @@ export default function LandingPage() {
                     </ul>
                     {/* 처리방침과 같은 내용 — AI를 소개할 때는 이 안내를 함께 둔다 */}
                     <p className="mt-4 rounded-2xl border border-surface-200 dark:border-surface-700 bg-surface-100/60 dark:bg-surface-800/50 p-4 text-sm leading-relaxed text-surface-600 dark:text-surface-300">
-                        AI 기능은 기관관리자가 설정에서 켠 경우에 쓸 수 있습니다. 질문과 관련 규정 조문은 답을 만들기 위해 Google Gemini로 전송되며
+                        AI 기능은 기관관리자가 설정에서 켠 경우에 쓸 수 있습니다. 질문과 관련 규정 조문은 답을 만들기 위해 Google Gemini(일부 기능은 서비스 운영자가 정하면 Anthropic Claude)로 전송되며
                         저장하지 않습니다. AI의 답·요약·법령 대조는 참고용이므로 근거 원문과 담당자 검토가 필요하고, 법령 대조 결과는 법률 자문이 아닙니다.
                     </p>
                 </section>

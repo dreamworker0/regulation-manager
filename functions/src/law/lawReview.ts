@@ -11,7 +11,7 @@
  *   (2026-11-15 따로 있던 '인용 법령 확인'(checkRegulationLaws)을 이 점검에 합쳤다).
  * - 법률 자문이 아니다 — 화면에 '검토 참고용'으로 밝히고, 판단은 담당자가 법령 원문으로 한다.
  * - 기관 기능 토글(features.lawReview, 기본 꺼짐), 그 규정의 편집자·기관관리자만(검토 업무라서).
- * - 규정 조문이 Google Gemini로 전송된다(저장하지 않음). 법제처에는 법령 이름·조문 번호만 보낸다.
+ * - 규정 조문이 Anthropic Claude(기본, 2026-12-01 — 실패하거나 시스템관리자가 AI 설정에서 Gemini로 바꾸면 Google Gemini)로 전송된다(저장하지 않음). 법제처에는 법령 이름·조문 번호만 보낸다.
  * - 모델: gemini-4-hydrogen, 생각 수준 낮음(2026-11-15 시험 — 일부러 틀린 15곳·애매한 조항을 모두 맞게 보고 잘못 짚은 곳이 없었으며
  *   17~21초. 생각 수준 '높음'은 오히려 괜한 지적이 생겼다). 이 모델이 실패하면 기본 모델(flash-lite)로 한 번 더 시도한다.
  * - 서버 기록에는 내용 없는 요약만 남긴다(쓴 모델, 수준·규정 조문 번호·법령 조문) — reviewLogSummary.
@@ -21,8 +21,11 @@
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
-import { GEMINI_API_KEY, LAW_OC } from "../core/params";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, LAW_OC } from "../core/params";
 import { generateAiContent } from "../core/gemini";
+import { generateClaudeContent, objSchema, STR, STR_LIST, tryClaude, type ClaudeCall } from "../core/claude";
+import { getAiProvider } from "../core/aiSettings";
+import type { AiProvider } from "../../../shared/ai/providers";
 import { ThinkingLevel } from "@google/genai";
 import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
@@ -225,16 +228,50 @@ export function parseReview(text: string, items: readonly CorpusItem[], laws: re
 export const FALLBACK_MODEL = "default";
 
 /**
- * 점검용 AI 호출 — 점검 모델로 부르고, 실패하면(모델 중단·한도 등) 기본 모델로 한 번 더.
- * used를 넘기면 실제로 답한 모델을 적어 둔다(기록용: REVIEW_MODEL 또는 FALLBACK_MODEL).
+ * Claude로 쓰는 모델 — 기본값이며 시스템관리자가 AI 설정에서 Gemini로 바꿀 수 있다(2026-12-01 평가 scripts/eval-law.mjs — 짚을 곳 7·법과 맞는 곳 7인 규정을 3번씩:
+ * Opus 5.5 low 7/7·괜한 지적 0·평균 14초로 hydrogen과 같음. Sonnet 5.5는 육아휴직을 놓치고 규정에 안 적힌 것을 짚어 쓰지 않는다).
+ * 두 단계(법령 고르기·비교)마다 30초 안에 답이 없으면 Gemini(hydrogen)로 넘어간다 — 둘 다 넘어가도 함수 시간(180초) 안에 끝나게.
  */
-export async function reviewAi(prompt: string, gen: typeof generateAiContent = generateAiContent, used?: string[]): Promise<string> {
+const REVIEW_CLAUDE_BASE = { model: "claude-opus-5-5", effort: "low", timeoutMs: 30_000 } as const;
+export const LAW_SUGGEST_CLAUDE: ClaudeCall = {
+    ...REVIEW_CLAUDE_BASE,
+    schema: objSchema({ refs: { type: "array", items: objSchema({ law: STR, article: STR, items: STR_LIST }) } }),
+};
+export const LAW_REVIEW_CLAUDE: ClaudeCall = {
+    ...REVIEW_CLAUDE_BASE,
+    schema: objSchema({
+        findings: {
+            type: "array",
+            items: objSchema({ level: { type: "string", enum: ["conflict", "check"] }, items: STR_LIST, law: STR, regulation: STR, lawRule: STR, reason: STR }),
+        },
+    }),
+};
+
+/**
+ * 점검용 AI 호출 — 점검 모델로 부르고, 실패하면(모델 중단·한도 등) 기본 모델로 한 번 더.
+ * used를 넘기면 실제로 답한 모델을 적어 둔다(기록용: REVIEW_MODEL 또는 FALLBACK_MODEL, Claude면 그 모델 이름).
+ * 두 지시문(buildSuggestPrompt·buildReviewPrompt)을 모두 받으므로, Claude 답 모양은 지시문의 출력 형식("findings")으로 고른다.
+ * provider가 claude면 Claude 먼저 → 실패하면 hydrogen 한 번(2026-12-01).
+ */
+export async function reviewAi(
+    prompt: string,
+    gen: typeof generateAiContent = generateAiContent,
+    used?: string[],
+    provider: AiProvider = "gemini",
+    claude: typeof generateClaudeContent = generateClaudeContent,
+): Promise<string> {
+    if (provider === "claude") {
+        const call = prompt.includes('"findings"') ? LAW_REVIEW_CLAUDE : LAW_SUGGEST_CLAUDE;
+        const text = await tryClaude("reviewRegulationLaws", prompt, call, used, claude);
+        if (text !== null) return text;
+    }
     const config = { responseMimeType: "application/json", temperature: 0.1 };
     try {
         const text = await gen(prompt, undefined, REVIEW_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } });
         used?.push(REVIEW_MODEL);
         return text;
     } catch (err) {
+        if (provider === "claude") throw err;
         log("WARNING", "reviewRegulationLaws", "점검 모델 실패 — 기본 모델로 다시 시도", { model: REVIEW_MODEL, error: (err as Error).message });
         const text = await gen(prompt, undefined, undefined, config);
         used?.push(FALLBACK_MODEL);
@@ -350,7 +387,7 @@ export async function reviewLaws(rows: readonly Article[], deps: ReviewDeps, app
 }
 
 export const reviewRegulationLaws = onCall(
-    { memory: "512MiB", timeoutSeconds: 180, enforceAppCheck: ENFORCE_APP_CHECK, secrets: [LAW_OC, GEMINI_API_KEY] },
+    { memory: "512MiB", timeoutSeconds: 180, enforceAppCheck: ENFORCE_APP_CHECK, secrets: [LAW_OC, GEMINI_API_KEY, ANTHROPIC_API_KEY] },
     wrapCallableHandler("reviewRegulationLaws", {}, async (request: CallableRequest<{ orgId?: unknown; regId?: unknown; date?: unknown; source?: unknown }>) => {
         const actor = actorOf(request);
         const orgId = typeof request.data?.orgId === "string" ? request.data.orgId : "";
@@ -386,9 +423,10 @@ export const reviewRegulationLaws = onCall(
         const basis = fromDraft ? { date, correctionSeq: 0, draftHash: reg.draftHash } : { date, correctionSeq: reg.correctionSeq ?? 0 };
         if (!cur) return { ...basis, version: null, findings: [], checked: [], notFound: [], unavailable: [], partial: false };
         const used: string[] = [];
+        const provider = await getAiProvider("lawReview");
         try {
             const r = await reviewLaws(cur.rows, {
-                ai: (prompt) => reviewAi(prompt, undefined, used),
+                ai: (prompt) => reviewAi(prompt, undefined, used, provider),
                 search: (name) => cached(`search:${lawKey(name)}`, () => searchLaw(name, oc)),
                 article: (mst, jo, branch) => cached(`article:${mst}:${jo}:${branch}`, () => getLawArticle(mst, jo, branch, oc)),
             }, cur.approved);

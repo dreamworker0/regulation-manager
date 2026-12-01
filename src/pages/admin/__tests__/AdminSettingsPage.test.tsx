@@ -2,7 +2,8 @@
 /**
  * 설정 화면 정리 (2026-11-15)
  *  - 구역 4개(기관 · 기능 사용 · 내 계정 · 서비스 해지), 기관 ID·상태는 기관 정보 안에
- *  - 기능은 한 줄 요약 + [자세히] — AI 기능 요약에는 'Google Gemini로 전송되며 저장하지 않습니다'가 늘 보여야 한다(처리방침 안내와 같게)
+ *  - 기능은 한 줄 요약 + [자세히] — AI 기능 요약에는 '…로 전송되며 저장하지 않습니다'가 늘 보여야 한다(처리방침 안내와 같게).
+ *    상의·개정 요약·법령 점검은 'Google Gemini 또는 Anthropic Claude로'(2026-12-01 시스템관리자 AI 설정)
  *  - 켬·끔 상태를 글로도 보인다
  */
 import { cleanup, render, screen } from '@testing-library/react';
@@ -42,7 +43,7 @@ describe('AdminSettingsPage', () => {
         expect(toggles).toHaveLength(5); // 2026-11-15 AI와 상의 추가
         for (const t of toggles) {
             const label = t.closest('label')!;
-            expect(label.textContent).toMatch(/Google Gemini로 전송되며 저장하지 않습니다/);
+            expect(label.textContent).toMatch(/(Google Gemini|Anthropic Claude)로 전송되며 저장하지 않습니다/);
             // 접어 둔 자세한 설명이 있다
             expect(t.closest('div')!.querySelector('details summary')?.textContent).toBe('자세히');
         }

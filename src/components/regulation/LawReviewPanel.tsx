@@ -355,7 +355,7 @@ export function LawReviewPanel({
                     {result.partial && <p className={`text-xs ${muted}`}>규정이 길어 앞부분만 점검했습니다.</p>}
                     <p className={`text-xs ${muted}`}>
                         AI가 법령 조문 원문만 놓고 비교한 결과로, 놓치거나 잘못 짚을 수 있습니다. 법의 예외, 시행령·고시, 기관 규모에 따라 달라질 수 있으며 법률
-                        자문이 아닙니다. 판단은 법령 원문과 담당자(필요하면 노무사·변호사) 검토로 하세요. 규정 조문은 Google Gemini로 전송되며 저장하지 않습니다.
+                        자문이 아닙니다. 판단은 법령 원문과 담당자(필요하면 노무사·변호사) 검토로 하세요. 규정 조문은 Google Gemini 또는 Anthropic Claude로 전송되며 저장하지 않습니다.
                     </p>
                 </div>
             )}

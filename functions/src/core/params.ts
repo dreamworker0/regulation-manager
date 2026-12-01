@@ -30,6 +30,14 @@ export const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
  */
 export const LAW_OC = defineSecret("LAW_OC");
 
+/**
+ * Anthropic Claude API 키 — 상의·개정 요약·법령 점검의 기본 AI(core/claude, 2026-12-01). 시스템관리자가 AI 설정에서 기능마다 Gemini로 바꿀 수 있다.
+ * 회사 Claude 계정의 API 크레딧으로 써서, 키가 없거나 크레딧이 떨어지면 Gemini로 넘어간다.
+ * 이 키를 쓸 수 있는 함수: consultDraft·draftRevisionSummary·reviewRegulationLaws·apiHealthCheck.
+ * 운영자가 `firebase functions:secrets:set ANTHROPIC_API_KEY`로 직접 넣는다(채팅·저장소에 두지 않음).
+ */
+export const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
+
 /** Gmail SMTP 앱 비밀번호 — core/mailer 사용 함수 전부 */
 export const GMAIL_APP_PASSWORD = defineSecret("GMAIL_APP_PASSWORD");
 

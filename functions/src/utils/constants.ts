@@ -25,6 +25,7 @@ export const DEFAULT_RATE_LIMITS = {
     sendFeedbackReply: { max: 60, windowSec: 3600 },         // 의견 답변 메일
     sendBroadcastNotice: { max: 30, windowSec: 3600 },       // 전체 공지 (대상 확인 포함)
     apiHealthCheck: { max: 60, windowSec: 3600 },            // 헬스 체크 — 외부 서비스를 두드린다
+    setAiSettings: { max: 30, windowSec: 3600 },             // AI 공급자 설정(2026-12-01)
     // 기관관리자 설정
     withdrawOrganization: { max: 5, windowSec: 3600 },       // 서비스 해지
 } as const;

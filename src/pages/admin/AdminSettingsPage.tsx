@@ -399,14 +399,14 @@ export default function AdminSettingsPage() {
                             field="lawReview"
                             initial={org.features?.lawReview === true}
                             title="법령 대조 점검 (AI)"
-                            summary="규정을 관련 법령의 현행 조문과 비교해 어긋날 수 있는 곳을 짚습니다(편집자·기관관리자). 규정 조문이 Google Gemini로 전송되며 저장하지 않습니다. 참고용입니다."
+                            summary="규정을 관련 법령의 현행 조문과 비교해 어긋날 수 있는 곳을 짚습니다(편집자·기관관리자). 규정 조문이 Google Gemini 또는 Anthropic Claude로 전송되며 저장하지 않습니다. 참고용입니다."
                             onText="법령 대조 점검을 켰습니다. 규정 보기의 [법령 대조]에서 쓸 수 있습니다(편집자·기관관리자)."
                             offText="법령 대조 점검을 껐습니다."
                             setFlash={setFlash}
                         >
                             규정 보기에 [법령 대조] 버튼이 생깁니다. 법령 이름을 적지 않은 조항도 AI가 관련 법령 조문을 찾고, 법제처의 현행 조문과 비교해 법
                             기준에 어긋날 수 있는 곳을 짚어 줍니다. 결과는 본문 조문 옆에도 표시됩니다. 규정에 적힌 「법령」 제N조가 현행 법령에 없거나 규정 승인
-                            뒤 개정된 경우도 알려 줍니다. 규정의 편집자와 기관관리자만 쓸 수 있으며, 누르면 규정 조문이 Google Gemini로 전송되고 저장하지
+                            뒤 개정된 경우도 알려 줍니다. 규정의 편집자와 기관관리자만 쓸 수 있으며, 누르면 규정 조문이 Google Gemini 또는 Anthropic Claude로 전송되고 저장하지
                             않습니다(법제처에는 법령 이름과 조문 번호만 보냅니다). 결과는 검토 참고용이며 법률 자문이 아닙니다.
                         </FeatureToggle>
                         <FeatureToggle
@@ -428,13 +428,13 @@ export default function AdminSettingsPage() {
                             field="aiRevisionSummary"
                             initial={org.features?.aiRevisionSummary === true}
                             title="AI 개정 요약 초안"
-                            summary="검토·확정과 신구대비에서 개정 사유·주요 개정 내용 초안을 써 줍니다. 바뀐 조문이 Google Gemini로 전송되며 저장하지 않습니다."
+                            summary="검토·확정과 신구대비에서 개정 사유·주요 개정 내용 초안을 써 줍니다. 바뀐 조문이 Google Gemini 또는 Anthropic Claude로 전송되며 저장하지 않습니다."
                             onText="AI 개정 요약 초안을 켰습니다. 검토·확정과 신구대비에서 [AI로 초안 쓰기]를 쓸 수 있습니다."
                             offText="AI 개정 요약 초안을 껐습니다."
                             setFlash={setFlash}
                         >
                             검토·확정과 신구대비 화면에 [AI로 초안 쓰기]가 생겨, 바뀐 조문을 보고 &lsquo;개정 사유&rsquo;와 &lsquo;주요 개정 내용&rsquo; 초안을
-                            써 줍니다. 누르면 바뀐 조문 부분이 Google Gemini로 전송되며 저장하지 않습니다. 초안은 담당자가 확인해 고쳐 쓰세요.
+                            써 줍니다. 누르면 바뀐 조문 부분이 Google Gemini 또는 Anthropic Claude로 전송되며 저장하지 않습니다. 초안은 담당자가 확인해 고쳐 쓰세요.
                         </FeatureToggle>
                         <FeatureToggle
                             orgId={orgId}
@@ -454,14 +454,14 @@ export default function AdminSettingsPage() {
                             field="aiDraftConsult"
                             initial={org.features?.aiDraftConsult === true}
                             title="AI와 상의"
-                            summary="편집 화면에서 작업 초안을 두고 AI에게 빠진 조항·모호한 표현을 묻고 제안을 받습니다. 초안 조문과 질문이 Google Gemini로 전송되며 저장하지 않습니다."
+                            summary="편집 화면에서 작업 초안을 두고 AI에게 빠진 조항·모호한 표현을 묻고 제안을 받습니다. 초안 조문과 질문이 Google Gemini 또는 Anthropic Claude로 전송되며 저장하지 않습니다."
                             onText="AI와 상의를 켰습니다. 규정 편집 화면의 [AI와 상의]에서 쓸 수 있습니다."
                             offText="AI와 상의를 껐습니다."
                             setFlash={setFlash}
                         >
                             규정 편집 화면에 [AI와 상의]가 생겨, 작업 초안을 두고 &ldquo;빠진 조항이 있나요?&rdquo;처럼 물으면 AI가 초안 조문을 근거로 답하고
                             조문 고치기·새 조 추가를 제안합니다. 제안은 담당자가 [초안에 넣기]를 눌러야 초안에 들어가며, 확정 전까지 공식 규정은 바뀌지 않습니다.
-                            법령과 맞는지는 AI 기억으로 답하지 않고 법령 대조 점검(법제처 원문 비교)으로 안내합니다. 초안 조문과 질문이 Google Gemini로 전송되고
+                            법령과 맞는지는 AI 기억으로 답하지 않고 법령 대조 점검(법제처 원문 비교)으로 안내합니다. 초안 조문과 질문이 Google Gemini 또는 Anthropic Claude로 전송되고
                             저장하지 않습니다. AI 답은 참고용입니다.
                         </FeatureToggle>
                         {isGoogleDocsExportEnabled() && (

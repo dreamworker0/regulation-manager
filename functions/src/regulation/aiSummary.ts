@@ -4,7 +4,7 @@
  *
  * - 바꾸는 것은 없다. 돌려준 글은 화면이 입력 칸에 넣어 주는 초안일 뿐이고, 확정은 담당자가 한다.
  * - 기관 기능 토글(설정 › 기능 사용 › features.aiRevisionSummary, 기본 꺼짐)이 켜진 기관의 편집 권한자만 부른다.
- *   규정 원문(바뀐 조문 부분)이 Google Gemini로 전송되기 때문이다. 결과는 저장하지 않는다.
+ *   규정 원문(바뀐 조문 부분)이 Anthropic Claude(기본, 2026-12-01 — 실패하거나 시스템관리자가 AI 설정에서 Gemini로 바꾸면 Google Gemini)로 전송되기 때문이다. 결과는 저장하지 않는다.
  * - 보내는 내용은 신구대비 화면과 같은 비교 결과(조문 묶음별 현행·개정안 줄)다. 길면 바뀐 줄만, 묶음 수도 자른다.
  * - 모델(2026-11-16 평가 scripts/eval-ai.mjs --suite summary, 3문제×3번): gemini-4-hydrogen 생각 수준 낮음, 실패하면 기본 모델로 한 번 더.
  *   기본 flash-lite는 바뀐 조문·숫자는 맞게 썼지만 개정 사유에 자료에 없는 목적('근무 환경 개선을 위해 … 복지 혜택을 확대')을
@@ -14,8 +14,11 @@ import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/
 import { ThinkingLevel } from "@google/genai";
 import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
-import { GEMINI_API_KEY } from "../core/params";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY } from "../core/params";
 import { generateAiContent } from "../core/gemini";
+import { generateClaudeContent, objSchema, STR, STR_LIST, tryClaude, type ClaudeCall } from "../core/claude";
+import { getAiProvider } from "../core/aiSettings";
+import type { AiProvider } from "../../../shared/ai/providers";
 import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, requireEditor } from "./access";
@@ -31,14 +34,39 @@ export const POINTS_MAX = 30;
 export const SUMMARY_MODEL = "gemini-4-hydrogen";
 const SUMMARY_TIMEOUT_MS = 25_000;
 
-/** 요약 모델로 부르고, 실패하면(모델 중단·한도·시간 초과) 기본 모델로 한 번 더. models에 실제로 답한 모델을 적는다 */
-export async function summaryAi(prompt: string, gen: typeof generateAiContent = generateAiContent, models?: string[]): Promise<string> {
+/**
+ * Claude로 쓰는 모델 — 기본값이며 시스템관리자가 AI 설정에서 Gemini로 바꿀 수 있다(2026-12-01 평가 — Sonnet 5.5 low: 숫자·조문 9/9 정확, 평균 2.5초).
+ * 25초 안에 답이 없으면 Gemini(hydrogen)로 넘어간다 — 둘을 합쳐 함수 시간(60초) 안에 끝나게.
+ */
+export const SUMMARY_CLAUDE: ClaudeCall = {
+    model: "claude-sonnet-5-5",
+    effort: "low",
+    schema: objSchema({ reason: STR, points: STR_LIST }),
+    timeoutMs: 25_000,
+};
+
+/**
+ * 요약 모델로 부르고, 실패하면(모델 중단·한도·시간 초과) 기본 모델로 한 번 더. models에 실제로 답한 모델을 적는다.
+ * provider가 claude면 Claude 먼저 → 실패하면 hydrogen 한 번(2026-12-01 — 세 번 시도하면 함수 시간을 넘는다).
+ */
+export async function summaryAi(
+    prompt: string,
+    gen: typeof generateAiContent = generateAiContent,
+    models?: string[],
+    provider: AiProvider = "gemini",
+    claude: typeof generateClaudeContent = generateClaudeContent,
+): Promise<string> {
+    if (provider === "claude") {
+        const text = await tryClaude("draftRevisionSummary", prompt, SUMMARY_CLAUDE, models, claude);
+        if (text !== null) return text;
+    }
     const config = { responseMimeType: "application/json", temperature: 0.2 };
     try {
         const text = await gen(prompt, undefined, SUMMARY_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }, SUMMARY_TIMEOUT_MS);
         models?.push(SUMMARY_MODEL);
         return text;
     } catch (err) {
+        if (provider === "claude") throw err;
         log("WARNING", "draftRevisionSummary", "요약 모델 실패 — 기본 모델로 다시 시도", { model: SUMMARY_MODEL, error: (err as Error).message });
         const text = await gen(prompt, undefined, undefined, config, SUMMARY_TIMEOUT_MS);
         models?.push("default");
@@ -114,7 +142,7 @@ const str = (v: unknown, name: string): string => {
 };
 
 export const draftRevisionSummary = onCall(
-    { memory: "512MiB", timeoutSeconds: 60, enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GEMINI_API_KEY] },
+    { memory: "512MiB", timeoutSeconds: 60, enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GEMINI_API_KEY, ANTHROPIC_API_KEY] },
     wrapCallableHandler("draftRevisionSummary", {}, async (request: CallableRequest<{ orgId?: unknown; regId?: unknown }>) => {
         const actor = actorOf(request);
         const orgId = str(request.data?.orgId, "orgId");
@@ -143,7 +171,7 @@ export const draftRevisionSummary = onCall(
         let text: string;
         const models: string[] = [];
         try {
-            text = await summaryAi(buildSummaryPrompt(reg.name, changes, omitted), undefined, models);
+            text = await summaryAi(buildSummaryPrompt(reg.name, changes, omitted), undefined, models, await getAiProvider("summary"));
         } catch (err) {
             log("ERROR", "draftRevisionSummary", "AI 요약 실패", { orgId, regId, error: (err as Error).message });
             throw new HttpsError("internal", "AI가 지금 초안을 쓰지 못했습니다. 잠시 후 다시 시도해 주세요.");

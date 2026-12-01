@@ -19,6 +19,7 @@ export { setSuperAdmin } from "../handlers/callable/setSuperAdmin";
 
 // ── 헬스 체크 ──
 export { apiHealthCheck } from "../handlers/callable/apiHealthCheck";
+export { setAiSettings } from "../handlers/callable/setAiSettings";
 
 // ── 전체 공지 ──
 export { sendBroadcastNotice } from "../handlers/callable/sendBroadcastNotice";

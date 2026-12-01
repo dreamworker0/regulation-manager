@@ -9,7 +9,7 @@
  *   조문 모양 규칙(validateArticleShape)을 지키는지. 어긋난 제안은 버린다.
  * - 법령과 맞는지는 AI 기억으로 답하지 않게 한다 — 그런 질문이면 law=true로 표시하고, 화면이 법령 대조 점검(법제처 원문 비교)으로 안내한다.
  * - 기관 기능 토글(설정 › 기능 사용 › features.aiDraftConsult, 기본 꺼짐), 그 규정의 편집자·기관관리자만.
- *   초안 조문과 질문이 Google Gemini로 전송되며 저장하지 않는다. 서버 기록에는 내용 없는 요약만 남긴다.
+ *   초안 조문과 질문이 Anthropic Claude(기본, 2026-12-01 — 실패하거나 시스템관리자가 AI 설정에서 Gemini로 바꾸면 Google Gemini)로 전송되며 저장하지 않는다. 서버 기록에는 내용 없는 요약만 남긴다.
  * - 모델(2026-11-15 평가 scripts/eval-consult.mjs — 6문제×3번): gemini-4-hydrogen 생각 수준 낮음. 기본 flash-lite는 새 조를 장 밖(맨 위)에
  *   두고(자리 문제 3/3), 법령 질문에 법 조문 번호·기준을 기억으로 단정했다(3/3). hydrogen은 둘 다 지켰고 평균 6.2초(flash-lite 2.1초).
  *   hydrogen이 실패하면 기본 모델로 한 번 더(법령 대조 점검과 같은 방식). 두 번 합쳐 함수 시간(90초) 안에 끝나게 한 번에 40초로 끊는다.
@@ -20,8 +20,11 @@ import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/
 import { ThinkingLevel } from "@google/genai";
 import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
-import { GEMINI_API_KEY } from "../core/params";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY } from "../core/params";
 import { generateAiContent } from "../core/gemini";
+import { generateClaudeContent, objSchema, STR, STR_LIST, tryClaude, type ClaudeCall } from "../core/claude";
+import { getAiProvider } from "../core/aiSettings";
+import type { AiProvider } from "../../../shared/ai/providers";
 import { checkRateLimitByUid, checkGlobalBudget } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { cleanHistory, formatAnswer } from "../handlers/callable/askHelp";
@@ -250,14 +253,61 @@ export function parseConsult(text: string, corpus: readonly CorpusItem[], rows: 
     };
 }
 
-/** 상의 모델로 부르고, 실패하면(모델 중단·한도·시간 초과) 기본 모델로 한 번 더. used에 실제로 답한 모델을 적는다 */
-export async function consultAi(prompt: string, gen: typeof generateAiContent = generateAiContent, used?: string[]): Promise<string> {
+/**
+ * Claude로 쓰는 모델 — 기본값이며 시스템관리자가 AI 설정에서 Gemini로 바꿀 수 있다(2026-12-01 평가 scripts/eval-consult.mjs — Sonnet 5.5 low:
+ * 형식 16/18·충실도 9/12로 hydrogen과 비슷, 평균 6~11초). 답 모양은 지시문 규칙 3의 두 모양(고치기·새로 넣기)을 칸까지 고정한다 —
+ * 칸을 '선택'으로 두면 번호·본문을 빼고 내서 parseConsult가 모두 버렸다. 35초 안에 답이 없으면 Gemini(hydrogen)로 넘어간다.
+ */
+export const CONSULT_CLAUDE: ClaudeCall = {
+    model: "claude-sonnet-5-5",
+    effort: "low",
+    schema: objSchema({
+        answer: STR,
+        cites: STR_LIST,
+        suggestions: {
+            type: "array",
+            items: {
+                anyOf: [
+                    objSchema({ action: { type: "string", const: "modify" }, target: STR, title: STR, body: STR, reason: STR }),
+                    objSchema({
+                        action: { type: "string", const: "add" },
+                        parent: STR,
+                        type: { type: "string", enum: [...ADDABLE] },
+                        number: STR,
+                        title: STR,
+                        body: STR,
+                        reason: STR,
+                    }),
+                ],
+            },
+        },
+        law: { type: "boolean" },
+    }),
+    timeoutMs: 35_000,
+};
+
+/**
+ * 상의 모델로 부르고, 실패하면(모델 중단·한도·시간 초과) 기본 모델로 한 번 더. used에 실제로 답한 모델을 적는다.
+ * provider가 claude면 Claude 먼저 → 실패하면 hydrogen 한 번(2026-12-01 — 세 번 시도하면 함수 시간 90초를 넘는다).
+ */
+export async function consultAi(
+    prompt: string,
+    gen: typeof generateAiContent = generateAiContent,
+    used?: string[],
+    provider: AiProvider = "gemini",
+    claude: typeof generateClaudeContent = generateClaudeContent,
+): Promise<string> {
+    if (provider === "claude") {
+        const text = await tryClaude("consultDraft", prompt, CONSULT_CLAUDE, used, claude);
+        if (text !== null) return text;
+    }
     const config = { responseMimeType: "application/json", temperature: 0.3 };
     try {
         const text = await gen(prompt, undefined, CONSULT_MODEL, { ...config, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }, CONSULT_TIMEOUT_MS);
         used?.push(CONSULT_MODEL);
         return text;
     } catch (err) {
+        if (provider === "claude") throw err;
         log("WARNING", "consultDraft", "상의 모델 실패 — 기본 모델로 다시 시도", { model: CONSULT_MODEL, error: (err as Error).message });
         const text = await gen(prompt, undefined, undefined, config, CONSULT_TIMEOUT_MS);
         used?.push("default");
@@ -266,7 +316,7 @@ export async function consultAi(prompt: string, gen: typeof generateAiContent = 
 }
 
 export const consultDraft = onCall(
-    { memory: "512MiB", timeoutSeconds: 90, enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GEMINI_API_KEY] },
+    { memory: "512MiB", timeoutSeconds: 90, enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GEMINI_API_KEY, ANTHROPIC_API_KEY] },
     wrapCallableHandler("consultDraft", {}, async (request: CallableRequest<{ orgId?: unknown; regId?: unknown; question?: unknown; history?: unknown; mode?: unknown }>) => {
         const actor = actorOf(request);
         const orgId = typeof request.data?.orgId === "string" ? request.data.orgId : "";
@@ -301,7 +351,7 @@ export const consultDraft = onCall(
         let text: string;
         const used: string[] = [];
         try {
-            text = await consultAi(buildConsultPrompt({ orgName: String(org.get("name") ?? ""), regName: reg.name, hasCommit: !!reg.headCommitId, corpus: items, question, history, partial, mode }), undefined, used);
+            text = await consultAi(buildConsultPrompt({ orgName: String(org.get("name") ?? ""), regName: reg.name, hasCommit: !!reg.headCommitId, corpus: items, question, history, partial, mode }), undefined, used, await getAiProvider("consult"));
         } catch (err) {
             log("ERROR", "consultDraft", "AI와 상의 실패", { orgId, regId, error: (err as Error).message });
             throw new HttpsError("internal", "지금 답하지 못했습니다. 잠시 후 다시 시도해 주세요.");

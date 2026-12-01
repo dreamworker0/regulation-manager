@@ -1,14 +1,14 @@
 /**
  * apiHealthCheck — 헬스 체크 화면 (차량운행일지에서 이식)
  *
- * 외부 서비스(Gemini·Discord·알림톡 프록시·Gmail SMTP)와 내부 서비스(Firestore·Auth·Storage),
+ * 외부 서비스(Gemini·Claude(2026-12-01)·Discord·알림톡 프록시·Gmail SMTP)와 내부 서비스(Firestore·Auth·Storage),
  * 스케줄러 heartbeat를 한 번에 점검한다. 차량 전용 항목(TMAP·공휴일 API·캘린더 동기화)은 뺐다.
  * 설정값이 없는 외부 서비스는 오류가 아니라 "미설정"으로 보여 준다(선택 기능이라서).
  */
 import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { auth, db, storage } from "../../core/firebase";
-import { GEMINI_API_KEY, GMAIL_APP_PASSWORD } from "../../core/params";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, GMAIL_APP_PASSWORD } from "../../core/params";
 import { discordWebhookUrl } from "../../core/discord";
 import { createGmailTransporter, isGmailConfigured } from "../../core/mailer";
 import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
@@ -44,6 +44,17 @@ async function pingGemini() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
+/** Claude — 모델 목록 조회(토큰 비용 없음). 크레딧이 떨어져도 목록은 보일 수 있어, 실제 답은 AI 기능 기록(Claude 실패)으로 본다 */
+async function pingClaude() {
+    const key = ANTHROPIC_API_KEY.value();
+    if (!key) throw new NotConfigured("ANTHROPIC_API_KEY 미설정");
+    const res = await fetch("https://api.anthropic.com/v1/models?limit=1", {
+        headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+        signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+}
+
 async function pingDiscord() {
     const url = discordWebhookUrl.value();
     if (!url) throw new NotConfigured("DISCORD_WEBHOOK_URL 미설정");
@@ -71,14 +82,15 @@ async function pingGmail() {
 }
 
 export const apiHealthCheck = onCall(
-    { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GEMINI_API_KEY, GMAIL_APP_PASSWORD], timeoutSeconds: 60 },
+    { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GEMINI_API_KEY, ANTHROPIC_API_KEY, GMAIL_APP_PASSWORD], timeoutSeconds: 60 },
     wrapHandler("apiHealthCheck", async (request: CallableRequest) => {
         requireSuperAdmin(request);
         await checkRateLimitByUid("apiHealthCheck", request.auth.uid, RATE_LIMITS.apiHealthCheck.max, RATE_LIMITS.apiHealthCheck.windowSec);
 
         const [external, internal, schedulerDocs] = await Promise.all([
             Promise.all([
-                ping("gemini", "Gemini AI (서류 판독)", pingGemini),
+                ping("gemini", "Gemini AI (서류 판독·AI 기능)", pingGemini),
+                ping("claude", "Claude AI (AI 설정에서 고른 기능)", pingClaude),
                 ping("gmail", "Gmail 발송", pingGmail),
                 ping("alimtalk", "알림톡 (Cafe24 프록시)", pingAlimtalk),
                 ping("discord", "Discord 알림", pingDiscord),

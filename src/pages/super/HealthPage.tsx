@@ -1,10 +1,12 @@
 /**
  * 헬스 체크 — 외부·내부 서비스와 스케줄러 상태 (차량운행일지 ApiHealthPage에서 이식)
  * 화면에 들어오면 바로 점검하고, [다시 점검]으로 다시 돌린다. 판정은 apiHealthCheck 콜러블이 한다.
+ * 2026-12-01: 맨 아래에 AI 사용 설정(기능별 Gemini·Claude)을 둔다 — AI 점검 결과를 보고 그 자리에서 바꿀 수 있게.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { callFn, errorMessage } from '../../lib/callables';
 import { Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
+import AiSettingsCard from '../../components/super/AiSettingsCard';
 
 type Status = 'ok' | 'degraded' | 'error' | 'unconfigured';
 
@@ -140,6 +142,9 @@ export default function HealthPage() {
                     </section>
                 </div>
             )}
+            <div className="mt-6">
+                <AiSettingsCard />
+            </div>
         </div>
     );
 }

@@ -36,6 +36,12 @@ gcloud secrets list --project=regulation-socialprism --format="value(name)"
 
 값을 바꿔야 할 때: `gcloud secrets versions add <이름> --project=regulation-socialprism --data-file=-`
 
+이 프로젝트에만 있는 시크릿(운영자가 `firebase functions:secrets:set <이름> --project regulation-socialprism`로 직접 넣는다):
+
+- `LAW_OC` — 법제처 OPEN API 인증키(법령 대조 점검)
+- `ANTHROPIC_API_KEY` — Claude API 키(2026-12-01). AI와 상의·AI 개정 요약 초안·법령 대조 점검의 기본 AI다(시스템관리자 › 헬스 체크 › AI 사용 설정에서 기능마다 Gemini로 바꿀 수 있다).
+  키가 없거나 크레딧이 떨어지면 그 기능은 Gemini로 넘어간다. 키를 바꾸면 consultDraft·draftRevisionSummary·reviewRegulationLaws·apiHealthCheck를 다시 배포해야 새 값을 쓴다.
+
 ## 2. 배포 순서
 
 2026-11-15부터 배포는 스크립트 하나로 한다. 커밋 확인 → 빠른 검사 → 함수 생성·삭제 사전 확인 → 웹 → 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인 순서로 진행한다.
