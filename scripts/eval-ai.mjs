@@ -10,12 +10,14 @@
  * 실행: PowerShell  $env:GEMINI_API_KEY = "…"; node scripts/eval-ai.mjs
  *       (이 PC에서는 키를 화면에 내지 않고: GEMINI_API_KEY="$(firebase functions:secrets:access GEMINI_API_KEY --project regulation-socialprism)" node scripts/eval-ai.mjs)
  * 옵션: --suite qa|summary|clean|all(기본 all) · --models gemini-3.1-flash-lite,gemini-4-hydrogen:low · --runs 3 · --mock
+ *       Claude 비교(2026-12-01): --models gemini-4-hydrogen:low,claude-sonnet-5-5:low — ANTHROPIC_API_KEY 필요(eval-claude.mjs)
  * 결과: eval-out/ai-<suite>-<시각>.json·.md (eval-out/은 저장소에 넣지 않는다)
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isClaude, generateClaude, claudeUsageLines, missingKeys } from './eval-claude.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const lib = join(root, 'functions', 'lib');
@@ -39,8 +41,8 @@ const MOCK = args.includes('--mock');
 const SUITE = opt('suite', 'all');
 const MODELS = opt('models', 'gemini-3.1-flash-lite,gemini-4-hydrogen:low').split(',').map((s) => s.trim()).filter(Boolean);
 const RUNS = Math.max(1, Number(opt('runs', '3')) || 3);
-if (!MOCK && !process.env.GEMINI_API_KEY) {
-    console.error('GEMINI_API_KEY 환경변수가 없습니다. 키 없이 점검만 하려면 --mock');
+if (!MOCK && missingKeys(MODELS).length) {
+    console.error(`${missingKeys(MODELS).join('·')} 환경변수가 없습니다. 키 없이 점검만 하려면 --mock`);
     process.exit(1);
 }
 
@@ -242,9 +244,11 @@ const CLEAN_CASES = [
 
 // ───────────── 모델 호출 ─────────────
 let client = null;
-async function generate(modelSpec, prompt, config) {
+async function generate(modelSpec, prompt, config, schema) {
     const [model, level] = modelSpec.split(':');
     if (MOCK) return mockAnswer(prompt);
+    // Claude는 JSON 응답 기능마다 답 모양을 고정한다(eval-claude.mjs SCHEMAS) — 원문 정리는 글 그대로라 스키마 없음
+    if (isClaude(modelSpec)) return generateClaude(modelSpec, prompt, { schema, json: config?.responseMimeType === 'application/json' });
     const { GoogleGenAI, ThinkingLevel } = require('@google/genai');
     if (!client) client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const thinking = level ? { thinkingConfig: { thinkingLevel: level.toLowerCase() === 'high' ? ThinkingLevel.HIGH : ThinkingLevel.LOW } } : {};
@@ -282,7 +286,7 @@ for (const suite of suites) {
                         view = r.text;
                     } else {
                         const x = suite.run(c);
-                        const text = await generate(model, x.prompt, x.config);
+                        const text = await generate(model, x.prompt, x.config, suite.key);
                         r = x.parse(text);
                         view = x.view(r);
                     }
@@ -346,4 +350,5 @@ const md = [
 writeFileSync(`${base}.md`, md);
 console.log('\n요약');
 for (const r of rows) console.log(`  ${r.suite.padEnd(10)} ${r.model.padEnd(24)} 반드시 ${pct(r.must).padStart(4)} · 전부 통과 ${r.full} · 오류 ${r.errors} · 평균 ${(r.avg / 1000).toFixed(1)}초 · ${r.perCase}`);
+if (claudeUsageLines().length) console.log(['\nClaude 사용량(대략 비용)', ...claudeUsageLines()].join('\n'));
 console.log(`\n결과: ${base}.md`);

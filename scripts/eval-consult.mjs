@@ -12,6 +12,7 @@
  *   PowerShell:  $env:GEMINI_API_KEY = "…"; node scripts/eval-consult.mjs
  * 옵션:
  *   --models gemini-3.1-flash-lite,gemini-4-hydrogen:low   쉼표로. ':low'·':high'는 생각 수준(thinkingLevel)
+ *            claude-sonnet-5-5:low 처럼 Claude도 섞을 수 있다(2026-12-01, ':' 뒤는 effort, ANTHROPIC_API_KEY 필요 — eval-claude.mjs)
  *   --runs 3            문제마다 반복 횟수(AI 답은 매번 다르다)
  *   --cases A1,B1       일부 문제만
  *   --suite rich        충실도 문제(처음 만들기·장별 채우기 — 지금 방식과 목차 먼저·장별 채우기 방식 비교). 기본은 format(형식 문제)
@@ -25,6 +26,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isClaude, generateClaude, claudeUsageLines, missingKeys } from './eval-claude.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const libDir = join(root, 'functions', 'lib', 'functions', 'src', 'regulation');
@@ -47,8 +49,8 @@ const MODELS = opt('models', 'gemini-3.1-flash-lite,gemini-4-hydrogen:low').spli
 const RUNS = Math.max(1, Number(opt('runs', '3')) || 3);
 const ONLY = opt('cases', '').split(',').map((s) => s.trim()).filter(Boolean);
 const SUITE = opt('suite', 'format');
-if (!MOCK && !process.env.GEMINI_API_KEY) {
-    console.error('GEMINI_API_KEY 환경변수가 없습니다. 키 없이 점검만 하려면 --mock');
+if (!MOCK && missingKeys(MODELS).length) {
+    console.error(`${missingKeys(MODELS).join('·')} 환경변수가 없습니다. 키 없이 점검만 하려면 --mock`);
     process.exit(1);
 }
 
@@ -268,6 +270,8 @@ let client = null;
 async function generate(modelSpec, prompt) {
     const [model, level] = modelSpec.split(':');
     if (MOCK) return mockAnswer(prompt);
+    // Claude 비교(2026-12-01) — 운영과 같은 JSON 응답을 요청한다(temperature는 Claude가 받지 않아 뺀다)
+    if (isClaude(modelSpec)) return generateClaude(modelSpec, prompt, { schema: 'consult', timeoutMs: 120_000 });
     if (!client) {
         const { GoogleGenAI } = require('@google/genai');
         client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
@@ -433,4 +437,5 @@ writeFileSync(`${base}.md`, md);
 
 console.log('\n요약');
 for (const m of byModel) console.log(`  ${m.model.padEnd(28)} 반드시 기준 ${pct(m.mustRate).padStart(4)} · 전부 통과 ${m.fullPass}/${m.calls - m.errors} · 오류 ${m.errors} · 제안 ${m.kept}/${m.raw} · 평균 ${(m.avgMs / 1000).toFixed(1)}초`);
+if (claudeUsageLines().length) console.log(['\nClaude 사용량(대략 비용)', ...claudeUsageLines()].join('\n'));
 console.log(`\n결과: ${base}.md (요약·답 전문), ${base}.json`);

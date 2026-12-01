@@ -23,6 +23,7 @@
     "seed:emulator": "node scripts/seed-emulator.mjs"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.15.0",
     "@firebase/rules-unit-testing": "^5.0.2",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
