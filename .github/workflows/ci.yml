@@ -27,10 +27,13 @@ jobs:
     runs-on: ${{ (github.event.pull_request.user.login == 'dependabot[bot]' && 'ubuntu-latest') || vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # v7(2026-12-02) — v4는 Node 20으로 돌아 GitHub가 '지원 끝남' 경고를 냈다. v5부터 Node 24(실행기 2.327.1 이상 필요, reg-1은 2.338.2)
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+          # setup-node v5부터 package.json의 packageManager를 보고 캐시를 스스로 켤 수 있다 — 캐시는 아래 cache로만 정한다
+          package-manager-cache: false
           # 이 PC 실행기에서는 GitHub 캐시를 쓰지 않는다 — ~/.npm이 그대로 남아 원격 캐시는 올리기·받기
           # 시간만 먹는다(다른 리포 실측). 판정은 vars가 아니라 runner.environment로, 'npm'을 참 쪽에 둔다.
           cache: ${{ runner.environment != 'self-hosted' && 'npm' || '' }}
