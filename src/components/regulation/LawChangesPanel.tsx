@@ -1,7 +1,7 @@
 /**
  * 법령 개정 확인 — 기관관리자 대시보드(2026-12-02, 서버 checkLawChanges).
  *
- * 시행 중인 규정 전체에서 본문에 적힌 「법령」 제N조를 모아, 법제처 현행 조문을 보고 규정 승인일 뒤에 개정·삭제된 곳을
+ * 규정마다 가장 최근 확정한 판(시행 예정 판 포함, 2026-12-02)에서 본문에 적힌 「법령」 제N조를 모아, 법제처 현행 조문을 보고 규정 승인일 뒤에 개정·삭제된 곳을
  * 규정별로 보여 준다. AI를 쓰지 않고 법제처에는 법령 이름·조문 번호만 보낸다. 결과는 저장하지 않는다(새로고침하면 사라짐).
  * 상태는 색과 함께 글(배지)로도 구분한다(접근성). 이상 없는 인용은 접어 둔다.
  */
@@ -30,6 +30,7 @@ interface Reg {
     regName: string;
     version: string;
     approved: string;
+    effective?: string;
     pending: boolean;
     links: LinkItem[];
 }
@@ -131,7 +132,7 @@ export default function LawChangesPanel({ orgId }: { orgId: string }) {
                         법령 개정 확인
                     </h2>
                     <p className={`text-xs ${muted}`}>
-                        시행 중인 규정에 적힌 「법령」 제N조를 법제처 현행 조문과 맞춰 보고, 규정 승인 뒤 개정·삭제된 곳을 찾습니다. AI를 쓰지 않고 법령 이름과 조문 번호만
+                        규정마다 가장 최근 확정한 판(시행 예정 판 포함)에 적힌 「법령」 제N조를 법제처 현행 조문과 맞춰 보고, 규정 승인 뒤 개정·삭제된 곳을 찾습니다. AI를 쓰지 않고 법령 이름과 조문 번호만
                         법제처에 보냅니다.
                     </p>
                 </div>
@@ -170,7 +171,7 @@ export default function LawChangesPanel({ orgId }: { orgId: string }) {
                                     <span className={`text-xs ${muted}`}>
                                         {r.version}
                                         {r.approved ? ` · ${r.approved} 승인` : ''}
-                                        {r.pending ? ' · 시행 예정' : ''}
+                                        {r.pending ? ` · 시행 예정 판 기준${r.effective ? `(${r.effective} 시행)` : ''}` : ''}
                                     </span>
                                     <span className={`ml-auto text-xs ${muted}`}>
                                         {/* 위 요약과 같은 기준 — 찾지 못함·확인 못 함은 '살펴볼 곳'에 넣지 않는다 */}

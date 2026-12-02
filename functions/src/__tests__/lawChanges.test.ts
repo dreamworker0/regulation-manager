@@ -20,7 +20,7 @@ import { LawApiError, parseArticleJson, type LawArticle, type LawHit } from "../
 import type { Article } from "../../../shared/regulation";
 
 const art = (id: string, number: string, title: string, body: string): Article => ({ id, order: 10, type: "조", number, title, body, note: "", parent: "" });
-const reg = (regId: string, regName: string, approved: string, rows: Article[]): LawChangeRegInput => ({ regId, regName, version: "v1.0", approved, pending: false, rows });
+const reg = (regId: string, regName: string, approved: string, rows: Article[]): LawChangeRegInput => ({ regId, regName, version: "v1.0", approved, effective: "2026-01-01", pending: false, rows });
 
 const HIT = (name: string, mst: string): LawHit => ({ name, shortName: "", lawId: "1", mst, effective: "20260101", promulgated: "20251201", status: "현행", kind: "법률" });
 const ART = (label: string, text: string): LawArticle => ({ label, text, lawName: "", effective: "20260101", promulgated: "20251201" });

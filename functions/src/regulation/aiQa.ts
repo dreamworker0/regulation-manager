@@ -204,21 +204,12 @@ export function pickCommitFor<T extends { id: string; sequence: number; effectiv
     return upcoming ? { commit: upcoming, pending: true } : null;
 }
 
-/** 그날 시행 중인 버전(없으면 시행 예정)의 조문 — 규정 질문 답변·법령 대조 점검이 함께 쓴다 */
-export async function loadCurrentRows(
-    orgId: string,
-    regId: string,
-    reg: Pick<RegulationDoc, "correctionSeq">,
-    today: string,
-): Promise<{ rows: Article[]; version: string; effective: string; approved: string; pending: boolean } | null> {
+type CommitMeta = { id: string; sequence: number; effective: string; approved: string; version: string; snapshotChunkCount: number };
+type LoadedRows = { rows: Article[]; version: string; effective: string; approved: string; pending: boolean };
+
+/** 확정본 하나의 조문(정정 반영) — 확정본은 바뀌지 않으므로 인스턴스 안에서 캐시한다 */
+async function loadCommitRows(orgId: string, regId: string, reg: Pick<RegulationDoc, "correctionSeq">, commit: CommitMeta, pending: boolean): Promise<LoadedRows> {
     const ref = db.doc(`organizations/${orgId}/regulations/${regId}`);
-    const metas = (await ref.collection("commits").where("status", "==", "COMMITTED").get()).docs.map(
-        (d) => d.data() as { id: string; sequence: number; effective: string; approved: string; version: string; snapshotChunkCount: number },
-    );
-    const picked = pickCommitFor(metas, today);
-    if (!picked) return null;
-    const commit = picked.commit;
-    const meta = commit;
     const key = `${orgId}/${regId}/${commit.id}/${reg.correctionSeq ?? 0}`;
     let rows = rowsCache.get(key);
     if (!rows) {
@@ -227,12 +218,41 @@ export async function loadCurrentRows(
             cRef.collection("snapshotChunks").get(),
             ref.collection("corrections").where("commitId", "==", commit.id).get(),
         ]);
-        const snapshot = decodeChunks(chunks.docs.map((d) => d.data() as ChunkDoc<Article>), meta.snapshotChunkCount, `${meta.version} 스냅샷`);
+        const snapshot = decodeChunks(chunks.docs.map((d) => d.data() as ChunkDoc<Article>), commit.snapshotChunkCount, `${commit.version} 스냅샷`);
         rows = applyCorrections({ ...commit, snapshot, changes: [] } as unknown as CommitRecord, corr.docs.map((d) => d.data() as CorrectionRecord)).sort(compareOrderId);
         if (rowsCache.size > 300) rowsCache.clear();
         rowsCache.set(key, rows);
     }
-    return { rows, version: String(meta.version), effective: String(meta.effective), approved: String(meta.approved ?? ""), pending: picked.pending };
+    return { rows, version: String(commit.version), effective: String(commit.effective), approved: String(commit.approved ?? ""), pending };
+}
+
+async function committedMetas(orgId: string, regId: string): Promise<CommitMeta[]> {
+    const ref = db.doc(`organizations/${orgId}/regulations/${regId}`);
+    return (await ref.collection("commits").where("status", "==", "COMMITTED").get()).docs.map((d) => d.data() as CommitMeta);
+}
+
+/** 그날 시행 중인 버전(없으면 시행 예정)의 조문 — 규정 질문 답변·법령 대조 점검이 함께 쓴다 */
+export async function loadCurrentRows(
+    orgId: string,
+    regId: string,
+    reg: Pick<RegulationDoc, "correctionSeq">,
+    today: string,
+): Promise<LoadedRows | null> {
+    const picked = pickCommitFor(await committedMetas(orgId, regId), today);
+    if (!picked) return null;
+    return loadCommitRows(orgId, regId, reg, picked.commit, picked.pending);
+}
+
+/**
+ * 가장 최근에 확정한 버전(순번이 가장 큰 것)의 조문 — 법령 개정 확인이 쓴다(2026-12-02).
+ * 시행 예정이어도 그 판을 읽는다: "마지막으로 결정한 뒤 법이 바뀌었나"를 보고, 고칠 때도 최근 확정본에서 시작하기 때문이다.
+ * pending은 그 판의 시행일이 today보다 뒤인가.
+ */
+export async function loadLatestRows(orgId: string, regId: string, reg: Pick<RegulationDoc, "correctionSeq">, today: string): Promise<LoadedRows | null> {
+    const metas = await committedMetas(orgId, regId);
+    if (metas.length === 0) return null;
+    const latest = metas.reduce((a, b) => (b.sequence > a.sequence ? b : a));
+    return loadCommitRows(orgId, regId, reg, latest, latest.effective > today);
 }
 
 export const askRegulation = onCall(

@@ -32,7 +32,8 @@ const RESULT = {
             regName: '복무규정',
             version: 'v1.0',
             approved: '2025-03-01',
-            pending: false,
+            effective: '2027-01-10',
+            pending: true,
             links: [
                 { law: '근로기준법', article: '제60조(연차 유급휴가)', url: 'https://www.law.go.kr/x', status: 'changed', changedOn: '2025-10-14', places: [{ articleId: 'a5', label: '제5조(연차)' }] },
                 { law: '근로기준법', article: '제54조(휴게)', url: 'https://www.law.go.kr/y', status: 'ok', places: [{ articleId: 'a6', label: '제6조(휴게)' }] },
@@ -55,6 +56,8 @@ describe('LawChangesPanel', () => {
         await act(async () => fireEvent.click(screen.getByRole('button', { name: '법령 개정 확인' })));
         expect(callFn).toHaveBeenCalledWith('checkLawChanges', { orgId: 'o1' });
         expect(screen.getByText(/살펴볼 곳 1곳/)).toBeTruthy();
+        // 가장 최근 확정본이 시행 예정이면 그 판 기준이라고 밝힌다(2026-12-02)
+        expect(screen.getByText(/시행 예정 판 기준\(2027-01-10 시행\)/)).toBeTruthy();
         expect(screen.getByText('승인 뒤 개정됨')).toBeTruthy();
         expect(screen.getByText('2025-10-14 개정')).toBeTruthy();
         expect(screen.getByRole('link', { name: '제5조(연차)' }).getAttribute('href')).toBe('/app/r/r1#a-a5');

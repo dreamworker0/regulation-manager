@@ -1,5 +1,5 @@
 /**
- * 법령 개정 확인(checkLawChanges) — 기관의 시행 중인 규정 전체에서 본문에 적힌 법령 인용을 모아,
+ * 법령 개정 확인(checkLawChanges) — 기관의 규정 전체(규정마다 가장 최근 확정본, 시행 예정 판 포함 — 2026-12-02)에서 본문에 적힌 법령 인용을 모아,
  * 법제처 현행 조문을 보고 규정 승인일 뒤에 개정·삭제된 조문을 규정별로 알려 준다(2026-12-02).
  *
  * "법이 바뀌었는데 우리 규정 어디를 고쳐야 하나"를 AI 없이 답하기 위한 것이다.
@@ -17,7 +17,7 @@ import { LAW_OC } from "../core/params";
 import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, requireOrgAdmin } from "../regulation/access";
-import { buildCorpus, loadCurrentRows } from "../regulation/aiQa";
+import { buildCorpus, loadLatestRows } from "../regulation/aiQa";
 import type { RegulationDoc } from "../regulation/types";
 import {
     LAW_LINK_ORDER,
@@ -41,6 +41,8 @@ export interface LawChangeRegInput {
     regName: string;
     version: string;
     approved: string;
+    /** 그 판의 시행일 — 시행 예정 판이면 화면에 함께 적는다 */
+    effective: string;
     pending: boolean;
     rows: Article[];
 }
@@ -63,6 +65,7 @@ export interface LawChangeReg {
     regName: string;
     version: string;
     approved: string;
+    effective: string;
     pending: boolean;
     links: LawChangeLink[];
 }
@@ -165,7 +168,7 @@ export async function checkChanges(regs: readonly LawChangeRegInput[], deps: Law
             };
         });
         rows.sort((a, b) => LAW_LINK_ORDER[a.status] - LAW_LINK_ORDER[b.status]);
-        out.push({ regId: reg.regId, regName: reg.regName, version: reg.version, approved: reg.approved, pending: reg.pending, links: rows });
+        out.push({ regId: reg.regId, regName: reg.regName, version: reg.version, approved: reg.approved, effective: reg.effective, pending: reg.pending, links: rows });
     }
     // 살펴볼 것이 있는 규정 먼저, 그다음 이름 차례
     const worst = (r: LawChangeReg) => Math.min(...r.links.map((l) => LAW_LINK_ORDER[l.status]));
@@ -201,8 +204,9 @@ export const checkLawChanges = onCall(
                 const reg = d.data() as RegulationDoc;
                 // 연습용·확정본 없는 규정·오늘 폐지된 규정은 뺀다(규정 질문 답변과 같은 기준)
                 if (reg.practice || !reg.headCommitId || isAbolishedAt(reg.abolition, today)) return;
-                const cur = await loadCurrentRows(orgId, d.id, reg, today);
-                if (cur && cur.rows.length) regs.push({ regId: d.id, regName: reg.name, version: cur.version, approved: cur.approved, pending: cur.pending, rows: cur.rows });
+                // 가장 최근 확정본(시행 예정 판 포함, 2026-12-02) — 오늘 시행 중인 판만 보면 시행 예정 개정에 새로 넣은 인용을 놓친다
+                const cur = await loadLatestRows(orgId, d.id, reg, today);
+                if (cur && cur.rows.length) regs.push({ regId: d.id, regName: reg.name, version: cur.version, approved: cur.approved, effective: cur.effective, pending: cur.pending, rows: cur.rows });
             }),
         );
         try {
