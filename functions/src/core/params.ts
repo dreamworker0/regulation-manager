@@ -25,7 +25,7 @@ import { defineSecret } from "firebase-functions/params";
 export const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 
 /**
- * 법제처 국가법령정보센터 OPEN API 인증키(OC) — 법령 대조 점검(reviewRegulationLaws).
+ * 법제처 국가법령정보센터 OPEN API 인증키(OC) — 법령 대조 점검(reviewRegulationLaws)·법령 개정 확인(checkLawChanges, 2026-12-02).
  * open.law.go.kr에서 무료로 신청한다. 운영자가 `firebase functions:secrets:set LAW_OC`로 직접 넣는다(채팅·저장소에 두지 않음).
  */
 export const LAW_OC = defineSecret("LAW_OC");

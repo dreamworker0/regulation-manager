@@ -7,6 +7,7 @@
  * 2026-11-15 화면 정리(규정 보기·편집과 같은 원칙): 할 일 먼저 — 시작하기를 끝내기 전에는 맨 위에 둔다(예전에는 0뿐인 현황 카드 아래였다).
  * 현황은 상자 4개 대신 한 줄 띠(칸 나눔), 이모지 아이콘은 뺐다. 시작하기 안의 노란 상자·초대 코드 상자는 줄 글과 단계 안으로 옮겼다.
  * 시작하기가 남아 있으면 '아직 확정한 개정이 없습니다' 빈 상자는 숨긴다(같은 안내를 두 번 하지 않게).
+ * 2026-12-02: '법령 대조 점검'을 켠 기관이면 현황 아래에 '법령 개정 확인'(규정 전체의 법령 인용이 승인 뒤 바뀌었는지)을 둔다.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -19,6 +20,7 @@ import { copyText } from '../../lib/orgTypes';
 import { Notice, PageHeader, Spinner } from '../../components/common/ui';
 import { useOrgLogo } from '../../lib/orgLogo';
 import { PracticeStartButton } from '../../components/regulation/Practice';
+import LawChangesPanel from '../../components/regulation/LawChangesPanel';
 
 const muted = 'text-surface-500 dark:text-surface-400';
 
@@ -59,12 +61,17 @@ export default function AdminDashboardPage() {
     const { data, error, loading, reload } = useOrgActivity(orgId);
     const logo = useOrgLogo(orgId);
     const [inviteCode, setInviteCode] = useState('');
+    // 법령 개정 확인(2026-12-02)은 '법령 대조 점검'을 켠 기관만 — 같은 법제처 연동이라 같은 토글을 쓴다
+    const [lawOn, setLawOn] = useState(false);
     const [copied, setCopied] = useState(false);
 
     useEffect(() => {
         if (!orgId) return;
         getDoc(doc(db, 'organizations', orgId))
-            .then((s) => setInviteCode((s.data()?.inviteCode as string) ?? ''))
+            .then((s) => {
+                setInviteCode((s.data()?.inviteCode as string) ?? '');
+                setLawOn(s.data()?.features?.lawReview === true);
+            })
             .catch(() => setInviteCode(''));
     }, [orgId]);
 
@@ -225,6 +232,7 @@ export default function AdminDashboardPage() {
                 <div className="space-y-6">
                     {start}
                     {stats}
+                    {lawOn && orgId && summary.regulations.active > 0 && <LawChangesPanel orgId={orgId} />}
 
                     {summary.upcoming.length > 0 && (
                         <section aria-labelledby="dash-upcoming">

@@ -20,6 +20,7 @@ export * from './importTables';
 export * from './textCompare';
 export * from './wordDiff';
 export * from './lawCitations';
+export * from './lawLinks';
 export * from './kordocBlocks';
 export * from './formatChecks';
 export * from './abolition';

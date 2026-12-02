@@ -192,6 +192,8 @@ export interface LawArticle {
     lawName: string;
     effective: string;
     promulgated: string;
+    /** 법제처가 이 조문이 지금 판에서 바뀌었다고 함(조문변경여부 Y, 2026-12-02 법령 개정 확인) — 예전 캐시에는 없다 */
+    changedInCurrent?: boolean;
 }
 
 /** 본문 JSON → 찾는 조문 하나(없으면 null). JO를 무시하고 전문이 와도 번호로 다시 거른다 */
@@ -220,6 +222,7 @@ export function parseArticleJson(json: string, jo: number, branch = 0): LawArtic
         lawName: String(info["법령명_한글"] ?? info["법령명한글"] ?? "").trim(),
         effective: String(info["시행일자"] ?? "").trim(),
         promulgated: String(info["공포일자"] ?? "").trim(),
+        ...(String(unit["조문변경여부"] ?? "").trim().toUpperCase() === "Y" ? { changedInCurrent: true } : {}),
     };
 }
 
