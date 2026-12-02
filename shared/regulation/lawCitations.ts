@@ -9,6 +9,10 @@
  *    "같은 규칙"은 앞에 나온 시행규칙(2026-11-15). 앞 항(①)에서 든 법령을 뒤 항(②)에서 "같은 법"으로 받아도 잇는다
  *  - 「근로기준법」에 따른 — 조문 없이 법령만(법령 단위 인용)
  *  - 겹낫표 『근로기준법』, 자치법규(「서울특별시 사회복지기금 조례」)도 인정한다
+ *  - 이어 적은 조문(2026-12-02): 「근로기준법」 제50조, 제60조 및 제999조 · 제50조·제51조 · 제50조와 제51조 · 같은 법 제5조 및 제7조
+ *    — 쉼표·가운뎃점·및·또는·과/와로 이어진 '제N조'는 같은 법령의 인용으로 본다. "제50조부터 제52조까지"·"제50조 내지 제52조"는
+ *    처음과 끝 조문만 잡는다(사이 조문까지 펼치지 않는다). 이어지는 말 사이에 다른 낱말이 끼면 거기서 멈춘다.
+ *    (예전에는 첫 조문만 잡아, 운영 시험에서 제60조·제999조를 놓쳤다)
  * 이 규정 자체를 가리키는 '이 규정'·'이 법'은 인용으로 보지 않는다.
  */
 import type { Article } from './types';
@@ -36,6 +40,8 @@ const BARE = new RegExp(`(?<![가-힣·])([가-힣·]{1,30}${LAW_END})\\s*(제\\
 // 같은 법(동법)[ 시행령|시행규칙] / 같은 영(동령) / 같은 규칙(동규칙) + 조문 번호
 const SAME = /(같은\s*법|동법|같은\s*영|동령|같은\s*규칙|동\s*규칙)(?:\s*(시행령|시행규칙))?\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?)/g;
 const ARTICLE = /^\s*제\s*(\d+)\s*조(?:\s*의\s*(\d+))?(?:\s*제\s*(\d+)\s*항)?/;
+/** 앞 조문에 이어 적은 조문 — 이음말 + 제N조[의M][제K항][까지] */
+const CONTINUED = /^\s*(?:,|·|ㆍ|및|또는|과|와|부터|내지|~)\s*(제\s*\d+\s*조(?:\s*의\s*\d+)?(?:\s*제\s*\d+\s*항)?)(?:\s*까지)?/;
 const NOT_LAW = /^(?:이|본|당해|해당|위|다음|각|관계|관련|그|같은)\s|^(?:이법|본법|이규정|동법|같은법|동령|같은영|동규칙)$|^(?:이 법|이 규정)$/;
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -61,6 +67,23 @@ function resolveSame(kind: string, suffix: string | undefined, prior: readonly L
     return rule ? rule.law : `${baseLaw(last.law)} 시행규칙`;
 }
 
+/**
+ * from 자리부터 이어 적은 조문들 — 나온 자리(at)·끝 자리(end)와 함께. 이음말이 끊기면 멈춘다.
+ * "제50조 및 제2항"처럼 조가 아닌 것은 잡지 않는다(앞 조의 항이라서).
+ */
+function continuedArticles(text: string, from: number): { at: number; end: number; art: string }[] {
+    const out: { at: number; end: number; art: string }[] = [];
+    let pos = from;
+    for (let guard = 0; guard < 30; guard++) {
+        const m = text.slice(pos).match(CONTINUED);
+        if (!m) break;
+        const at = pos + m[0].indexOf(m[1]!);
+        out.push({ at, end: pos + m[0].length, art: m[1]! });
+        pos += m[0].length;
+    }
+    return out;
+}
+
 function parseArticle(text: string): Pick<LawCitation, 'jo' | 'branch' | 'hang'> {
     const m = text.match(ARTICLE);
     if (!m) return {};
@@ -83,9 +106,15 @@ export function citationsInText(text: string, articleId = '', prior: readonly La
         const after = text.slice(m.index! + m[0].length);
         const art = parseArticle(after);
         const artText = art.jo !== undefined ? after.match(ARTICLE)![0] : '';
-        const end = m.index! + m[0].length + artText.length;
-        taken.push([m.index!, end]);
+        let end = m.index! + m[0].length + artText.length;
         hits.push({ at: m.index!, c: { law, ...art, raw: norm(m[0] + artText), articleId } });
+        if (art.jo !== undefined) {
+            for (const k of continuedArticles(text, end)) {
+                hits.push({ at: k.at, c: { law, ...parseArticle(k.art), raw: norm(k.art), articleId } });
+                end = k.end;
+            }
+        }
+        taken.push([m.index!, end]);
     }
     // "같은 법 시행령 제18조"의 "시행령 제18조"를 낫표 없는 법령으로 잡지 않게 "같은 …" 자리를 먼저 막는다
     for (const m of text.matchAll(SAME)) taken.push([m.index!, m.index! + m[0].length]);
@@ -95,8 +124,13 @@ export function citationsInText(text: string, articleId = '', prior: readonly La
         const law = norm(m[1]!);
         if (NOT_LAW.test(law) || law.length < 2 || /^(?:시행령|시행규칙|규칙|법률|조례)$/.test(law)) continue;
         const art = parseArticle(text.slice(m.index! + m[0].length - m[2]!.length));
-        taken.push([m.index!, m.index! + m[0].length]);
+        let end = m.index! + m[0].length;
         hits.push({ at: start, c: { law, ...art, raw: norm(m[0]), articleId } });
+        for (const k of continuedArticles(text, end)) {
+            hits.push({ at: k.at, c: { law, ...parseArticle(k.art), raw: norm(k.art), articleId } });
+            end = k.end;
+        }
+        taken.push([m.index!, end]);
     }
     hits.sort((a, b) => a.at - b.at);
 
@@ -106,6 +140,9 @@ export function citationsInText(text: string, articleId = '', prior: readonly La
         const law = resolveSame(m[1]!, m[2], before);
         if (!law) continue;
         hits.push({ at: m.index!, c: { law, ...parseArticle(m[3]!), raw: norm(m[0]), articleId } });
+        for (const k of continuedArticles(text, m.index! + m[0].length)) {
+            hits.push({ at: k.at, c: { law, ...parseArticle(k.art), raw: norm(k.art), articleId } });
+        }
     }
     return hits.sort((a, b) => a.at - b.at).map((h) => h.c);
 }
