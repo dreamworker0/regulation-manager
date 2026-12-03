@@ -10,15 +10,17 @@
  */
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
-import { Link } from 'react-router-dom';
-import { BookSplitPanel } from '../../../components/regulation/BookSplitPanel';
+import { Link, useNavigate } from 'react-router-dom';
+import { BookSplitPanel, type BookSplitHandle } from '../../../components/regulation/BookSplitPanel';
+import { ImportGuidePanel } from '../../../components/regulation/ImportGuidePanel';
+import { importGuide, type GuideActionId } from '../../../lib/importGuide';
 import { BulkFixChanges } from '../../../components/regulation/BulkFixChanges';
 import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
 import { fixesFor, type ImportFix } from '../../../lib/importFixes';
 import { groupIssues, lineSummary } from '../../../lib/issueGroups';
 import { planBulkFixes } from '../../../lib/bulkFixes';
-import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type ParseIssue, type PlanIssue, type RichImage, type RichTable } from '../../../../shared/regulation';
+import { checkImportFormat, isTocEntry, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type ParseIssue, type PlanIssue, type RichImage, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
@@ -77,6 +79,9 @@ export default function ImportTab() {
 
     // 규정집을 나눠 새로 만든 규정이면 넘겨받은 원문을 넣어 둔다(2026-11-26, BookSplitPanel). 위 효과보다 뒤에 둬야 표가 지워지지 않는다
     const [handedOff, setHandedOff] = useState<string | null>(null);
+    // 규정집 나누기를 거쳤는지(넘겨받았거나 이 화면에서 나눔) — 도우미 단계 표시용(2026-12-03)
+    const [splitDone, setSplitDone] = useState(false);
+    const [splitProgress, setSplitProgress] = useState<string | null>(null);
     useEffect(() => {
         const h = takeImportHandoff(reg.id);
         if (!h) return;
@@ -85,6 +90,7 @@ export default function ImportTab() {
         setImages(h.images);
         if (h.preamble) setPreamble(h.preamble);
         setHandedOff(h.text);
+        setSplitDone(true);
     }, [reg.id]);
     const { isAdmin } = useAuth();
 
@@ -248,6 +254,7 @@ export default function ImportTab() {
         try {
             await callFn('applyImport', { orgId, regId: reg.id, incoming: parsed.rows, mode, anchorId: anchorId || undefined, draftHash: plan.draftHash, planHash: plan.planHash });
             setMsg({ tone: 'success', text: '초안에 반영했습니다. ‘규정 편집’에서 확인한 뒤 ‘검토·확정’으로 진행하세요.' });
+            setApplied(true);
             setText('');
         } catch (e) {
             setMsg({ tone: e instanceof CallError && e.isConflict ? 'warning' : 'error', text: errorMessage(e) });
@@ -258,6 +265,77 @@ export default function ImportTab() {
 
     const anchors = draft.filter((a) => ['장', '절', '조', '부칙'].includes(a.type));
     const changedItems = plan?.items.filter((i) => i.status !== '동일') ?? [];
+
+    // 가져오기 도우미(2026-12-03, lib/importGuide) — 지금 할 일 하나와 단추를 오른쪽(휴대폰은 위)에 보인다. 규칙이며 AI가 아니다
+    const navigate = useNavigate();
+    const splitRef = useRef<BookSplitHandle>(null);
+    const [applied, setApplied] = useState(false);
+    useEffect(() => {
+        if (text.trim()) setApplied(false);
+    }, [text]);
+    const [errorIndex, setErrorIndex] = useState(0);
+    const errorList = issueView.errors.map((e) => e.issue);
+    const currentError = errorList.length ? errorList[Math.min(errorIndex, errorList.length - 1)]! : null;
+    const errorFixes = currentError && !analyzing ? fixesFor(currentError, currentError.articleId ? rowById.get(currentError.articleId) : undefined, issueLines).filter((f) => !f.input) : [];
+    const guide = importGuide({
+        hasText: text.trim() !== '',
+        working: splitProgress ? `새 규정을 만드는 중이에요 — ${splitProgress}` : reading ? `‘${reading}’ 읽는 중이에요` : analyzing ? '원문을 분석하는 중이에요' : busy ? (plan?.ok ? '초안에 넣는 중이에요' : '계산하는 중이에요') : null,
+        practice: !!reg.practice,
+        isAdmin,
+        bookParts: bookParts.length,
+        bookPending,
+        splitDone,
+        preamble,
+        preambleLines: parsed?.preamble.length ?? 0,
+        preambleToc: (parsed?.preamble ?? []).some((p) => isTocEntry(p.text) || /^[<〈[(]?\s*목\s*차/.test(p.text.trim())),
+        errors: errorList,
+        errorIndex,
+        errorFixes,
+        bulk: bulk ? { before: bulk.before, after: bulk.after, lines: bulk.lines } : null,
+        canUndo: beforeFix !== null && fixedText === text,
+        ok: !!parsed?.ok,
+        rows: parsed?.rows.length ?? 0,
+        plan: plan ? { ok: plan.ok, changed: changedItems.length, added: plan.summary.added, modified: plan.summary.modified, deleted: plan.summary.deleted, problem: plan.issues.map((i) => i.message).join(' ') || undefined } : null,
+        applied: applied && !text.trim(),
+    });
+    function scrollToId(id: string) {
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    function keepFirst(p: (typeof bookParts)[number]) {
+        setText(p.text);
+        setTables(p.tables);
+        setImages(p.images);
+        setSplitDone(true);
+    }
+    function onGuide(id: GuideActionId) {
+        if (id.startsWith('fix:')) {
+            const f = errorFixes.find((x) => `fix:${x.key}` === id);
+            if (f) applyFix(f);
+            return;
+        }
+        switch (id) {
+            case 'open-file': fileRef.current?.click(); break;
+            case 'focus-text': textRef.current?.focus(); break;
+            case 'sample': setText(PRACTICE_SAMPLE); break;
+            case 'split-create': splitRef.current?.create(); break;
+            case 'split-keep-first': if (bookParts[0]) keepFirst(bookParts[0]); break;
+            case 'split-dismiss': setBookDismissedSig(bookSig); break;
+            case 'show-split': scrollToId('imp-split'); break;
+            case 'preamble-keep': setPreamble('keep'); break;
+            case 'preamble-exclude': setPreamble('exclude'); break;
+            case 'jump-preamble': jumpToLine(parsed?.preamble[0]?.line ?? 1); break;
+            case 'bulk-apply': applyBulk(); break;
+            case 'bulk-preview': setBulkOpen(true); scrollToId('imp-bulk'); break;
+            case 'jump-error': if (currentError?.line) jumpToLine(currentError.line); break;
+            case 'next-error': setErrorIndex((k) => (errorList.length ? (Math.min(k, errorList.length - 1) + 1) % errorList.length : 0)); break;
+            case 'show-errors': scrollToId('imp-result'); break;
+            case 'compare': void requestPlan(); break;
+            case 'apply': void apply(); break;
+            case 'show-plan': scrollToId('imp-plan'); break;
+            case 'go-edit': navigate(`/app/r/${reg.id}/edit`); break;
+            case 'undo-fix': undoFix(); break;
+        }
+    }
 
     /** 오류·경고 한 줄 — 오류는 [고치기] 단추와 함께(2026-11-26). k는 분석 결과 issues의 원래 위치 */
     function renderIssue(i: ParseIssue, k: number) {
@@ -323,7 +401,11 @@ export default function ImportTab() {
     }
 
     return (
-        <div className="space-y-4">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start lg:gap-5">
+        <aside className="mb-4 lg:sticky lg:top-4 lg:order-2 lg:mb-0" aria-label="가져오기 도우미">
+            <ImportGuidePanel guide={guide} onAction={onGuide} />
+        </aside>
+        <div className="min-w-0 space-y-4 lg:order-1">
             {commits.length === 0 && (
                 <Notice tone="info" title="처음 등록하는 순서">
                     원문 가져오기 → 초안 반영 → ‘규정 편집’에서 전체 본문 대조 → ‘검토·확정’에서 기존 승인일·시행일·근거를 넣고 기준본으로 이관합니다.
@@ -443,23 +525,23 @@ export default function ImportTab() {
                     아래 분석 결과의 오류를 고친 뒤 초안에 반영하세요.
                 </Notice>
             )}
+            <div id="imp-split" className="scroll-mt-4">
             <BookSplitPanel
+                handle={splitRef}
+                onProgress={setSplitProgress}
                 orgId={orgId}
-                parts={bookParts}
+                parts={bookDismissedSig === bookSig ? [] : bookParts}
                 preamble={preamble}
                 isAdmin={isAdmin}
                 onJump={jumpToLine}
                 onDismiss={() => setBookDismissedSig(bookSig)}
-                onKeepFirst={(p) => {
-                    setText(p.text);
-                    setTables(p.tables);
-                    setImages(p.images);
-                }}
+                onKeepFirst={keepFirst}
             />
+            </div>
 
             {parsed && (
                 <Card>
-                    <h2 className="font-semibold">2. 분석 결과</h2>
+                    <h2 id="imp-result" className="scroll-mt-4 font-semibold">2. 분석 결과</h2>
                     <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
                         총 {parsed.rows.length}개 항목 — {Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}
                     </p>
@@ -489,7 +571,7 @@ export default function ImportTab() {
                         </div>
                     )}
                     {bulk && (
-                        <div className="mt-3 rounded-xl border border-primary-300 bg-primary-50 px-4 py-3 text-sm dark:border-primary-700 dark:bg-primary-900/20" role="status">
+                        <div id="imp-bulk" className="mt-3 scroll-mt-4 rounded-xl border border-primary-300 bg-primary-50 px-4 py-3 text-sm dark:border-primary-700 dark:bg-primary-900/20" role="status">
                             <p className="font-semibold">
                                 원문의 번호 모양 때문에 생긴 오류를 한 번에 고칠 수 있습니다 — 오류 {bulk.before}건 → {bulk.after}건
                             </p>
@@ -609,7 +691,7 @@ export default function ImportTab() {
 
             {plan && (
                 <Card>
-                    <h2 className="font-semibold">4. 반영 계획</h2>
+                    <h2 id="imp-plan" className="scroll-mt-4 font-semibold">4. 반영 계획</h2>
                     {plan.issues.map((i, k) => (
                         <div key={k} className="mt-2"><Notice tone={i.level === 'error' ? 'error' : 'warning'}>{i.message}</Notice></div>
                     ))}
@@ -655,6 +737,7 @@ export default function ImportTab() {
                     )}
                 </Notice>
             )}
+        </div>
         </div>
     );
 }

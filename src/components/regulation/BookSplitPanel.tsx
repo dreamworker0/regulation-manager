@@ -11,7 +11,7 @@
  *   실제 규정집에서 오류 있는 규정 5개 중 3개가 바로 초안까지 들어간다. 고쳐서 오류가 줄 때만 쓰고,
  *   규정마다 '고칠 줄 보기'로 바뀌는 줄을 보여 주며, 끄면 원문 그대로 만든다. 첫 규정은 가져오기 화면의 상자에서 고친다.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { parseRegulationText, type Article, type BookPart, type ParseOptions, type ParseResult } from '../../../shared/regulation';
 import { planBulkFixes, type BulkFixGroup } from '../../lib/bulkFixes';
@@ -32,6 +32,14 @@ interface Props {
     onJump: (line: number) => void;
     /** [나누지 않고 한 규정으로 가져오기] — 화면이 분석 결과 안내를 거둔다 */
     onDismiss?: () => void;
+    /** 가져오기 도우미가 [나눠서 만들기]를 누를 수 있게(2026-12-03) — 이 화면의 단추와 같은 동작(확인 창부터) */
+    handle?: Ref<BookSplitHandle>;
+    /** 만드는 중 안내(없으면 null) — 도우미가 같은 상태를 보이게 */
+    onProgress?: (text: string | null) => void;
+}
+
+export interface BookSplitHandle {
+    create: () => void;
 }
 
 interface Done {
@@ -59,7 +67,7 @@ interface PlanResponse {
     planHash: string;
 }
 
-export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, onJump, onDismiss }: Props) {
+export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, onJump, onDismiss, handle, onProgress }: Props) {
     // 나눈 결과가 바뀌면(원문을 고치면) 이름·숨김을 새로 시작한다
     const signature = parts.map((p) => `${p.startLine}:${p.name}`).join('|');
     const [names, setNames] = useState<string[]>([]);
@@ -68,6 +76,7 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
     const [results, setResults] = useState<Done[] | null>(null);
     const [progress, setProgress] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    useEffect(() => onProgress?.(progress), [progress, onProgress]);
     useEffect(() => {
         setNames(parts.map((p) => p.name));
         setDismissed(false);
@@ -101,43 +110,16 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
         return autoFix && x.fix ? { body: x.fix.text, parsed: x.fix.parsed, fixedLines: x.fix.lines } : { body: parts[i]!.body, parsed: x.orig, fixedLines: 0 };
     };
 
-    if (results) {
-        return (
-            <Notice tone={results.some((r) => r.status !== 'applied') ? 'warning' : 'success'} title={`새 규정 ${results.length}개를 만들었습니다`}>
-                <p>이 화면에는 첫 규정만 남겼습니다. 나머지는 규정마다 열어 확인한 뒤 ‘검토·확정’으로 진행하세요.</p>
-                <ul className="mt-2 space-y-1">
-                    {results.map((r) => (
-                        <li key={r.regId}>
-                            <span className="font-semibold">{r.name}</span> —{' '}
-                            {r.status === 'applied' ? (
-                                <>
-                                    {r.fixedLines > 0 ? `번호 모양 ${r.fixedLines}줄을 고쳐 ` : ''}초안에 넣었습니다. <Link className="underline" to={`/app/r/${r.regId}/edit`}>규정 편집에서 확인</Link>
-                                </>
-                            ) : r.status === 'handoff' ? (
-                                <>
-                                    {r.fixedLines > 0 ? `번호 모양 ${r.fixedLines}줄은 고쳤지만 ` : ''}오류 {r.issues}건이 있어 원문만 넘겨 두었습니다. <Link className="underline" to={`/app/r/${r.regId}/import`}>원문 가져오기에서 고치기</Link>
-                                </>
-                            ) : (
-                                <>
-                                    오류 {r.issues}건이 있습니다. 이 브라우저가 원문을 넘기지 못해, <Link className="underline" to={`/app/r/${r.regId}/import`}>원문 가져오기</Link>에 그 규정 부분을 다시 붙여 넣어 주세요.
-                                </>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-                <button type="button" className="btn-secondary btn-sm mt-3" onClick={() => setResults(null)}>
-                    닫기
-                </button>
-            </Notice>
-        );
-    }
-    if (parts.length < 2 || dismissed) return null;
-
     const rest = parts.length - 1;
     const busy = progress !== null;
     const namesOk = names.slice(1).every((n) => n.trim() && !/[\r\n]/.test(n));
 
     async function createRest() {
+        if (busy || parts.length < 2) return;
+        if (!namesOk) {
+            setError('이름이 빈 규정이 있습니다. 목록에서 이름을 넣어 주세요.');
+            return;
+        }
         if (!await confirmDialog({
             title: `새 규정 ${rest - Object.keys(done).length}개를 만들까요?`,
             body: `${autoFix && fixable ? '번호 모양을 자동으로 고친 뒤, ' : ''}오류가 없는 규정은 원문을 초안까지 넣고, 오류가 있는 규정은 만들기만 합니다. 확정본은 만들지 않습니다. 이 화면에는 첫 규정만 남깁니다.`,
@@ -177,6 +159,40 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
             setProgress(null);
         }
     }
+
+    useImperativeHandle(handle, () => ({ create: () => void createRest() }));
+
+    if (results) {
+        return (
+            <Notice tone={results.some((r) => r.status !== 'applied') ? 'warning' : 'success'} title={`새 규정 ${results.length}개를 만들었습니다`}>
+                <p>이 화면에는 첫 규정만 남겼습니다. 나머지는 규정마다 열어 확인한 뒤 ‘검토·확정’으로 진행하세요.</p>
+                <ul className="mt-2 space-y-1">
+                    {results.map((r) => (
+                        <li key={r.regId}>
+                            <span className="font-semibold">{r.name}</span> —{' '}
+                            {r.status === 'applied' ? (
+                                <>
+                                    {r.fixedLines > 0 ? `번호 모양 ${r.fixedLines}줄을 고쳐 ` : ''}초안에 넣었습니다. <Link className="underline" to={`/app/r/${r.regId}/edit`}>규정 편집에서 확인</Link>
+                                </>
+                            ) : r.status === 'handoff' ? (
+                                <>
+                                    {r.fixedLines > 0 ? `번호 모양 ${r.fixedLines}줄은 고쳤지만 ` : ''}오류 {r.issues}건이 있어 원문만 넘겨 두었습니다. <Link className="underline" to={`/app/r/${r.regId}/import`}>원문 가져오기에서 고치기</Link>
+                                </>
+                            ) : (
+                                <>
+                                    오류 {r.issues}건이 있습니다. 이 브라우저가 원문을 넘기지 못해, <Link className="underline" to={`/app/r/${r.regId}/import`}>원문 가져오기</Link>에 그 규정 부분을 다시 붙여 넣어 주세요.
+                                </>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+                <button type="button" className="btn-secondary btn-sm mt-3" onClick={() => setResults(null)}>
+                    닫기
+                </button>
+            </Notice>
+        );
+    }
+    if (parts.length < 2 || dismissed) return null;
 
     return (
         <Card>
