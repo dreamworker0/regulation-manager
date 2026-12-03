@@ -16,6 +16,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
 import { fixesFor, type ImportFix } from '../../../lib/importFixes';
 import { groupIssues, lineSummary } from '../../../lib/issueGroups';
+import { planBulkFixes } from '../../../lib/bulkFixes';
 import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type ParseIssue, type PlanIssue, type RichImage, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
@@ -129,6 +130,26 @@ export default function ImportTab() {
     const [showBookIssues, setShowBookIssues] = useState(false);
     // 오류는 한 줄씩 먼저, 같은 종류 경고는 묶어서(2026-12-03, lib/issueGroups)
     const issueView = useMemo(() => groupIssues(parsed?.issues ?? []), [parsed]);
+    // 오류 한 번에 고치기(2026-12-03, lib/bulkFixes) — 번호 단계 뒤바뀜·조 없는 지침·끝에 붙은 참고 글.
+    // 고친 원문을 다시 분석해 오류가 실제로 줄 때만 보인다(줄어드는 건수를 함께 알린다). 나누기 전 규정집 전체에는 내지 않는다
+    const bulk = useMemo(() => {
+        if (analyzing || bookPending || !parsed || parsed.ok) return null;
+        const p = planBulkFixes(deferredText, parsed.issues);
+        if (!p) return null;
+        const before = issueView.errors.length;
+        const after = parseRegulationText(p.text, { preamble, tables, images }).issues.filter((i) => i.level === 'error').length;
+        return after < before ? { ...p, before, after, lines: p.groups.reduce((n, g) => n + g.changes.length, 0) } : null;
+    }, [analyzing, bookPending, parsed, deferredText, issueView, preamble, tables, images]);
+    const [bulkOpen, setBulkOpen] = useState(false);
+    function applyBulk() {
+        if (!bulk || analyzing) return;
+        setFixMsg(null);
+        setBeforeFix(text);
+        setFixedText(bulk.text);
+        setTitleEdit(null);
+        setBulkOpen(false);
+        setText(bulk.text);
+    }
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -463,6 +484,49 @@ export default function ImportTab() {
                             <button type="button" className="btn-secondary btn-sm" onClick={undoFix}>
                                 되돌리기
                             </button>
+                        </div>
+                    )}
+                    {bulk && (
+                        <div className="mt-3 rounded-xl border border-primary-300 bg-primary-50 px-4 py-3 text-sm dark:border-primary-700 dark:bg-primary-900/20" role="status">
+                            <p className="font-semibold">
+                                원문의 번호 모양 때문에 생긴 오류를 한 번에 고칠 수 있습니다 — 오류 {bulk.before}건 → {bulk.after}건
+                            </p>
+                            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                                {bulk.groups.map((g) => (
+                                    <li key={g.kind}>{g.label}</li>
+                                ))}
+                            </ul>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <button type="button" className="btn-primary btn-sm" onClick={applyBulk}>
+                                    한 번에 고치기
+                                </button>
+                                <button type="button" className="btn-secondary btn-sm" aria-expanded={bulkOpen} onClick={() => setBulkOpen((v) => !v)}>
+                                    {bulkOpen ? '바뀌는 줄 접기' : `바뀌는 줄 ${bulk.lines}개 미리 보기`}
+                                </button>
+                            </div>
+                            <p className="mt-1.5 text-xs text-surface-600 dark:text-surface-300">
+                                원문 칸의 글만 바뀌고, 고친 뒤 [되돌리기]로 되돌릴 수 있습니다.
+                                {bulk.after > 0 && ` 남는 오류 ${bulk.after}건은 고친 뒤 아래 목록에서 하나씩 확인하세요.`}
+                            </p>
+                            {bulkOpen && (
+                                <ol className="mt-2 max-h-72 space-y-1.5 overflow-y-auto rounded-lg border border-surface-200 bg-white p-2 dark:border-surface-700 dark:bg-surface-900">
+                                    {bulk.groups.flatMap((g) =>
+                                        g.changes.map((c) => (
+                                            <li key={`${g.kind}-${c.line}`} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2">
+                                                <span className="row-span-2 text-xs text-surface-500 dark:text-surface-400">{c.line}행</span>
+                                                <span className="truncate text-surface-500 dark:text-surface-400" title={c.before ?? undefined}>
+                                                    <span className="mr-1 text-xs">지금</span>
+                                                    {c.before === null ? '(새 줄을 넣습니다)' : <s>{c.before}</s>}
+                                                </span>
+                                                <span className="truncate font-medium" title={c.after}>
+                                                    <span className="mr-1 text-xs font-normal text-surface-500 dark:text-surface-400">고친 뒤</span>
+                                                    {c.after}
+                                                </span>
+                                            </li>
+                                        )),
+                                    )}
+                                </ol>
+                            )}
                         </div>
                     )}
                     {parsed.issues.length > 0 && bookPending && !showBookIssues && (

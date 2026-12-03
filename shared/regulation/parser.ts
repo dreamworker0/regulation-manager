@@ -471,7 +471,7 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
  * 괄호 없는 조 제목으로 볼 만한지 — 짧고(40자 이하), 문장(…다.)·삭제·항 번호·표 표시가 아니다(2026-12-03).
  * 본문을 같은 줄에 쓴 조("제5조 직원은 성실히 근무하여야 한다.")는 여기 걸리지 않아 지금처럼 '제목이 필요합니다' 오류가 난다.
  */
-function isBareTitle(rest: string): boolean {
+export function isBareTitle(rest: string): boolean {
     const t = rest.trim();
     if (!t || t.length > 40) return false;
     if (/[.。다:;,]$/.test(t)) return false;
