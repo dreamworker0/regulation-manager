@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRegulationText, MAX_IMPORT_CHARS } from '../parser';
+import { parseRegulationText, MAX_IMPORT_CHARS, isTocEntry, undecorateHeading } from '../parser';
 import { extractTrailingHistory } from '../originalHistory';
 import { parseRichNote } from '../richNote';
 import { buildPaths } from '../paths';
@@ -294,5 +294,30 @@ describe('T22 원문 연혁 (IMPORT-02)', () => {
         expect(r.rows[0]!.body).toBe('본문이다.');
         const note = parseRichNote(r.rows[0]!.note);
         expect(note.ok && note.value.originalHistory).toEqual(['<개정 2020. 1. 1.>']);
+    });
+});
+
+describe('규정집에서 온 머리줄 (2026-12-03)', () => {
+    it('"*   부   칙   *"처럼 꾸민 부칙 머리줄을 부칙으로 읽는다', () => {
+        const r = parseRegulationText('제1조(목적) 목적\n*   부       칙   *\n제1조(시행일) 공포한 날부터 시행한다.');
+        expect(r.rows.map((a) => a.type)).toEqual(['조', '부칙', '조']);
+        expect(isTocEntry('◎ 부칙 ◎')).toBe(false);
+        expect(undecorateHeading('◎ 부칙 ◎')).toBe('부칙');
+        expect(undecorateHeading('* 보 칙 *')).toBe('* 보 칙 *');
+    });
+
+    it('첫 조문 앞의 목차 줄(쪽 번호가 붙은 장·절·조)은 장·절이 아니라 첫 조문 앞 내용이다', () => {
+        const text = ['<목  차>', '제 1 장  총  칙\t2', '제 1 절 인   사\t5', '제1조(목적) ........ 3', '제 1 장  총  칙', '제1조(목적) 목적을 정한다.'].join('\n');
+        const r = parseRegulationText(text, { preamble: 'exclude' });
+        expect(r.ok).toBe(true);
+        expect(r.rows.map((a) => a.type)).toEqual(['장', '조']);
+        expect(r.preamble.map((p) => p.line)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('본문 속 장·조는 끝에 숫자가 있어도 목차로 보지 않는다', () => {
+        expect(isTocEntry('제5조(정원) 정원은 20')).toBe(false);
+        expect(isTocEntry('제5조(정원) 정원은  20')).toBe(false);
+        const r = parseRegulationText('제1장 총칙\n제1조(목적) 목적\n제2장 운영  2\n제2조(운영) 운영', {});
+        expect(r.rows.map((a) => a.type)).toEqual(['장', '조', '장', '조']);
     });
 });

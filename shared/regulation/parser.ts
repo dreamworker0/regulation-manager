@@ -26,6 +26,30 @@ import { attachTables, IMAGE_MARK, type AttachIssue } from './importTables';
 
 export const MAX_IMPORT_CHARS = 300_000;
 
+/** 머리줄을 꾸미는 기호 — "*   부   칙   *", "◎ 부칙 ◎" */
+const DECOR = '[*※◎■□◆◇●○◈▶▷◀◁\\-─━=~]';
+const DECORATED_SUPPLEMENT = new RegExp(`^${DECOR}+\\s*(부\\s*칙)\\s*${DECOR}+$`);
+
+/**
+ * 앞뒤를 기호로 꾸민 부칙 머리줄("*   부       칙   *")을 '부칙'으로 읽는다(2026-12-03, 실제 규정집).
+ * 부칙만 다룬다 — 다른 꾸민 줄은 원문 그대로 돌려준다.
+ */
+export function undecorateHeading(line: string): string {
+    const m = line.match(DECORATED_SUPPLEMENT);
+    return m ? m[1]! : line;
+}
+
+/**
+ * 목차 줄인지 — "제 1 장  총  칙⇥2", "제3절 복무 ........ 8"처럼 장·절·조 뒤에 쪽 번호가 붙은 줄(2026-12-03).
+ * 규정 앞에 목차가 있으면 이 줄이 빈 장·절로 들어가 장이 두 번씩 생겼다. 조는 탭·점선만 본다(본문 끝 숫자와 헷갈리지 않게).
+ */
+export function isTocEntry(line: string): boolean {
+    const l = line.trim();
+    if (/^제\s*\d+\s*[장절]/.test(l)) return /(?:\t\s*|[.·…‥ㆍ]{3,}\s*|\S\s{2,})\d{1,4}$/.test(l);
+    if (/^제\s*\d+\s*조/.test(l)) return /(?:\t\s*|[.·…‥ㆍ]{3,}\s*)\d{1,4}$/.test(l);
+    return false;
+}
+
 export type ParseIssueLevel = 'error' | 'warning';
 
 export interface ParseIssue {
@@ -242,10 +266,16 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
     const lines = text.split('\n');
     for (let i = 0; i < lines.length && !tooMany; i++) {
         const raw = lines[i]!;
-        const l = raw.trim();
+        const l = undecorateHeading(raw.trim());
         const ln = i + 1;
         if (!l) continue;
         let m: RegExpMatchArray | null;
+
+        // 첫 조문 앞의 목차 줄(쪽 번호가 붙은 장·절·조)은 표지·기관명처럼 첫 조문 앞 내용으로 둔다(2026-12-03)
+        if (!rows.length && isTocEntry(l)) {
+            preamble.push({ line: ln, text: l });
+            continue;
+        }
 
         // 그림 자리 줄 — 본문에 넣지 않는다. 그림이 있으면 바로 앞 조문의 비고에 붙이고, 없으면 자리만 알린다(2026-11-26)
         if ((m = l.match(IMAGE_MARK))) {

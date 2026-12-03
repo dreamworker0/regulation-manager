@@ -142,8 +142,14 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
         <Card>
             <h2 className="font-semibold">규정 {parts.length}개가 함께 들어 있는 것 같습니다</h2>
             <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
-                규정은 하나씩 따로 관리합니다. 부칙 뒤에 새 제목과 제1조가 다시 나오는 곳에서 나눴습니다. 나뉜 곳과 이름이 맞는지 확인하세요 — 줄 번호를 누르면 원문의 그 줄로 갑니다.
+                규정은 하나씩 따로 관리합니다. 맨 앞 목차의 규정 이름이나, 새 제목 뒤에 제1장·제1조가 다시 나오는 곳에서 나눴습니다. 나뉜 곳과 이름이 맞는지 확인하세요 — 줄 번호를 누르면 원문의 그 줄로 갑니다.
             </p>
+            {parts[0]!.startLine > 1 && (
+                // 맨 앞 표지·목차는 어느 규정에도 넣지 않는다(2026-12-03, splitBook)
+                <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
+                    맨 앞 1~{parts[0]!.startLine - 1}행(표지·목차)은 어느 규정에도 넣지 않습니다.
+                </p>
+            )}
             <ol className="mt-3 space-y-2 text-sm">
                 {parts.map((p, i) => {
                     const r = parsed[i];
