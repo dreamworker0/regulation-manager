@@ -7,13 +7,18 @@
  *   (previewImportPlan → applyImport, 병합)으로 초안까지 넣고, 오류가 있으면 만들기만 하고 원문을 그 규정의
  *   가져오기 화면으로 넘긴다(importHandoff). 확정본은 만들지 않는다 — 규정마다 '검토·확정'은 사람이 한다.
  * - 중간에 실패하면 멈추고, 이미 만든 규정은 다시 누를 때 건너뛴다(같은 규정을 두 번 만들지 않게).
+ * - 만들기 전에 원문의 번호 모양 때문에 생긴 오류를 '한 번에 고치기'(lib/bulkFixes)로 고친다(2026-12-03, 기본 켬).
+ *   실제 규정집에서 오류 있는 규정 5개 중 3개가 바로 초안까지 들어간다. 고쳐서 오류가 줄 때만 쓰고,
+ *   규정마다 '고칠 줄 보기'로 바뀌는 줄을 보여 주며, 끄면 원문 그대로 만든다. 첫 규정은 가져오기 화면의 상자에서 고친다.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { parseRegulationText, type Article, type BookPart, type ParseOptions } from '../../../shared/regulation';
+import { parseRegulationText, type Article, type BookPart, type ParseOptions, type ParseResult } from '../../../shared/regulation';
+import { planBulkFixes, type BulkFixGroup } from '../../lib/bulkFixes';
 import { callFn, errorMessage } from '../../lib/callables';
 import { saveImportHandoff } from '../../lib/importHandoff';
 import { confirmDialog } from '../common/ConfirmDialog';
+import { BulkFixChanges } from './BulkFixChanges';
 import { BusySpinner, Card, Notice } from '../common/ui';
 
 interface Props {
@@ -35,7 +40,18 @@ interface Done {
     /** applied: 초안에 반영 / handoff: 원문을 넘김(오류 고쳐 반영) / lost: 넘기지 못함(다시 붙여 넣기) */
     status: 'applied' | 'handoff' | 'lost';
     issues: number;
+    /** 번호 모양을 자동으로 고친 줄 수(2026-12-03) */
+    fixedLines: number;
 }
+
+interface Prepared {
+    /** 원문 그대로 분석한 결과 */
+    orig: ParseResult;
+    /** 한 번에 고치기로 오류가 줄면 고친 원문과 그 분석 결과 */
+    fix: { text: string; parsed: ParseResult; groups: BulkFixGroup[]; before: number; after: number; lines: number } | null;
+}
+
+const errorCount = (r: ParseResult) => r.issues.filter((x) => x.level === 'error').length;
 
 interface PlanResponse {
     ok: boolean;
@@ -61,7 +77,29 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
 
     // 새 규정의 첫 조문 앞 줄(제정·개정 날짜 등)은 고른 방식대로, 고르지 않았으면 '기타'로 보존한다(잃지 않게)
     const pre = preamble === 'error' ? 'keep' : preamble;
-    const parsed = useMemo(() => parts.map((p, i) => (i === 0 ? null : parseRegulationText(p.body, { preamble: pre, tables: p.tables, images: p.images }))), [parts, pre]);
+    const prepared = useMemo(
+        () =>
+            parts.map((p, i): Prepared | null => {
+                if (i === 0) return null;
+                const opts = { preamble: pre, tables: p.tables, images: p.images };
+                const orig = parseRegulationText(p.body, opts);
+                const before = errorCount(orig);
+                const plan = before ? planBulkFixes(p.body, orig.issues) : null;
+                if (!plan) return { orig, fix: null };
+                const fixed = parseRegulationText(plan.text, opts);
+                const after = errorCount(fixed);
+                if (after >= before) return { orig, fix: null };
+                return { orig, fix: { text: plan.text, parsed: fixed, groups: plan.groups, before, after, lines: plan.groups.reduce((n, g) => n + g.changes.length, 0) } };
+            }),
+        [parts, pre],
+    );
+    const [autoFix, setAutoFix] = useState(true);
+    const fixable = prepared.filter((x) => x?.fix).length;
+    /** 만들 때 쓸 원문과 분석 결과 — 자동 고치기를 켰고 고칠 것이 있으면 고친 것 */
+    const chosen = (i: number) => {
+        const x = prepared[i]!;
+        return autoFix && x.fix ? { body: x.fix.text, parsed: x.fix.parsed, fixedLines: x.fix.lines } : { body: parts[i]!.body, parsed: x.orig, fixedLines: 0 };
+    };
 
     if (results) {
         return (
@@ -73,11 +111,11 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                             <span className="font-semibold">{r.name}</span> —{' '}
                             {r.status === 'applied' ? (
                                 <>
-                                    초안에 넣었습니다. <Link className="underline" to={`/app/r/${r.regId}/edit`}>규정 편집에서 확인</Link>
+                                    {r.fixedLines > 0 ? `번호 모양 ${r.fixedLines}줄을 고쳐 ` : ''}초안에 넣었습니다. <Link className="underline" to={`/app/r/${r.regId}/edit`}>규정 편집에서 확인</Link>
                                 </>
                             ) : r.status === 'handoff' ? (
                                 <>
-                                    오류 {r.issues}건이 있어 원문만 넘겨 두었습니다. <Link className="underline" to={`/app/r/${r.regId}/import`}>원문 가져오기에서 고치기</Link>
+                                    {r.fixedLines > 0 ? `번호 모양 ${r.fixedLines}줄은 고쳤지만 ` : ''}오류 {r.issues}건이 있어 원문만 넘겨 두었습니다. <Link className="underline" to={`/app/r/${r.regId}/import`}>원문 가져오기에서 고치기</Link>
                                 </>
                             ) : (
                                 <>
@@ -102,7 +140,7 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
     async function createRest() {
         if (!await confirmDialog({
             title: `새 규정 ${rest - Object.keys(done).length}개를 만들까요?`,
-            body: '오류가 없는 규정은 원문을 초안까지 넣고, 오류가 있는 규정은 만들기만 합니다. 확정본은 만들지 않습니다. 이 화면에는 첫 규정만 남깁니다.',
+            body: `${autoFix && fixable ? '번호 모양을 자동으로 고친 뒤, ' : ''}오류가 없는 규정은 원문을 초안까지 넣고, 오류가 있는 규정은 만들기만 합니다. 확정본은 만들지 않습니다. 이 화면에는 첫 규정만 남깁니다.`,
             confirmLabel: '만들기',
         })) return;
         setError(null);
@@ -113,20 +151,20 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                 const name = names[i]!.trim();
                 setProgress(`${i}/${rest} ‘${name}’ 만드는 중…`);
                 const { regId } = await callFn<{ orgId: string; name: string }, { regId: string }>('createRegulation', { orgId, name });
-                const r = parsed[i]!;
+                const { body, parsed: r, fixedLines } = chosen(i);
+                const handoff = () => saveImportHandoff(regId, { text: body, tables: parts[i]!.tables, images: parts[i]!.images, preamble: pre });
                 let entry: Done;
                 if (r.ok && r.rows.length > 0) {
                     const incoming: Article[] = r.rows;
                     const plan = await callFn<unknown, PlanResponse>('previewImportPlan', { orgId, regId, incoming, mode: 'MERGE' });
                     if (plan.ok) {
                         await callFn('applyImport', { orgId, regId, incoming, mode: 'MERGE', draftHash: plan.draftHash, planHash: plan.planHash });
-                        entry = { regId, name, status: 'applied', issues: 0 };
+                        entry = { regId, name, status: 'applied', issues: 0, fixedLines };
                     } else {
-                        entry = { regId, name, status: saveImportHandoff(regId, { text: parts[i]!.body, tables: parts[i]!.tables, images: parts[i]!.images }) ? 'handoff' : 'lost', issues: 1 };
+                        entry = { regId, name, status: handoff() ? 'handoff' : 'lost', issues: 1, fixedLines };
                     }
                 } else {
-                    const n = r.issues.filter((x) => x.level === 'error').length || 1;
-                    entry = { regId, name, status: saveImportHandoff(regId, { text: parts[i]!.body, tables: parts[i]!.tables, images: parts[i]!.images }) ? 'handoff' : 'lost', issues: n };
+                    entry = { regId, name, status: handoff() ? 'handoff' : 'lost', issues: errorCount(r) || 1, fixedLines };
                 }
                 made[i] = entry;
                 setDone({ ...made });
@@ -154,8 +192,9 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
             )}
             <ol className="mt-3 space-y-2 text-sm">
                 {parts.map((p, i) => {
-                    const r = parsed[i];
-                    const errs = r ? r.issues.filter((x) => x.level === 'error').length : 0;
+                    const x = prepared[i];
+                    const fix = autoFix ? x?.fix ?? null : null;
+                    const errs = x ? (fix ? fix.after : errorCount(x.orig)) : 0;
                     return (
                         // 휴대폰에서는 이름 칸이 한 줄을 다 쓰고 줄 범위·배지는 아래로 내려간다(2026-11-26)
                         <li key={p.startLine} className="flex items-start gap-2">
@@ -180,11 +219,35 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                                 ~{p.endLine}행{p.tables.length ? ` · 표 ${p.tables.length}개` : ''}{p.images.some(Boolean) ? ` · 그림 ${p.images.filter(Boolean).length}개` : ''}
                             </span>
                             {i > 0 && (done[i] ? <span className="badge-success">만듦</span> : errs ? <span className="badge-warning">오류 {errs}건 — 만든 뒤 고침</span> : <span className="badge-neutral">초안까지 넣음</span>)}
+                            {fix && !done[i] && (
+                                <details className="w-full text-surface-600 dark:text-surface-300">
+                                    <summary className="cursor-pointer text-xs">
+                                        번호 모양 자동 고침: 오류 {fix.before}건 → {fix.after}건, 고칠 줄 {fix.lines}개 보기
+                                    </summary>
+                                    <ul className="mt-1 list-disc pl-5 text-xs">
+                                        {fix.groups.map((g) => (
+                                            <li key={g.kind}>{g.label}</li>
+                                        ))}
+                                    </ul>
+                                    <BulkFixChanges groups={fix.groups} showLines={false} />
+                                </details>
+                            )}
                             </div>
                         </li>
                     );
                 })}
             </ol>
+            {fixable > 0 && (
+                <label className="mt-3 flex items-start gap-2 text-sm">
+                    <input type="checkbox" className="mt-1" checked={autoFix} disabled={busy} onChange={(e) => setAutoFix(e.target.checked)} />
+                    <span>
+                        원문의 번호 모양 때문에 생긴 오류를 자동으로 고쳐서 만들기(규정 {fixable}개)
+                        <span className="block text-xs text-surface-500 dark:text-surface-400">
+                            조 안에서 뒤바뀐 1.·① 단계, 조 없이 쓴 ‘1. 목적’, 마지막 조 뒤에 붙은 참고 글을 고칩니다. 규정마다 ‘고칠 줄 보기’로 확인할 수 있습니다.
+                        </span>
+                    </span>
+                </label>
+            )}
             {error && <div className="mt-3"><Notice tone="error">{error}</Notice></div>}
             <div className="mt-4 flex flex-wrap gap-2">
                 {isAdmin ? (

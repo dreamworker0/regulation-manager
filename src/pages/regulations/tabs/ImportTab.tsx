@@ -12,6 +12,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useUnsavedWarning } from '../../../hooks/useUnsavedWarning';
 import { Link } from 'react-router-dom';
 import { BookSplitPanel } from '../../../components/regulation/BookSplitPanel';
+import { BulkFixChanges } from '../../../components/regulation/BulkFixChanges';
 import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
 import { fixesFor, type ImportFix } from '../../../lib/importFixes';
@@ -82,6 +83,7 @@ export default function ImportTab() {
         setText(h.text);
         setTables(h.tables);
         setImages(h.images);
+        if (h.preamble) setPreamble(h.preamble);
         setHandedOff(h.text);
     }, [reg.id]);
     const { isAdmin } = useAuth();
@@ -508,25 +510,7 @@ export default function ImportTab() {
                                 원문 칸의 글만 바뀌고, 고친 뒤 [되돌리기]로 되돌릴 수 있습니다.
                                 {bulk.after > 0 && ` 남는 오류 ${bulk.after}건은 고친 뒤 아래 목록에서 하나씩 확인하세요.`}
                             </p>
-                            {bulkOpen && (
-                                <ol className="mt-2 max-h-72 space-y-1.5 overflow-y-auto rounded-lg border border-surface-200 bg-white p-2 dark:border-surface-700 dark:bg-surface-900">
-                                    {bulk.groups.flatMap((g) =>
-                                        g.changes.map((c) => (
-                                            <li key={`${g.kind}-${c.line}`} className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-2">
-                                                <span className="row-span-2 text-xs text-surface-500 dark:text-surface-400">{c.line}행</span>
-                                                <span className="truncate text-surface-500 dark:text-surface-400" title={c.before ?? undefined}>
-                                                    <span className="mr-1 text-xs">지금</span>
-                                                    {c.before === null ? '(새 줄을 넣습니다)' : <s>{c.before}</s>}
-                                                </span>
-                                                <span className="truncate font-medium" title={c.after}>
-                                                    <span className="mr-1 text-xs font-normal text-surface-500 dark:text-surface-400">고친 뒤</span>
-                                                    {c.after}
-                                                </span>
-                                            </li>
-                                        )),
-                                    )}
-                                </ol>
-                            )}
+                            {bulkOpen && <BulkFixChanges groups={bulk.groups} />}
                         </div>
                     )}
                     {parsed.issues.length > 0 && bookPending && !showBookIssues && (
