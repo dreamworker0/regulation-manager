@@ -6,8 +6,8 @@
  * - 줄 번호는 분석기와 같은 기준(원문 칸 글을 '\n'으로 나눈 1부터의 번호).
  * - 고칠 수 없는 경우(줄이 없거나 모양이 다름)는 단추를 내지 않는다 — 엉뚱한 줄을 바꾸지 않게.
  */
-import type { Article, ParseIssue } from '../../shared/regulation';
-import { CIRC, GA, readNumber, type Style } from './bulkFixes';
+import type { Article, ParseIssue, ParseResult } from '../../shared/regulation';
+import { CIRC, GA, planBulkFixes, readNumber, type BulkChange, type BulkFixGroup, type Style } from './bulkFixes';
 
 export interface ImportFix {
     key: 'join-prev' | 'delete-line' | 'add-title' | 'continue-numbers';
@@ -155,6 +155,77 @@ export function applyNumberChanges(text: string, changes: readonly NumberChange[
         lines[c.line - 1] = c.after;
     }
     return lines.join('\n');
+}
+
+const errorCount = (r: ParseResult) => r.issues.filter((i) => i.level === 'error').length;
+
+export interface AllFixPlan {
+    text: string;
+    /** 고친 원문을 다시 분석한 결과 */
+    parsed: ParseResult;
+    groups: BulkFixGroup[];
+    before: number;
+    after: number;
+    /** 바뀌는 줄 수 */
+    lines: number;
+}
+
+/** 번호 이어 매기기를 되풀이하는 최대 횟수 — 한 번마다 원문 전체를 다시 분석하므로 끝없이 돌지 않게 */
+const MAX_CONTINUE = 20;
+
+/**
+ * 한 번에 고치기 + 번호 이어 매기기(2026-12-04) — 가져오기 화면의 [한 번에 고치기]와 규정집 나누기의 자동 고치기가 함께 쓴다.
+ * 사용자 결정(12-04 "넣어줘요"): 나눌 때도 ①부터 다시 매긴 번호를 앞 번호에 이어 매겨, 처음 쓰는 사람이 규정마다
+ * 단추를 다시 누르지 않게 한다. 바뀌는 줄은 '고칠 줄 보기'·'바뀌는 줄 미리 보기'에서 그대로 보인다.
+ *
+ * 1. planBulkFixes(번호 단계 맞추기·조 없는 지침을 조로·끝 참고 글을 별표로) — 오류가 줄 때만 받아들인다
+ * 2. 남은 '같은 번호가 두 번' 오류마다 planContinueNumbering — 오류가 줄 때만, 한 번에 한 구간씩 되풀이
+ * 오류가 처음보다 줄지 않으면 null.
+ */
+export function planAllFixes(text: string, parse: (t: string) => ParseResult, first?: ParseResult): AllFixPlan | null {
+    const orig = first ?? parse(text);
+    const before = errorCount(orig);
+    if (!before) return null;
+    let cur = text;
+    let parsed = orig;
+    const groups: BulkFixGroup[] = [];
+
+    const bulk = planBulkFixes(cur, parsed.issues);
+    if (bulk) {
+        const p = parse(bulk.text);
+        if (errorCount(p) < before) {
+            cur = bulk.text;
+            parsed = p;
+            groups.push(...bulk.groups);
+        }
+    }
+
+    const numbered: BulkChange[] = [];
+    for (let n = 0; n < MAX_CONTINUE; n++) {
+        const lines = cur.split('\n');
+        let moved = false;
+        for (const issue of parsed.issues) {
+            if (issue.level !== 'error' || issue.code !== 'DUPLICATE_PATH' || !issue.articleId) continue;
+            const changes = planContinueNumbering(lines, parsed.rows, parsed.lineOf, issue.articleId);
+            const next = changes && applyNumberChanges(cur, changes);
+            if (!changes || !next) continue;
+            const p = parse(next);
+            if (errorCount(p) >= errorCount(parsed)) continue;
+            cur = next;
+            parsed = p;
+            for (const c of changes) numbered.push({ line: c.line, before: c.before.trim(), after: c.after.trim() });
+            moved = true;
+            break;
+        }
+        if (!moved) break;
+    }
+    if (numbered.length) {
+        groups.push({ kind: 'continue-numbers', label: `중간에 ①·1.·가.부터 다시 매긴 번호 ${numbered.length}줄을 앞 번호에 이어 매깁니다(예: ①② → ④⑤)`, changes: numbered });
+    }
+
+    const after = errorCount(parsed);
+    if (!groups.length || after >= before) return null;
+    return { text: cur, parsed, groups, before, after, lines: groups.reduce((s, g) => s + g.changes.length, 0) };
 }
 
 /**

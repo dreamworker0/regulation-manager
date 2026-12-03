@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parseRegulationText } from '../../../shared/regulation';
-import { addArticleTitle, deleteLine, fixesFor, joinWithPrevious } from '../importFixes';
+import { addArticleTitle, deleteLine, fixesFor, joinWithPrevious, planAllFixes } from '../importFixes';
 
 /** 첫 오류에 붙은 단추(key)를 적용한 원문과, 다시 분석한 오류 */
 function applyFirst(text: string, key: string, input?: string) {
@@ -121,5 +121,38 @@ describe('같은 번호가 두 번 — 번호 이어 매기기(2026-12-03)', () 
     it('원문이 바뀌었으면 엉뚱한 줄을 바꾸지 않는다', () => {
         const fix = fixesOf('제1조(목적) 목적\n① 가\n① 나')[0]!;
         expect(fix.apply('제1조(목적) 목적\n① 가\n① 다른 글')).toBeNull();
+    });
+});
+
+describe('한 번에 고치기 + 번호 이어 매기기(planAllFixes, 2026-12-04)', () => {
+    const parse = (t: string) => parseRegulationText(t, { preamble: 'exclude' });
+
+    it('번호 단계 맞추기 뒤에 남는 같은 번호도 이어 매겨 오류 0건 — 실제 고충처리지침 모양', () => {
+        const text = ['1. 목적', '이 지침은 고충 처리를 정한다.', '2. 고충처리 대응지침', '1) 고충처리 절차', '(1) 대상자', '1) 고충처리 절차', '(1) 직원', '2) 보고체계'].join('\n');
+        expect(parse(text).ok).toBe(false);
+        const plan = planAllFixes(text, parse)!;
+        expect(plan.after).toBe(0);
+        expect(plan.parsed.ok).toBe(true);
+        expect(plan.groups.map((g) => g.kind)).toEqual(['list-to-articles', 'renumber', 'continue-numbers']);
+        expect(plan.text.split('\n').slice(3)).toEqual(['① 고충처리 절차', '1. 대상자', '② 고충처리 절차', '1. 직원', '③ 보고체계']);
+        expect(plan.lines).toBe(plan.groups.reduce((n, g) => n + g.changes.length, 0));
+    });
+
+    it('번호 이어 매기기만으로 고쳐지는 원문 — 여러 구간도 한 번에', () => {
+        const text = '제1조(목적) 목적\n① 가\n② 나\n① 다\n② 라\n① 마';
+        const plan = planAllFixes(text, parse)!;
+        expect(plan.groups.map((g) => g.kind)).toEqual(['continue-numbers']);
+        expect(plan.text).toBe('제1조(목적) 목적\n① 가\n② 나\n③ 다\n④ 라\n⑤ 마');
+        expect(plan.groups[0]!.changes).toEqual([
+            { line: 4, before: '① 다', after: '③ 다' },
+            { line: 5, before: '② 라', after: '④ 라' },
+            { line: 6, before: '① 마', after: '⑤ 마' },
+        ]);
+        expect([plan.before, plan.after]).toEqual([3, 0]); // ①·①·② 세 곳이 같은 번호
+    });
+
+    it('고칠 것이 없거나 오류가 줄지 않으면 null', () => {
+        expect(planAllFixes('제1조(목적) 목적\n① 가', parse)).toBeNull();
+        expect(planAllFixes('제1조(목적) 가\n제1조(범위) 나', parse)).toBeNull();
     });
 });

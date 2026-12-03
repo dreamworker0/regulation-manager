@@ -14,7 +14,7 @@
 import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from 'react';
 import { Link } from 'react-router-dom';
 import { parseRegulationText, type Article, type BookPart, type ParseOptions, type ParseResult } from '../../../shared/regulation';
-import { planBulkFixes, type BulkFixGroup } from '../../lib/bulkFixes';
+import { planAllFixes, type AllFixPlan } from '../../lib/importFixes';
 import { callFn, errorMessage } from '../../lib/callables';
 import { saveImportHandoff } from '../../lib/importHandoff';
 import { confirmDialog } from '../common/ConfirmDialog';
@@ -56,7 +56,7 @@ interface Prepared {
     /** 원문 그대로 분석한 결과 */
     orig: ParseResult;
     /** 한 번에 고치기로 오류가 줄면 고친 원문과 그 분석 결과 */
-    fix: { text: string; parsed: ParseResult; groups: BulkFixGroup[]; before: number; after: number; lines: number } | null;
+    fix: AllFixPlan | null;
 }
 
 const errorCount = (r: ParseResult) => r.issues.filter((x) => x.level === 'error').length;
@@ -92,13 +92,9 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                 if (i === 0) return null;
                 const opts = { preamble: pre, tables: p.tables, images: p.images };
                 const orig = parseRegulationText(p.body, opts);
-                const before = errorCount(orig);
-                const plan = before ? planBulkFixes(p.body, orig.issues) : null;
-                if (!plan) return { orig, fix: null };
-                const fixed = parseRegulationText(plan.text, opts);
-                const after = errorCount(fixed);
-                if (after >= before) return { orig, fix: null };
-                return { orig, fix: { text: plan.text, parsed: fixed, groups: plan.groups, before, after, lines: plan.groups.reduce((n, g) => n + g.changes.length, 0) } };
+                // 2026-12-04: 번호 이어 매기기까지(①부터 다시 매긴 번호) — 가져오기 화면 [한 번에 고치기]와 같은 계산
+                const plan = planAllFixes(p.body, (t) => parseRegulationText(t, opts), orig);
+                return { orig, fix: plan };
             }),
         [parts, pre],
     );
@@ -259,7 +255,7 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                     <span>
                         원문의 번호 모양 때문에 생긴 오류를 자동으로 고쳐서 만들기(규정 {fixable}개)
                         <span className="block text-xs text-surface-500 dark:text-surface-400">
-                            조 안에서 뒤바뀐 1.·① 단계, 조 없이 쓴 ‘1. 목적’, 마지막 조 뒤에 붙은 참고 글을 고칩니다. 규정마다 ‘고칠 줄 보기’로 확인할 수 있습니다.
+                            조 안에서 뒤바뀐 1.·① 단계, 조 없이 쓴 ‘1. 목적’, 마지막 조 뒤에 붙은 참고 글, 중간에 ①부터 다시 매긴 번호를 고칩니다. 규정마다 ‘고칠 줄 보기’로 확인할 수 있습니다.
                         </span>
                     </span>
                 </label>

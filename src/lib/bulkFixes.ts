@@ -79,7 +79,7 @@ export interface BulkChange {
 }
 
 export interface BulkFixGroup {
-    kind: 'renumber' | 'list-to-articles' | 'tail-to-annex';
+    kind: 'renumber' | 'list-to-articles' | 'tail-to-annex' | 'continue-numbers';
     label: string;
     changes: BulkChange[];
 }

@@ -17,9 +17,8 @@ import { importGuide, type GuideActionId } from '../../../lib/importGuide';
 import { BulkFixChanges } from '../../../components/regulation/BulkFixChanges';
 import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
-import { fixesFor, type ImportFix } from '../../../lib/importFixes';
+import { fixesFor, planAllFixes, type ImportFix } from '../../../lib/importFixes';
 import { groupIssues, lineSummary } from '../../../lib/issueGroups';
-import { planBulkFixes } from '../../../lib/bulkFixes';
 import { checkImportFormat, isTocEntry, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type ParseIssue, type PlanIssue, type RichImage, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
@@ -142,12 +141,9 @@ export default function ImportTab() {
     // 고친 원문을 다시 분석해 오류가 실제로 줄 때만 보인다(줄어드는 건수를 함께 알린다). 나누기 전 규정집 전체에는 내지 않는다
     const bulk = useMemo(() => {
         if (analyzing || bookPending || !parsed || parsed.ok) return null;
-        const p = planBulkFixes(deferredText, parsed.issues);
-        if (!p) return null;
-        const before = issueView.errors.length;
-        const after = parseRegulationText(p.text, { preamble, tables, images }).issues.filter((i) => i.level === 'error').length;
-        return after < before ? { ...p, before, after, lines: p.groups.reduce((n, g) => n + g.changes.length, 0) } : null;
-    }, [analyzing, bookPending, parsed, deferredText, issueView, preamble, tables, images]);
+        // 2026-12-04: 남은 '같은 번호가 두 번'도 앞 번호에 이어 매긴다(lib/importFixes planAllFixes — 나누기 자동 고치기와 같은 계산)
+        return planAllFixes(deferredText, (t) => parseRegulationText(t, { preamble, tables, images }), parsed);
+    }, [analyzing, bookPending, parsed, deferredText, preamble, tables, images]);
     const [bulkOpen, setBulkOpen] = useState(false);
     function applyBulk() {
         if (!bulk || analyzing) return;
