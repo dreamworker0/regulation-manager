@@ -15,7 +15,8 @@ import { BookSplitPanel } from '../../../components/regulation/BookSplitPanel';
 import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
 import { fixesFor, type ImportFix } from '../../../lib/importFixes';
-import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type PlanIssue, type RichImage, type RichTable } from '../../../../shared/regulation';
+import { groupIssues, lineSummary } from '../../../lib/issueGroups';
+import { checkImportFormat, parseRegulationText, splitRegulationBook, type Article, type ImportMode, type ParseOptions, type PlanItem, type ParseIssue, type PlanIssue, type RichImage, type RichTable } from '../../../../shared/regulation';
 import { readImportFile } from '../../../lib/importFile';
 import { useOrgFeature } from '../../../lib/orgPublic';
 import { useReg } from '../RegulationPage';
@@ -124,6 +125,10 @@ export default function ImportTab() {
     const bookSig = bookParts.map((p) => `${p.startLine}:${p.name}`).join('|');
     const [bookDismissedSig, setBookDismissedSig] = useState<string | null>(null);
     const bookPending = bookParts.length > 1 && bookDismissedSig !== bookSig;
+    // 나누기 전 한 덩어리로 본 오류·경고는 접어 둔다 — 나누면 대부분 사라진다(2026-12-03)
+    const [showBookIssues, setShowBookIssues] = useState(false);
+    // 오류는 한 줄씩 먼저, 같은 종류 경고는 묶어서(2026-12-03, lib/issueGroups)
+    const issueView = useMemo(() => groupIssues(parsed?.issues ?? []), [parsed]);
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -230,6 +235,69 @@ export default function ImportTab() {
 
     const anchors = draft.filter((a) => ['장', '절', '조', '부칙'].includes(a.type));
     const changedItems = plan?.items.filter((i) => i.status !== '동일') ?? [];
+
+    /** 오류·경고 한 줄 — 오류는 [고치기] 단추와 함께(2026-11-26). k는 분석 결과 issues의 원래 위치 */
+    function renderIssue(i: ParseIssue, k: number) {
+        // 고치기 단추(2026-11-26) — 분석이 원문을 따라잡았을 때만(줄 번호가 어긋나지 않게)
+        const fixes = analyzing ? [] : fixesFor(i, i.articleId ? rowById.get(i.articleId) : undefined, issueLines);
+        const editing = titleEdit?.k === k ? titleEdit : null;
+        return (
+            <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
+                {i.level === 'error' ? '오류' : '경고'}
+                {'line' in i && i.line ? (
+                    <>
+                        {' '}
+                        <button type="button" className="font-semibold underline" onClick={() => jumpToLine(i.line!)} title="원문의 이 줄로 이동">
+                            {i.line}행
+                        </button>
+                    </>
+                ) : (
+                    ''
+                )}
+                : {i.message}
+                {fixes.length > 0 && !editing && (
+                    <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
+                        {fixes.map((f) => (
+                            <button
+                                key={f.key}
+                                type="button"
+                                className="btn-secondary btn-sm"
+                                aria-label={`${i.line}행 ${f.label}`}
+                                onClick={() => (f.input ? setTitleEdit({ k, value: '', fix: f }) : applyFix(f))}
+                            >
+                                {f.label}
+                            </button>
+                        ))}
+                    </span>
+                )}
+                {editing && (
+                    <form
+                        className="mt-1 flex flex-wrap items-center gap-2"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            applyFix(editing.fix, editing.value);
+                        }}
+                    >
+                        <input
+                            className="input w-48 max-w-full"
+                            autoFocus
+                            aria-label={editing.fix.input!.label}
+                            placeholder={editing.fix.input!.placeholder}
+                            value={editing.value}
+                            maxLength={60}
+                            onChange={(e) => setTitleEdit({ ...editing, value: e.target.value })}
+                        />
+                        <button className="btn-primary btn-sm" disabled={!editing.value.trim()}>
+                            넣기
+                        </button>
+                        <button type="button" className="btn-secondary btn-sm" onClick={() => setTitleEdit(null)}>
+                            취소
+                        </button>
+                    </form>
+                )}
+            </li>
+        );
+    }
 
     return (
         <div className="space-y-4">
@@ -397,69 +465,35 @@ export default function ImportTab() {
                             </button>
                         </div>
                     )}
-                    {parsed.issues.length > 0 && (
+                    {parsed.issues.length > 0 && bookPending && !showBookIssues && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-surface-600 dark:text-surface-300">
+                                한 규정으로 본 오류 {issueView.errors.length}건·경고 {parsed.issues.length - issueView.errors.length}건은 나누면 대부분 사라지므로 접어 두었습니다.
+                            </span>
+                            <button type="button" className="btn-secondary btn-sm" onClick={() => setShowBookIssues(true)}>
+                                펼쳐 보기
+                            </button>
+                        </div>
+                    )}
+                    {parsed.issues.length > 0 && (!bookPending || showBookIssues) && (
                         <ul className="mt-3 max-h-80 space-y-1.5 overflow-y-auto text-sm">
-                            {parsed.issues.map((i, k) => {
-                                // 고치기 단추(2026-11-26) — 분석이 원문을 따라잡았을 때만(줄 번호가 어긋나지 않게)
-                                const fixes = analyzing ? [] : fixesFor(i, i.articleId ? rowById.get(i.articleId) : undefined, issueLines);
-                                const editing = titleEdit?.k === k ? titleEdit : null;
-                                return (
-                                    <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>
-                                        {i.level === 'error' ? '오류' : '경고'}
-                                        {'line' in i && i.line ? (
-                                            <>
-                                                {' '}
-                                                <button type="button" className="font-semibold underline" onClick={() => jumpToLine(i.line!)} title="원문의 이 줄로 이동">
-                                                    {i.line}행
-                                                </button>
-                                            </>
-                                        ) : (
-                                            ''
-                                        )}
-                                        : {i.message}
-                                        {fixes.length > 0 && !editing && (
-                                            <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">
-                                                {fixes.map((f) => (
-                                                    <button
-                                                        key={f.key}
-                                                        type="button"
-                                                        className="btn-secondary btn-sm"
-                                                        aria-label={`${i.line}행 ${f.label}`}
-                                                        onClick={() => (f.input ? setTitleEdit({ k, value: '', fix: f }) : applyFix(f))}
-                                                    >
-                                                        {f.label}
-                                                    </button>
-                                                ))}
-                                            </span>
-                                        )}
-                                        {editing && (
-                                            <form
-                                                className="mt-1 flex flex-wrap items-center gap-2"
-                                                onSubmit={(e) => {
-                                                    e.preventDefault();
-                                                    applyFix(editing.fix, editing.value);
-                                                }}
-                                            >
-                                                <input
-                                                    className="input w-48 max-w-full"
-                                                    autoFocus
-                                                    aria-label={editing.fix.input!.label}
-                                                    placeholder={editing.fix.input!.placeholder}
-                                                    value={editing.value}
-                                                    maxLength={60}
-                                                    onChange={(e) => setTitleEdit({ ...editing, value: e.target.value })}
-                                                />
-                                                <button className="btn-primary btn-sm" disabled={!editing.value.trim()}>
-                                                    넣기
-                                                </button>
-                                                <button type="button" className="btn-secondary btn-sm" onClick={() => setTitleEdit(null)}>
-                                                    취소
-                                                </button>
-                                            </form>
-                                        )}
+                            {issueView.errors.map(({ issue, index }) => renderIssue(issue, index))}
+                            {issueView.warnings.map((w) =>
+                                w.kind === 'one' ? (
+                                    renderIssue(w.item.issue, w.item.index)
+                                ) : (
+                                    <li key={`g-${w.code}`} className="text-amber-700 dark:text-amber-300">
+                                        <details>
+                                            <summary className="cursor-pointer">
+                                                경고 {w.items.length}곳{lineSummary(w.items) ? ` (${lineSummary(w.items)})` : ''}: {w.label}
+                                            </summary>
+                                            <ul className="mt-1 space-y-1 border-l-2 border-amber-300 pl-3 dark:border-amber-700/60">
+                                                {w.items.map(({ issue, index }) => renderIssue(issue, index))}
+                                            </ul>
+                                        </details>
                                     </li>
-                                );
-                            })}
+                                ),
+                            )}
                         </ul>
                     )}
                     {fixMsg && <p className="mt-2 text-sm text-red-700 dark:text-red-300" role="alert">{fixMsg}</p>}
