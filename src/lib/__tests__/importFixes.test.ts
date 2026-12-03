@@ -10,7 +10,7 @@ function applyFirst(text: string, key: string, input?: string) {
     const r = parseRegulationText(text, { preamble: 'exclude' });
     const issue = r.issues.find((i) => i.level === 'error')!;
     expect(issue, '오류가 있어야 한다').toBeTruthy();
-    const fix = fixesFor(issue, r.rows.find((a) => a.id === issue.articleId), text.split(/\n/)).find((f) => f.key === key);
+    const fix = fixesFor(issue, r.rows.find((a) => a.id === issue.articleId), text.split(/\n/), r).find((f) => f.key === key);
     expect(fix, `${issue.message}에 ${key} 단추`).toBeTruthy();
     const next = fix!.apply(text, input)!;
     return { next, errors: parseRegulationText(next, { preamble: 'exclude' }).issues.filter((i) => i.level === 'error') };
@@ -57,5 +57,69 @@ describe('오류마다 단추를 고르고 적용하면 오류가 사라진다',
         for (const i of parseRegulationText(text).issues) expect(fixesFor(i, undefined, text.split(/\n/))).toEqual([]);
         const pre = '운영규정\n제1조(목적) 목적';
         expect(fixesFor(parseRegulationText(pre).issues[0]!, undefined, pre.split(/\n/))).toEqual([]);
+    });
+});
+
+describe('같은 번호가 두 번 — 번호 이어 매기기(2026-12-03)', () => {
+    const fixesOf = (text: string) => {
+        const r = parseRegulationText(text, { preamble: 'exclude' });
+        const issue = r.issues.find((i) => i.level === 'error')!;
+        return fixesFor(issue, r.rows.find((a) => a.id === issue.articleId), text.split(/\n/), r);
+    };
+
+    it('소제목 아래에서 ①부터 다시 매긴 조(실제 문서관리지침 제40조 모양) — 다시 시작한 줄부터 이어서', () => {
+        const text = [
+            '제40조(문서의 등록)',
+            '① 결재가 끝나면 등록한다.',
+            '② 내부결재는 표시한다.',
+            '③ 등록대상 문서',
+            '1. 기안 문서',
+            '2. 그 밖의 문서',
+            '① 등록대상',
+            '1. 공문서',
+            '② 등록방법',
+            '1. 부서별로 등록',
+        ].join('\n');
+        expect(fixesOf(text).map((f) => f.label)).toEqual(['번호 이어 매기기 (①→④ 외 1줄)']);
+        const { next, errors } = applyFirst(text, 'continue-numbers');
+        expect(next.split('\n')[6]).toBe('④ 등록대상');
+        expect(next.split('\n')[8]).toBe('⑤ 등록방법');
+        expect(errors).toEqual([]);
+    });
+
+    it('같은 제목으로 ①을 두 번 쓴 조(실제 고충처리지침 제4조 모양) — 뒤따르는 ②도 함께 민다', () => {
+        const text = ['제4조(고충처리)', '① 고충처리 절차', '1. 대상자', '① 고충처리 절차', '1. 직원', '② 보고체계'].join('\n');
+        const { next, errors } = applyFirst(text, 'continue-numbers');
+        expect(next).toBe(['제4조(고충처리)', '① 고충처리 절차', '1. 대상자', '② 고충처리 절차', '1. 직원', '③ 보고체계'].join('\n'));
+        expect(errors).toEqual([]);
+    });
+
+    it('번호 모양은 줄마다 그대로 — 1)·가.도', () => {
+        const ho = applyFirst('제1조(대상) 다음과 같다.\n1) 노인\n2) 장애인\n1) 아동', 'continue-numbers');
+        expect(ho.next).toBe('제1조(대상) 다음과 같다.\n1) 노인\n2) 장애인\n3) 아동');
+        expect(ho.errors).toEqual([]);
+        const mok = applyFirst('제1조(대상) 다음과 같다.\n1. 사람\n가. 노인\n나. 장애인\n가. 아동', 'continue-numbers');
+        expect(mok.next.split('\n').at(-1)).toBe('다. 아동');
+        expect(mok.errors).toEqual([]);
+    });
+
+    it('여러 번 다시 시작하면 한 번에 한 구간씩', () => {
+        const text = '제1조(목적) 목적\n① 가\n② 나\n① 다\n② 라\n① 마';
+        const first = applyFirst(text, 'continue-numbers');
+        expect(first.next).toBe('제1조(목적) 목적\n① 가\n② 나\n③ 다\n④ 라\n① 마');
+        const second = applyFirst(first.next, 'continue-numbers');
+        expect(second.next.split('\n').at(-1)).toBe('⑤ 마');
+        expect(second.errors).toEqual([]);
+    });
+
+    it('조 번호 중복·⑳을 넘는 번호에는 단추를 내지 않는다', () => {
+        expect(fixesOf('제1조(목적) 가\n제1조(범위) 나')).toEqual([]);
+        const many = ['제1조(목록) 목록', ...'①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳'.split('').map((c) => `${c} 항목`), '① 넘침'].join('\n');
+        expect(fixesOf(many)).toEqual([]);
+    });
+
+    it('원문이 바뀌었으면 엉뚱한 줄을 바꾸지 않는다', () => {
+        const fix = fixesOf('제1조(목적) 목적\n① 가\n① 나')[0]!;
+        expect(fix.apply('제1조(목적) 목적\n① 가\n① 다른 글')).toBeNull();
     });
 });

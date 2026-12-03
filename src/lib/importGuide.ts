@@ -91,7 +91,8 @@ export interface GuideInput {
 export function explainIssue(i: ParseIssue): string {
     switch (i.code) {
         case 'DUPLICATE_PATH':
-            return '같은 자리에 같은 번호가 두 번 나와요. 원문에서 번호를 잘못 썼을 때가 많아요. 그 줄로 가서 번호를 고쳐 주세요(예: 두 번째 ①을 ②로).';
+            // 항·호·목이면 [번호 이어 매기기] 단추가 함께 나온다(lib/importFixes, 2026-12-03)
+            return '같은 자리에 같은 번호가 두 번 나와요. 중간에 번호를 1부터 다시 매긴 경우가 많아요. 앞 번호에 이어 매기거나(예: 두 번째 ①을 ②로), 그 줄로 가서 직접 고쳐 주세요.';
         case 'ORPHAN_ITEM':
         case 'ORPHAN_PARAGRAPH':
         case 'ORPHAN_SUBITEM':

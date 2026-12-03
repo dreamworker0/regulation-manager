@@ -276,7 +276,7 @@ export default function ImportTab() {
     const [errorIndex, setErrorIndex] = useState(0);
     const errorList = issueView.errors.map((e) => e.issue);
     const currentError = errorList.length ? errorList[Math.min(errorIndex, errorList.length - 1)]! : null;
-    const errorFixes = currentError && !analyzing ? fixesFor(currentError, currentError.articleId ? rowById.get(currentError.articleId) : undefined, issueLines).filter((f) => !f.input) : [];
+    const errorFixes = currentError && !analyzing ? fixesFor(currentError, currentError.articleId ? rowById.get(currentError.articleId) : undefined, issueLines, parsed ?? undefined).filter((f) => !f.input) : [];
     const guide = importGuide({
         hasText: text.trim() !== '',
         working: splitProgress ? `새 규정을 만드는 중이에요 — ${splitProgress}` : reading ? `‘${reading}’ 읽는 중이에요` : analyzing ? '원문을 분석하는 중이에요' : busy ? (plan?.ok ? '초안에 넣는 중이에요' : '계산하는 중이에요') : null,
@@ -340,7 +340,7 @@ export default function ImportTab() {
     /** 오류·경고 한 줄 — 오류는 [고치기] 단추와 함께(2026-11-26). k는 분석 결과 issues의 원래 위치 */
     function renderIssue(i: ParseIssue, k: number) {
         // 고치기 단추(2026-11-26) — 분석이 원문을 따라잡았을 때만(줄 번호가 어긋나지 않게)
-        const fixes = analyzing ? [] : fixesFor(i, i.articleId ? rowById.get(i.articleId) : undefined, issueLines);
+        const fixes = analyzing ? [] : fixesFor(i, i.articleId ? rowById.get(i.articleId) : undefined, issueLines, parsed ?? undefined);
         const editing = titleEdit?.k === k ? titleEdit : null;
         return (
             <li key={k} className={i.level === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}>

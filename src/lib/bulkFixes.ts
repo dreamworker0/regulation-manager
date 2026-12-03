@@ -16,10 +16,10 @@
  */
 import { isBareTitle, undecorateHeading, type ParseIssue } from '../../shared/regulation';
 
-type Style = 'circ' | 'pnum' | 'dot' | 'rpar' | 'gadot' | 'garpar';
+export type Style = 'circ' | 'pnum' | 'dot' | 'rpar' | 'gadot' | 'garpar';
 
-const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
-const GA = '가나다라마바사아자차카타파하';
+export const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+export const GA = '가나다라마바사아자차카타파하';
 
 const STYLE_RE: [Style, RegExp][] = [
     ['circ', /^([①-⑳])\s*(.*)$/],
@@ -46,13 +46,13 @@ function isBoundary(t: string): boolean {
     return ARTICLE.test(u) || CHAPTER.test(u) || SUPPLEMENT.test(u) || ANNEX_FORM.test(u);
 }
 
-interface Numbered {
+export interface Numbered {
     style: Style;
     n: number;
     rest: string;
 }
 
-function readNumber(line: string): Numbered | null {
+export function readNumber(line: string): Numbered | null {
     const t = line.trim();
     for (const [style, re] of STYLE_RE) {
         const m = t.match(re);

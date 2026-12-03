@@ -7,9 +7,10 @@
  * - 고칠 수 없는 경우(줄이 없거나 모양이 다름)는 단추를 내지 않는다 — 엉뚱한 줄을 바꾸지 않게.
  */
 import type { Article, ParseIssue } from '../../shared/regulation';
+import { CIRC, GA, readNumber, type Style } from './bulkFixes';
 
 export interface ImportFix {
-    key: 'join-prev' | 'delete-line' | 'add-title';
+    key: 'join-prev' | 'delete-line' | 'add-title' | 'continue-numbers';
     label: string;
     /** 제목처럼 사람이 적어야 하는 값 — 있으면 화면이 입력 칸을 띄운다 */
     input?: { label: string; placeholder: string };
@@ -53,11 +54,115 @@ export function addArticleTitle(text: string, line: number, title: string): stri
     return lines.join('\n');
 }
 
+/** 번호 모양은 그대로 두고 값만 바꾼 머리 — 범위를 넘으면(⑳·하 다음) null */
+function formatNumber(style: Style, n: number): string | null {
+    switch (style) {
+        case 'circ':
+            return n <= CIRC.length ? CIRC[n - 1]! : null;
+        case 'pnum':
+            return `(${n})`;
+        case 'dot':
+            return `${n}.`;
+        case 'rpar':
+            return `${n})`;
+        case 'gadot':
+            return n <= GA.length ? `${GA[n - 1]!}.` : null;
+        case 'garpar':
+            return n <= GA.length ? `${GA[n - 1]!})` : null;
+    }
+}
+
+/** 줄 머리의 번호(앞 공백 포함) — readNumber와 같은 모양 */
+const HEAD: Record<Style, RegExp> = {
+    circ: /^(\s*)[①-⑳]/,
+    pnum: /^(\s*)\(\d{1,2}\)/,
+    dot: /^(\s*)\d{1,2}\s*[.．](?!\d)/,
+    rpar: /^(\s*)\d{1,2}\s*\)/,
+    gadot: /^(\s*)[가나다라마바사아자차카타파하]\s*\./,
+    garpar: /^(\s*)[가나다라마바사아자차카타파하]\s*\)/,
+};
+
+export interface NumberChange {
+    /** 1부터의 원문 줄 번호 */
+    line: number;
+    before: string;
+    after: string;
+    from: string;
+    to: string;
+}
+
+/**
+ * 같은 번호가 두 번(2026-12-03) — 실제 규정집에서 마지막까지 남은 오류는 "①②③ … ①②"처럼 한 조 안에서
+ * 번호를 다시 1부터 매긴 경우였다(소제목 아래 목록, 절차도 뒤 두 번째 설명 등). 다시 시작한 줄부터
+ * 다음에 또 다시 시작하기 전까지를 앞 번호에 이어 매긴다(①② → ④⑤). 번호 모양(①·(1)·1.·1)·가.·가))은 줄마다 그대로.
+ *
+ * - 항·호·목만 — 조 번호를 바꾸면 본문의 '제n조' 인용이 어긋나므로 사람이 고친다.
+ * - 한 줄에 조문이 둘 이상이면(줄 안에서 나뉜 항 등) 엉뚱한 번호를 바꿀 수 있어 내지 않는다.
+ * - 줄의 번호가 분석 결과와 다르거나, 바꿀 번호가 ⑳·하를 넘으면 내지 않는다.
+ */
+export function planContinueNumbering(lines: readonly string[], rows: readonly Article[], lineOf: Readonly<Record<string, number>>, dupId: string): NumberChange[] | null {
+    const d = rows.find((a) => a.id === dupId);
+    if (!d || (d.type !== '항' && d.type !== '호' && d.type !== '목')) return null;
+    const sibs = rows.filter((a) => a.parent === d.parent && a.type === d.type);
+    const i = sibs.indexOf(d);
+    if (i <= 0) return null;
+    const perLine = new Map<number, number>();
+    for (const a of rows) {
+        const l = lineOf[a.id];
+        if (l) perLine.set(l, (perLine.get(l) ?? 0) + 1);
+    }
+    const read = (a: Article) => {
+        const l = lineOf[a.id];
+        const text = l ? lines[l - 1] : undefined;
+        if (!l || text === undefined || perLine.get(l) !== 1) return null;
+        const num = readNumber(text);
+        return num ? { l, text, num } : null;
+    };
+    let prevMax = 0;
+    for (const a of sibs.slice(0, i)) {
+        const r = read(a);
+        if (!r) return null;
+        prevMax = Math.max(prevMax, r.num.n);
+    }
+    const first = read(d);
+    if (!first || first.num.n > prevMax) return null;
+    const offset = prevMax - first.num.n + 1;
+    const out: NumberChange[] = [];
+    let last = 0;
+    for (const a of sibs.slice(i)) {
+        const r = read(a);
+        if (!r) return null;
+        if (out.length && r.num.n <= last) break; // 또 다시 시작 — 그 줄은 다음 오류에서
+        last = r.num.n;
+        const to = formatNumber(r.num.style, r.num.n + offset);
+        const head = r.text.match(HEAD[r.num.style]);
+        if (!to || !head) return null;
+        out.push({
+            line: r.l,
+            before: r.text,
+            after: `${head[1]}${to}${r.text.slice(head[0].length)}`,
+            from: head[0].trim(),
+            to,
+        });
+    }
+    return out.length ? out : null;
+}
+
+export function applyNumberChanges(text: string, changes: readonly NumberChange[]): string | null {
+    const lines = text.split('\n');
+    for (const c of changes) {
+        if (lines[c.line - 1] !== c.before) return null;
+        lines[c.line - 1] = c.after;
+    }
+    return lines.join('\n');
+}
+
 /**
  * 이 오류에 붙일 단추들. row는 오류가 가리키는 조문(분석 결과에서 articleId로 찾은 것),
  * lines는 분석한 원문을 '\n'으로 나눈 것 — 오류가 수천 개여도 원문(최대 30만 자)을 한 번만 나누게 받는다.
+ * parsed는 같은 번호 오류에서 형제 번호를 찾을 때 쓴다(없으면 그 단추를 내지 않는다).
  */
-export function fixesFor(issue: ParseIssue, row: Article | undefined, lines: readonly string[]): ImportFix[] {
+export function fixesFor(issue: ParseIssue, row: Article | undefined, lines: readonly string[], parsed?: { rows: readonly Article[]; lineOf: Readonly<Record<string, number>> }): ImportFix[] {
     const line = issue.line;
     if (issue.level !== 'error' || !line) return [];
     if (line > lines.length) return [];
@@ -68,6 +173,14 @@ export function fixesFor(issue: ParseIssue, row: Article | undefined, lines: rea
         // 목차·결재란·서식 안 번호, 또는 앞 문장이 줄바꿈으로 끊긴 것
         if (prevNonEmpty(lines, line - 1) >= 0) out.push({ key: 'join-prev', label: '앞 줄에 이어 붙이기', apply: (t) => joinWithPrevious(t, line) });
         out.push(del);
+        return out;
+    }
+    if (issue.code === 'DUPLICATE_PATH' && row && parsed) {
+        const changes = planContinueNumbering(lines, parsed.rows, parsed.lineOf, row.id);
+        if (changes) {
+            const more = changes.length > 1 ? ` 외 ${changes.length - 1}줄` : '';
+            out.push({ key: 'continue-numbers', label: `번호 이어 매기기 (${changes[0]!.from}→${changes[0]!.to}${more})`, apply: (t) => applyNumberChanges(t, changes) });
+        }
         return out;
     }
     if (issue.code === 'VALIDATION' && row) {
