@@ -256,6 +256,18 @@ describe("규정 callable (에뮬레이터)", () => {
         await expectCode(call(fns.archiveRegulation, { ...base, archived: true }), "failed-precondition");
     });
 
+    it("규정 삭제: 확정본 없는 일반 규정은 이름이 맞으면 지워지고, 확정본이 있으면 거부 (2026-12-03 — practice 칸 없는 문서가 '변경됨'으로 막히던 결함)", async () => {
+        const { base } = await newRegulationWithFA();
+        await expectCode(call(fns.deleteRegulation, { ...base, confirmName: "다른 이름" }), "invalid-argument");
+        await expectCode(call(fns.deleteRegulation, { ...base, confirmName: "운영규정" }, EMP), "permission-denied");
+        expect(await call(fns.deleteRegulation, { ...base, confirmName: "운영규정" })).toEqual({ ok: true });
+        expect((await db().doc(`organizations/${ORG}/regulations/${base.regId}`).get()).exists).toBe(false);
+
+        const kept = await newRegulationWithFA();
+        await baseline(kept.base);
+        await expectCode(call(fns.deleteRegulation, { ...kept.base, confirmName: "운영규정" }), "failed-precondition");
+    });
+
     it("시스템관리자가 삭제한 기관은 쓰기 거부, 복구하면 다시 가능", async () => {
         const { base, draftHash } = await newRegulationWithFA();
         await db().doc(`organizations/${ORG}`).update({ status: "deleted" });

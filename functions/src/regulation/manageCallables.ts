@@ -336,7 +336,9 @@ export const deleteRegulation = onCall(
             const snap = await tx.get(ref);
             if (!snap.exists) throw new HttpsError("not-found", "규정을 찾을 수 없습니다.");
             const reg = snap.data() as RegulationDoc;
-            if (reg.practice !== practice) throw new HttpsError("aborted", "다른 화면에서 규정이 변경되었습니다. 새로고침한 뒤 다시 시도하세요.");
+            // 일반 규정 문서에는 practice 칸이 없다(undefined) — `reg.practice !== practice`로 비교하면 일반 규정이
+            // 늘 '변경됨'으로 막혀 삭제가 안 됐다(2026-11-14~12-03 운영에서 409, 12-03 고침). 위와 같은 기준(=== true)으로 본다
+            if ((reg.practice === true) !== practice) throw new HttpsError("aborted", "다른 화면에서 규정이 변경되었습니다. 새로고침한 뒤 다시 시도하세요.");
             if (!practice) {
                 if (reg.headCommitId || (reg.headSequence ?? 0) > 0 || reg.baselineDone || (reg.correctionSeq ?? 0) > 0) {
                     throw new HttpsError("failed-precondition", "확정본이 있는 규정은 삭제할 수 없습니다. 보관을 이용하세요.");
