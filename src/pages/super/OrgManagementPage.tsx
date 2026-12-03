@@ -45,6 +45,8 @@ interface OrgRow extends Organization {
     /** 기관관리자가 설정 › 서비스 해지로 지운 경우 (withdrawOrganization) */
     withdrawReason?: string;
     withdrawReasonDetail?: string;
+    /** 기관관리자가 설정 › 기관 정보에서 넣은 전화번호 */
+    phone?: string;
 }
 
 const WITHDRAW_REASON_LABEL: Record<string, string> = {
@@ -181,6 +183,16 @@ function OrgCard({
                         <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[6rem_1fr]">
                             <dt className="text-surface-500 dark:text-surface-400">신청자</dt>
                             <dd>{org.applicantName || '-'} {org.applicantEmail && <span className="text-surface-500 dark:text-surface-400">· {org.applicantEmail}</span>}</dd>
+                            {/* 신청자 전화번호는 알림톡 재발송 버튼에만 쓰이고 화면에 없었다(2026-12-03) */}
+                            <dt className="text-surface-500 dark:text-surface-400">신청자 전화</dt>
+                            <dd>{org.applicantPhone || '-'}</dd>
+                            {/* 기관관리자가 설정 › 기관 정보에서 넣은 전화번호 — 신청자 번호와 다를 때만 따로 보인다 */}
+                            {org.phone && org.phone !== org.applicantPhone && (
+                                <>
+                                    <dt className="text-surface-500 dark:text-surface-400">기관 전화</dt>
+                                    <dd>{org.phone}</dd>
+                                </>
+                            )}
                             <dt className="text-surface-500 dark:text-surface-400">주소</dt>
                             <dd>{org.address || '-'}</dd>
                             <dt className="text-surface-500 dark:text-surface-400">고유번호</dt>
@@ -368,7 +380,7 @@ export default function OrgManagementPage() {
         const list = lists[tab];
         if (!s) return list;
         return list.filter((o) =>
-            [o.name, o.uniqueNumber, o.address, o.applicantName, o.applicantEmail, o.inviteCode].some((v) => v?.toLowerCase().includes(s)),
+            [o.name, o.uniqueNumber, o.address, o.applicantName, o.applicantEmail, o.applicantPhone, o.phone, o.inviteCode].some((v) => v?.toLowerCase().includes(s)),
         );
     }, [lists, tab, q]);
 
@@ -406,7 +418,7 @@ export default function OrgManagementPage() {
                 ))}
             </div>
             <label className="sr-only" htmlFor="org-q">기관 검색</label>
-            <input id="org-q" className="input mb-4" placeholder="기관명, 고유번호, 주소, 신청자, 초대 코드 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input id="org-q" className="input mb-4" placeholder="기관명, 고유번호, 주소, 신청자, 전화번호, 초대 코드 검색" value={q} onChange={(e) => setQ(e.target.value)} />
 
             {flash && <div className="mb-3"><Notice tone={flash.tone}>{flash.text}</Notice></div>}
             {error && <div className="mb-3"><Notice tone="error" title="기관 목록을 불러오지 못했습니다">{error}</Notice></div>}
