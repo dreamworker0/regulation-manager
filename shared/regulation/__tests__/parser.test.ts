@@ -106,8 +106,28 @@ describe('T20 구조 오류는 줄 번호와 함께 반영 차단', () => {
         expect(errors(r)).toEqual([expect.objectContaining({ code: 'ORPHAN_PARAGRAPH', line: 2 })]);
     });
     it('부모 없는 가.', () => {
-        const r = parseRegulationText('제1조(목적) 본문\n가. 세부');
+        const r = parseRegulationText('제1장 총칙\n가. 세부');
         expect(errors(r)).toEqual([expect.objectContaining({ code: 'ORPHAN_SUBITEM', line: 2 })]);
+    });
+    it('호 없이 조·항 바로 아래 가.는 그 조·항에 붙이고 경고만 한다(2026-12-03)', () => {
+        const r = parseRegulationText('제1조(목적) 본문\n가. 세부\n나. 세부\n제2조(범위) 범위\n① 적용\n가. 직원');
+        expect(r.ok).toBe(true);
+        expect(r.rows.filter((a) => a.type === '목').map((a) => r.rows.find((p) => p.id === a.parent)!.type)).toEqual(['조', '조', '항']);
+        expect(r.issues.filter((i) => i.code === 'SUBITEM_WITHOUT_ITEM').map((i) => i.line)).toEqual([2, 3, 6]);
+    });
+    it('별표·별지 안의 ①·가.·1.은 하위 조문이 아니라 별표 본문 글이다(2026-12-03)', () => {
+        const r = parseRegulationText('제1조(목적) 목적\n<별지 2> 내부기안문\n1. 사업계획에 의거하여\n가. 제목 : 자판기 구입\n① 첨부\n[별표] 수당\n1. 직책수당\n가. 관장');
+        expect(r.ok).toBe(true);
+        expect(r.rows.map((a) => a.type)).toEqual(['조', '별표', '별표']);
+        expect(r.rows[1]!.body).toContain('가. 제목 : 자판기 구입');
+        expect(r.rows[2]!.body).toBe('1. 직책수당\n가. 관장');
+    });
+    it('괄호 없는 짧은 조 제목은 제목으로 보고 경고, 같은 줄 본문 문장은 지금처럼 오류(2026-12-03)', () => {
+        const r = parseRegulationText('제 1 조 개인정보의 처리 목적\n복지관은 다음 목적으로 처리한다.\n제2조 직원은 성실히 근무하여야 한다.\n제3조 삭제');
+        const rows = r.rows.filter((a) => a.type === '조');
+        expect(rows[0]).toMatchObject({ title: '개인정보의 처리 목적', body: '복지관은 다음 목적으로 처리한다.' });
+        expect(r.issues.filter((i) => i.code === 'ARTICLE_TITLE_NO_PARENS').map((i) => i.line)).toEqual([1]);
+        expect(errors(r).map((i) => i.line)).toEqual([3, 4]);
     });
     it('중복 조문 경로', () => {
         const r = parseRegulationText('제1장 총칙\n제1조(목적) 가\n제1조(범위) 나');

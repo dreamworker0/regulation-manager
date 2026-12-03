@@ -120,6 +120,10 @@ export default function ImportTab() {
     }
     // 규정 여러 개가 한 원문에 들어 있는지(2026-11-26) — 2개 이상이면 나눠 만들기 안내를 띄운다
     const bookParts = useMemo(() => (deferredText.trim() ? splitRegulationBook(deferredText, tables, images) : []), [deferredText, tables, images]);
+    // 나누기 안내를 닫았는지 — 닫지 않았으면 아래 분석 결과가 규정집 전체를 한 규정으로 본 것임을 알린다(2026-12-03)
+    const bookSig = bookParts.map((p) => `${p.startLine}:${p.name}`).join('|');
+    const [bookDismissedSig, setBookDismissedSig] = useState<string | null>(null);
+    const bookPending = bookParts.length > 1 && bookDismissedSig !== bookSig;
     const textRef = useRef<HTMLTextAreaElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
     const [dragOver, setDragOver] = useState(false);
@@ -354,6 +358,7 @@ export default function ImportTab() {
                 preamble={preamble}
                 isAdmin={isAdmin}
                 onJump={jumpToLine}
+                onDismiss={() => setBookDismissedSig(bookSig)}
                 onKeepFirst={(p) => {
                     setText(p.text);
                     setTables(p.tables);
@@ -367,6 +372,13 @@ export default function ImportTab() {
                     <p className="mt-1 text-sm text-surface-600 dark:text-surface-300">
                         총 {parsed.rows.length}개 항목 — {Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}
                     </p>
+                    {bookPending && (
+                        <div className="mt-3">
+                            <Notice tone="info" title={`규정 ${bookParts.length}개를 한 규정으로 본 결과입니다`}>
+                                아래 오류는 규정이 섞여서 생긴 것이 많습니다. 먼저 위에서 규정집을 나누세요 — 나누면 이 화면에는 첫 규정만 남아 다시 분석합니다.
+                            </Notice>
+                        </div>
+                    )}
                     {parsed.preamble.length > 0 && (
                         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                             <span>첫 조문 앞의 내용 {parsed.preamble.length}줄:</span>

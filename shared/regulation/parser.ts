@@ -62,6 +62,8 @@ export interface ParseIssue {
         | 'ORPHAN_ITEM'
         | 'ORPHAN_SUBITEM'
         | 'ITEM_UNDER_ARTICLE'
+        | 'ARTICLE_TITLE_NO_PARENS'
+        | 'SUBITEM_WITHOUT_ITEM'
         | 'TABLE_LIKE_TEXT'
         | 'ANNEX_TABLE_NOT_PRESERVED'
         | 'IMAGE_NOT_IMPORTED'
@@ -325,7 +327,13 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             warn('ANNEX_TABLE_NOT_PRESERVED', '텍스트로는 별표의 표 모양이 남지 않고 칸 내용이 줄글로 들어갑니다. 표가 있으면 HWP·HWPX·DOCX 파일로 여세요.', ln, id);
         } else if ((m = l.match(RE.article)) && isArticleLine(m[2]!, supplement)) {
             // 부칙 안에서 제목 괄호 없이 "제5조 및 제6조는…"으로 시작하는 줄은 본문 인용으로 본다
-            const [title, afterTitle] = splitArticleTitle(m[2]!);
+            let [title, afterTitle] = splitArticleTitle(m[2]!);
+            // 괄호 없이 줄 나머지가 짧은 제목인 조("제 1 조 개인정보의 처리 목적", 본문은 다음 줄) — 제목으로 본다(2026-12-03, 실제 규정집)
+            if (title === undefined && !supplement && isBareTitle(afterTitle)) {
+                title = afterTitle.trim();
+                afterTitle = '';
+                warn('ARTICLE_TITLE_NO_PARENS', `제목에 괄호가 없어 줄 나머지(${title})를 제목으로 봤습니다. 본문이면 원문 칸에서 고치세요.`, ln);
+            }
             const parent = section || chapter || supplement;
             article = add('조', m[1]!.replace(/\s/g, ''), title ?? '', '', parent, ln);
             paragraph = item = form = annex = '';
@@ -338,6 +346,9 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             } else if (rest) {
                 appendBody(article, rest);
             }
+        } else if ((form || annex) && !article && (RE.paragraph.test(l) || RE.subitem.test(l) || (annex && RE.item.test(l)))) {
+            // 별표·별지 안의 ①·가.(서식 예시·기안문 등)는 하위 조문이 아니라 별표 본문 글이다(2026-12-03, 실제 규정집) — 별표는 하위 항목을 갖지 않는다
+            appendBody(form || annex, l);
         } else if ((m = l.match(RE.paragraph))) {
             const parent = article || supplement;
             if (!parent) err('ORPHAN_PARAGRAPH', '항 앞에 조 또는 부칙이 필요합니다.', ln);
@@ -354,8 +365,11 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             else if (!paragraph && article) warn('ITEM_UNDER_ARTICLE', '항이 없어 호를 조에 직접 연결합니다.', ln);
             item = add('호', m[1]!.replace(/\s/g, ''), '', m[2]!, parent, ln);
         } else if ((m = l.match(RE.subitem))) {
-            if (!item) err('ORPHAN_SUBITEM', '목 앞에 호가 필요합니다.', ln);
-            add('목', m[1]!.replace(/\s/g, ''), '', m[2]!, item, ln);
+            // 호 없이 조·항 바로 아래 "가."는 그 조·항에 붙인다 — 예전에는 오류로 막았다(2026-12-03)
+            const parent = item || paragraph || article;
+            if (!parent) err('ORPHAN_SUBITEM', '목 앞에 조·항 또는 호가 필요합니다.', ln);
+            else if (!item) warn('SUBITEM_WITHOUT_ITEM', `호가 없어 목을 ${paragraph ? '항' : '조'}에 직접 연결합니다.`, ln);
+            add('목', m[1]!.replace(/\s/g, ''), '', m[2]!, parent, ln);
         } else if (rows.length) {
             const last = rows[rows.length - 1]!;
             appendBody(last.id, l);
@@ -451,6 +465,19 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
     }
 
     return { rows, issues, preamble, lineOf, ok: !issues.some((x) => x.level === 'error') };
+}
+
+/**
+ * 괄호 없는 조 제목으로 볼 만한지 — 짧고(40자 이하), 문장(…다.)·삭제·항 번호·표 표시가 아니다(2026-12-03).
+ * 본문을 같은 줄에 쓴 조("제5조 직원은 성실히 근무하여야 한다.")는 여기 걸리지 않아 지금처럼 '제목이 필요합니다' 오류가 난다.
+ */
+function isBareTitle(rest: string): boolean {
+    const t = rest.trim();
+    if (!t || t.length > 40) return false;
+    if (/[.。다:;,]$/.test(t)) return false;
+    if (/^(?:삭제|\[|<|〈)/.test(t)) return false;
+    if (new RegExp(`^${CIRCLED}`).test(t)) return false;
+    return true;
 }
 
 /**

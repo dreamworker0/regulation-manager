@@ -25,6 +25,8 @@ interface Props {
     onKeepFirst: (part: BookPart) => void;
     /** 원문 칸의 그 줄로 이동 */
     onJump: (line: number) => void;
+    /** [나누지 않고 한 규정으로 가져오기] — 화면이 분석 결과 안내를 거둔다 */
+    onDismiss?: () => void;
 }
 
 interface Done {
@@ -41,7 +43,7 @@ interface PlanResponse {
     planHash: string;
 }
 
-export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, onJump }: Props) {
+export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, onJump, onDismiss }: Props) {
     // 나눈 결과가 바뀌면(원문을 고치면) 이름·숨김을 새로 시작한다
     const signature = parts.map((p) => `${p.startLine}:${p.name}`).join('|');
     const [names, setNames] = useState<string[]>([]);
@@ -194,7 +196,10 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
                         첫 규정만 남기기
                     </button>
                 )}
-                <button type="button" className="btn-secondary" disabled={busy} onClick={() => setDismissed(true)}>
+                <button type="button" className="btn-secondary" disabled={busy} onClick={() => {
+                    setDismissed(true);
+                    onDismiss?.();
+                }}>
                     나누지 않고 한 규정으로 가져오기
                 </button>
             </div>
