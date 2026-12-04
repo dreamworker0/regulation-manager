@@ -23,4 +23,5 @@ export {
 export { draftRevisionSummary } from "./aiSummary";
 export { askRegulation } from "./aiQa";
 export { cleanImportText } from "./aiImport";
+export { suggestImportLevels } from "./aiLevels";
 export { consultDraft } from "./aiConsult";

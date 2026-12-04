@@ -4,7 +4,8 @@
  *
  * - AI가 아니다. 화면이 이미 아는 상태(원문·나누기·분석 오류·비교 계획)만 보고 규칙으로 정한다 —
  *   바로 뜨고, 비용이 없고, 엉뚱한 말을 하지 않으며, 원문을 밖으로 보내지 않는다.
- * - 한 번에 하나만 묻는다. 순서: 원문 넣기 → 규정집 나누기 → 첫 조문 앞 내용 → 한 번에 고치기 → 남은 오류 → 비교 → 반영.
+ * - 한 번에 하나만 묻는다. 순서: 원문 넣기 → 규정집 나누기 → 첫 조문 앞 내용 → 한 번에 고치기 → (AI 번호 정리 제안) → 남은 오류 → 비교 → 반영.
+ * - AI 번호 정리(2026-12-04)는 기관이 켠 경우에만, 사용자가 단추를 눌러야 원문 일부가 전송된다. 도우미 자체는 AI가 아니다.
  * - 단추는 화면에 이미 있는 동작을 그대로 부른다(id로 넘기고 화면이 실행). 자세한 목록은 아래 원래 화면에 그대로 있다.
  */
 import type { ParseIssue } from '../../shared/regulation';
@@ -40,6 +41,10 @@ export type GuideActionId =
     | 'show-plan'
     | 'go-edit'
     | 'undo-fix'
+    | 'ai-levels'
+    | 'ai-apply'
+    | 'ai-preview'
+    | 'ai-dismiss'
     | `fix:${string}`;
 
 export interface GuideAction {
@@ -85,6 +90,11 @@ export interface GuideInput {
     plan: { ok: boolean; changed: number; added: number; modified: number; deleted: number; problem?: string } | null;
     /** 방금 초안에 반영했는지 */
     applied: boolean;
+    /**
+     * AI 번호 단계 정리(2026-12-04, 'AI 원문 정리' 토글을 켠 기관만) — 규칙으로 못 고친 오류가 남았을 때 마지막 단계.
+     * available: 지금 맡길 수 있는지, plan: AI 답으로 만든 제안(오류가 줄 때만)
+     */
+    ai?: { available: boolean; plan: { before: number; after: number; lines: number } | null };
 }
 
 /** 오류를 처음 쓰는 사람이 알아듣게 — 원래 메시지는 아래 목록에 그대로 있다 */
@@ -132,7 +142,8 @@ export function importGuide(g: GuideInput): GuideState {
         });
     }
     if (g.working) {
-        return state(g.plan || g.ok ? 'compare' : 'input', { tone: 'busy', title: g.working, actions: [] });
+        // 오류를 고치는 중(AI 번호 정리 등)이면 단계는 '오류 고치기'에 둔다(2026-12-04)
+        return state(g.plan || g.ok ? 'compare' : g.errors.length ? 'fix' : 'input', { tone: 'busy', title: g.working, actions: [] });
     }
     if (g.bookPending) {
         return state('split', {
@@ -184,6 +195,19 @@ export function importGuide(g: GuideInput): GuideState {
             ],
         });
     }
+    if (g.ai?.plan) {
+        const p = g.ai.plan;
+        return state('fix', {
+            tone: 'warning',
+            title: 'AI가 고른 번호 단계로 고치면 오류가 줄어요',
+            body: `오류 ${p.before}건이 ${p.after}건으로 줄어요. 원문 ${p.lines}줄의 번호 표시만 바꾸고 글자는 그대로예요. AI 판단이라 틀릴 수 있으니 바뀌는 줄을 보고 고르세요. 고친 뒤 되돌릴 수 있어요.`,
+            actions: [
+                { id: 'ai-apply', label: '제안대로 고치기', primary: true },
+                { id: 'ai-preview', label: '바뀌는 줄 보기' },
+                { id: 'ai-dismiss', label: '버리기' },
+            ],
+        });
+    }
     if (g.errors.length > 0) {
         const k = Math.min(g.errorIndex, g.errors.length - 1);
         const e = g.errors[k]!;
@@ -195,6 +219,8 @@ export function importGuide(g: GuideInput): GuideState {
                 ...g.errorFixes.map((f, n) => ({ id: `fix:${f.key}` as const, label: f.label, primary: n === 0 })),
                 ...(e.line ? [{ id: 'jump-error' as const, label: `${e.line}행으로 가기`, primary: g.errorFixes.length === 0 }] : []),
                 ...(g.errors.length > 1 ? [{ id: 'next-error' as const, label: '다음 오류' }] : []),
+                // 규칙 단추가 없을 때 마지막 단계로 AI에게 번호 단계를 맡긴다(사용자 결정 12-04 "규칙 먼저, AI는 마지막 단계")
+                ...(g.ai?.available ? [{ id: 'ai-levels' as const, label: 'AI에게 번호 정리 맡기기' }] : []),
                 ...(g.canUndo ? [{ id: 'undo-fix' as const, label: '방금 고친 것 되돌리기' }] : []),
             ],
         });

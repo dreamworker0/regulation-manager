@@ -41,7 +41,7 @@ const ANNEX_FORM = /^[<[]?\s*(?:별표|별지)(?:\s*(?:제\s*)?\d|\s*[\]>]|\s*�
 const ANNEX_NO = /^[<[]?\s*별표\s*(\d+)/;
 
 /** 조가 끝나는 줄(다른 조·장·절·부칙·별표·별지) */
-function isBoundary(t: string): boolean {
+export function isBoundary(t: string): boolean {
     const u = undecorateHeading(t);
     return ARTICLE.test(u) || CHAPTER.test(u) || SUPPLEMENT.test(u) || ANNEX_FORM.test(u);
 }
@@ -79,7 +79,7 @@ export interface BulkChange {
 }
 
 export interface BulkFixGroup {
-    kind: 'renumber' | 'list-to-articles' | 'tail-to-annex' | 'continue-numbers';
+    kind: 'renumber' | 'list-to-articles' | 'tail-to-annex' | 'continue-numbers' | 'ai-levels';
     label: string;
     changes: BulkChange[];
 }
@@ -92,7 +92,7 @@ export interface BulkFixPlan {
 /** 한 번에 고치기로 다루는 오류 — 번호 단계 때문에 생기는 것만 */
 const RELEVANT = new Set<ParseIssue['code']>(['DUPLICATE_PATH', 'ORPHAN_PARAGRAPH', 'ORPHAN_ITEM', 'ORPHAN_SUBITEM']);
 
-interface Segment {
+export interface Segment {
     /** 조 줄(0부터) */
     head: number;
     /** 조 안 마지막 줄(0부터, 포함) */
@@ -100,7 +100,7 @@ interface Segment {
     label: string;
 }
 
-function articleSegments(lines: readonly string[]): Segment[] {
+export function articleSegments(lines: readonly string[]): Segment[] {
     const out: Segment[] = [];
     for (let i = 0; i < lines.length; i++) {
         const t = lines[i]!.trim();

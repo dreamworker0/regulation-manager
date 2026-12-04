@@ -442,8 +442,8 @@ export default function AdminSettingsPage() {
                             field="aiImportCleanup"
                             initial={org.features?.aiImportCleanup === true}
                             title="AI 원문 정리"
-                            summary="가져오기에서 줄이 어긋난 원문을 장·조·항이 줄마다 시작하도록 정리합니다. 원문이 Google Gemini로 전송되며 저장하지 않습니다."
-                            onText="AI 원문 정리를 켰습니다. 규정의 가져오기 화면에서 [AI로 줄 정리]를 쓸 수 있습니다."
+                            summary="가져오기에서 줄이 어긋난 원문을 장·조·항이 줄마다 시작하도록 정리하고, 규칙으로 고치지 못한 번호 오류는 AI가 번호 단계(조·항·호·목)를 골라 고칠 수 있게 합니다. 원문(번호 정리는 오류가 난 조만)이 Google Gemini로 전송되며 저장하지 않습니다."
+                            onText="AI 원문 정리를 켰습니다. 규정의 가져오기 화면에서 [AI로 줄 정리]와 [AI에게 번호 정리 맡기기]를 쓸 수 있습니다."
                             offText="AI 원문 정리를 껐습니다."
                             setFlash={setFlash}
                         >

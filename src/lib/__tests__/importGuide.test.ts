@@ -80,6 +80,16 @@ describe('가져오기 도우미', () => {
         expect(ids(withFix)).toEqual(['fix:join-prev', 'jump-error', 'next-error', 'undo-fix']);
     });
 
+    it('AI 번호 정리(12-04) — 켠 기관만 남은 오류에 단추, 제안이 오면 그것을 먼저 묻는다(규칙 묶음보다는 뒤)', () => {
+        const g = { ...base, ok: false, errors: [err(5)] };
+        expect(ids(g)).not.toContain('ai-levels');
+        expect(ids({ ...g, ai: { available: true, plan: null } })).toEqual(['jump-error', 'ai-levels']);
+        const withPlan = { ...g, ai: { available: false, plan: { before: 4, after: 0, lines: 5 } } };
+        expect(ids(withPlan)).toEqual(['ai-apply', 'ai-preview', 'ai-dismiss']);
+        expect(importGuide(withPlan).body).toContain('4건이 0건');
+        expect(primary({ ...withPlan, bulk: { before: 4, after: 1, lines: 2 } })).toBe('bulk-apply');
+    });
+
     it('오류가 없으면 비교, 계획이 나오면 넣기, 넣은 뒤에는 규정 편집으로', () => {
         expect(primary(base)).toBe('compare');
         const plan = { ok: true, changed: 12, added: 12, modified: 0, deleted: 0 };

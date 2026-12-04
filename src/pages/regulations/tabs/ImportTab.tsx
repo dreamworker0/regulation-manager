@@ -15,6 +15,8 @@ import { BookSplitPanel, type BookSplitHandle } from '../../../components/regula
 import { ImportGuidePanel } from '../../../components/regulation/ImportGuidePanel';
 import { importGuide, type GuideActionId } from '../../../lib/importGuide';
 import { BulkFixChanges } from '../../../components/regulation/BulkFixChanges';
+import { aiLevelBlocks, planAiLevels, type AiLevelPlan } from '../../../lib/aiLevels';
+import type { AiLevelAnswer } from '../../../../shared/ai/importLevels';
 import { useAuth } from '../../../hooks/useAuth';
 import { takeImportHandoff } from '../../../lib/importHandoff';
 import { fixesFor, planAllFixes, type ImportFix } from '../../../lib/importFixes';
@@ -228,6 +230,52 @@ export default function ImportTab() {
         }
     }
 
+    // AI 번호 단계 정리(2026-12-04, lib/aiLevels·서버 suggestImportLevels) — 규칙(한 번에 고치기)으로 못 고친 오류가 남았을 때 마지막 단계.
+    // 오류가 난 조의 줄만 보내고, AI가 고른 단계대로 번호 표시만 바꾼 제안을 보인다. 원문이 바뀌면 제안은 버린다
+    const [aiLevels, setAiLevels] = useState<{ base: string; plan: AiLevelPlan } | null>(null);
+    const [aiLevelsBusy, setAiLevelsBusy] = useState(false);
+    const [aiLevelsMsg, setAiLevelsMsg] = useState<{ tone: 'warning' | 'error'; text: string; base: string } | null>(null);
+    const [aiLevelsOpen, setAiLevelsOpen] = useState(false);
+    const aiPlan = aiLevels && aiLevels.base === deferredText && !analyzing ? aiLevels.plan : null;
+    const aiLevelsReady = aiCleanup && !!parsed && !parsed.ok && !bookPending && !bulk && !analyzing && !aiPlan;
+    async function askAiLevels() {
+        if (!parsed || parsed.ok || analyzing || aiLevelsBusy) return;
+        const base = text;
+        const current = parsed;
+        const { blocks, cut } = aiLevelBlocks(base, current);
+        setAiLevelsMsg(null);
+        if (!blocks.length) {
+            setAiLevelsMsg({ tone: 'warning', text: 'AI에게 보낼 번호 줄이 없습니다. 오류가 난 줄로 가서 직접 고쳐 주세요.', base });
+            return;
+        }
+        setAiLevelsBusy(true);
+        try {
+            const r = await callFn<unknown, { levels: AiLevelAnswer[]; asked: number; failed: number }>('suggestImportLevels', { orgId, regId: reg.id, blocks });
+            const p = planAiLevels(base, r.levels, (t) => parseRegulationText(t, { preamble, tables, images }), current);
+            if (!p) {
+                setAiLevelsMsg({ tone: 'warning', text: 'AI가 고른 단계로 바꿔도 오류가 줄지 않아 원문을 그대로 두었습니다. 오류가 난 줄로 가서 직접 고쳐 주세요.', base });
+                return;
+            }
+            setAiLevels({ base, plan: p });
+            setAiLevelsOpen(false);
+            if (cut || r.failed) setAiLevelsMsg({ tone: 'warning', text: `오류가 난 곳이 많아 일부만 AI에게 보냈습니다${r.failed ? `(${r.failed}곳은 답을 받지 못함)` : ''}. 고친 뒤 남은 오류는 다시 맡기거나 직접 고쳐 주세요.`, base });
+        } catch (e) {
+            setAiLevelsMsg({ tone: 'error', text: errorMessage(e), base });
+        } finally {
+            setAiLevelsBusy(false);
+        }
+    }
+    function applyAiLevels() {
+        if (!aiPlan || analyzing) return;
+        setFixMsg(null);
+        setBeforeFix(text);
+        setFixedText(aiPlan.text);
+        setTitleEdit(null);
+        setAiLevels(null);
+        setAiLevelsMsg(null);
+        setText(aiPlan.text);
+    }
+
     async function requestPlan() {
         if (!parsed?.ok) return;
         setBusy(true);
@@ -275,7 +323,7 @@ export default function ImportTab() {
     const errorFixes = currentError && !analyzing ? fixesFor(currentError, currentError.articleId ? rowById.get(currentError.articleId) : undefined, issueLines, parsed ?? undefined).filter((f) => !f.input) : [];
     const guide = importGuide({
         hasText: text.trim() !== '',
-        working: splitProgress ? `새 규정을 만드는 중이에요 — ${splitProgress}` : reading ? `‘${reading}’ 읽는 중이에요` : analyzing ? '원문을 분석하는 중이에요' : busy ? (plan?.ok ? '초안에 넣는 중이에요' : '계산하는 중이에요') : null,
+        working: splitProgress ? `새 규정을 만드는 중이에요 — ${splitProgress}` : reading ? `‘${reading}’ 읽는 중이에요` : analyzing ? '원문을 분석하는 중이에요' : aiLevelsBusy ? 'AI가 번호 단계를 고르는 중이에요(오류가 난 곳만 보냈어요)' : busy ? (plan?.ok ? '초안에 넣는 중이에요' : '계산하는 중이에요') : null,
         practice: !!reg.practice,
         isAdmin,
         bookParts: bookParts.length,
@@ -293,6 +341,7 @@ export default function ImportTab() {
         rows: parsed?.rows.length ?? 0,
         plan: plan ? { ok: plan.ok, changed: changedItems.length, added: plan.summary.added, modified: plan.summary.modified, deleted: plan.summary.deleted, problem: plan.issues.map((i) => i.message).join(' ') || undefined } : null,
         applied: applied && !text.trim(),
+        ai: { available: aiLevelsReady && !busy, plan: aiPlan ? { before: aiPlan.before, after: aiPlan.after, lines: aiPlan.lines } : null },
     });
     function scrollToId(id: string) {
         document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -330,6 +379,10 @@ export default function ImportTab() {
             case 'show-plan': scrollToId('imp-plan'); break;
             case 'go-edit': navigate(`/app/r/${reg.id}/edit`); break;
             case 'undo-fix': undoFix(); break;
+            case 'ai-levels': void askAiLevels(); break;
+            case 'ai-apply': applyAiLevels(); break;
+            case 'ai-preview': setAiLevelsOpen(true); scrollToId('imp-ai-levels'); break;
+            case 'ai-dismiss': setAiLevels(null); setAiLevelsOpen(false); break;
         }
     }
 
@@ -590,6 +643,53 @@ export default function ImportTab() {
                             </p>
                             {bulkOpen && <BulkFixChanges groups={bulk.groups} />}
                         </div>
+                    )}
+                    {/* AI 번호 단계 정리(2026-12-04) — 규칙으로 못 고친 오류가 남았을 때 마지막 단계. 'AI 원문 정리'를 켠 기관만 */}
+                    {aiPlan ? (
+                        <div id="imp-ai-levels" className="mt-3 scroll-mt-4 rounded-xl border border-primary-300 bg-primary-50 px-4 py-3 text-sm dark:border-primary-700 dark:bg-primary-900/20" role="status">
+                            <p className="font-semibold">
+                                AI 제안: 번호 단계를 고르면 오류가 줄어듭니다 — 오류 {aiPlan.before}건 → {aiPlan.after}건
+                            </p>
+                            <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                                {aiPlan.groups.map((g) => (
+                                    <li key={g.kind}>{g.label}</li>
+                                ))}
+                            </ul>
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <button type="button" className="btn-primary btn-sm" onClick={applyAiLevels}>
+                                    제안대로 고치기
+                                </button>
+                                <button type="button" className="btn-secondary btn-sm" aria-expanded={aiLevelsOpen} onClick={() => setAiLevelsOpen((v) => !v)}>
+                                    {aiLevelsOpen ? '바뀌는 줄 접기' : `바뀌는 줄 ${aiPlan.lines}개 미리 보기`}
+                                </button>
+                                <button type="button" className="btn-secondary btn-sm" onClick={() => { setAiLevels(null); setAiLevelsOpen(false); }}>
+                                    버리기
+                                </button>
+                            </div>
+                            <p className="mt-1.5 text-xs text-surface-600 dark:text-surface-300">
+                                AI는 번호 줄의 단계(조·항·호·목)만 골랐고, 번호 표시는 규칙이 바꿉니다 — 글자는 바뀌지 않습니다. AI 판단이라 틀릴 수 있으니 바뀌는 줄을 확인하세요. 고친 뒤 [되돌리기]로 되돌릴 수 있습니다.
+                            </p>
+                            {aiLevelsOpen && <BulkFixChanges groups={aiPlan.groups} />}
+                        </div>
+                    ) : (
+                        aiLevelsReady && (
+                            <div className="mt-3 rounded-xl border border-surface-200 px-4 py-3 text-sm dark:border-surface-700" role="note">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span>규칙으로 고치지 못한 오류가 남았습니다.</span>
+                                    <button type="button" className="btn-secondary btn-sm" disabled={aiLevelsBusy || busy} onClick={() => void askAiLevels()}>
+                                        {aiLevelsBusy ? 'AI가 번호 단계를 고르는 중…' : 'AI에게 번호 정리 맡기기'}
+                                    </button>
+                                </div>
+                                <p className="mt-1.5 text-xs text-surface-600 dark:text-surface-300">
+                                    오류가 난 조의 줄만 Google Gemini로 전송되며 저장하지 않습니다. AI는 번호 줄의 단계만 고르고 글자는 바꾸지 않으며, 오류가 줄어들 때만 제안합니다(참고용).
+                                </p>
+                            </div>
+                        )
+                    )}
+                    {aiLevelsMsg && aiLevelsMsg.base === text && (
+                        <p className={`mt-2 text-sm ${aiLevelsMsg.tone === 'error' ? 'text-red-700 dark:text-red-300' : 'text-amber-700 dark:text-amber-300'}`} role="status">
+                            {aiLevelsMsg.text}
+                        </p>
                     )}
                     {parsed.issues.length > 0 && bookPending && !showBookIssues && (
                         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
