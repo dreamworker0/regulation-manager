@@ -8,6 +8,7 @@
  * 시스템은 승인 문서의 진위를 검증하지 않는다(CORE-06) — 화면에 분명히 안내한다.
  */
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { todayKST, type CommitChange, type DiffSummary } from '../../../../shared/regulation';
 import { useReg } from '../RegulationPage';
 import { callFn, CallError, errorMessage } from '../../../lib/callables';
@@ -30,7 +31,7 @@ interface Preview {
 }
 
 export default function CommitTab() {
-    const { orgId, reg, commits } = useReg();
+    const { orgId, reg, commits, isAdmin } = useReg();
     const canBaseline = commits.length === 0;
     const [mode, setMode] = useState<'AMENDMENT' | 'BASELINE'>(canBaseline ? 'BASELINE' : 'AMENDMENT');
     const [preview, setPreview] = useState<Preview | null>(null);
@@ -103,6 +104,12 @@ export default function CommitTab() {
                             <input type="radio" name="mode" checked={mode === 'AMENDMENT'} onChange={() => { setMode('AMENDMENT'); setPreview(null); }} />
                             <span><b>제정</b> — 새로 만든 규정을 처음 확정합니다. 모든 조문이 ‘신설’로 기록됩니다.</span>
                         </label>
+                        {/* 규정집에서 여러 규정을 가져왔으면 같은 칸을 한 번만 쓰는 화면이 있다(2026-12-04) */}
+                        {isAdmin && !reg.practice && mode === 'BASELINE' && (
+                            <p className="text-surface-600 dark:text-surface-300">
+                                규정집에서 여러 규정을 가져왔다면 <Link to="/app/baseline" className="underline">한 번에 기준본 등록</Link>에서 사유·근거·출처를 한 번만 쓰고 규정마다 날짜만 확인할 수 있습니다.
+                            </p>
+                        )}
                     </fieldset>
                 )}
                 <button type="button" className="btn-primary mt-3" onClick={() => void review()} disabled={busy}>

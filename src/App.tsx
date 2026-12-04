@@ -31,6 +31,7 @@ const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage')
 const AdminStatsPage = lazy(() => import('./pages/admin/AdminStatsPage'));
 const AdminSettingsPage = lazy(() => import('./pages/admin/AdminSettingsPage'));
 const AdminAccessLogPage = lazy(() => import('./pages/admin/AdminAccessLogPage'));
+const BulkBaselinePage = lazy(() => import('./pages/regulations/BulkBaselinePage'));
 // 규정
 const RegulationListPage = lazy(() => import('./pages/regulations/RegulationListPage'));
 const RegulationPage = lazy(() => import('./pages/regulations/RegulationPage'));
@@ -114,6 +115,8 @@ export const appRoutes = createRoutesFromElements(
                             <Route path="admin/stats" element={<RequireOrgAdmin><AdminStatsPage /></RequireOrgAdmin>} />
                             <Route path="admin/settings" element={<RequireOrgAdmin><AdminSettingsPage /></RequireOrgAdmin>} />
                             <Route path="admin/access-logs" element={<RequireOrgAdmin><AdminAccessLogPage /></RequireOrgAdmin>} />
+                            {/* 여러 규정 한 번에 기준본 등록(2026-12-04) */}
+                            <Route path="baseline" element={<RequireOrgAdmin><BulkBaselinePage /></RequireOrgAdmin>} />
                         </Route>
 
                         {/* 알림톡·이메일의 기관 신청 심사 링크 */}

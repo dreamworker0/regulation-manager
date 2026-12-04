@@ -161,7 +161,14 @@ export function BookSplitPanel({ orgId, parts, preamble, isAdmin, onKeepFirst, o
     if (results) {
         return (
             <Notice tone={results.some((r) => r.status !== 'applied') ? 'warning' : 'success'} title={`새 규정 ${results.length}개를 만들었습니다`}>
-                <p>이 화면에는 첫 규정만 남겼습니다. 나머지는 규정마다 열어 확인한 뒤 ‘검토·확정’으로 진행하세요.</p>
+                <p>
+                    이 화면에는 첫 규정만 남겼습니다. 나머지는 규정마다 열어 원본과 대조하세요. 이미 시행 중인 규정이면 확정은{' '}
+                    <Link to="/app/baseline" className="font-semibold underline">
+                        한 번에 기준본 등록
+                    </Link>
+                    에서 사유·근거·출처를 한 번만 쓰고 규정마다 날짜만 확인해 함께 할 수 있습니다.
+                </p>
+                {/* 한 번에 기준본 등록 안내(2026-12-04) */}
                 <ul className="mt-2 space-y-1">
                     {results.map((r) => (
                         <li key={r.regId}>

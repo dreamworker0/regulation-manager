@@ -16,6 +16,7 @@ import { useRegulationSearchSources } from './useRegulationSearch';
 import { isAbolishedAt, todayKST } from '../../../shared/regulation';
 import { RegBadge } from '../../components/regulation/RegBadge';
 import { FILTER_HINT, FILTER_LABEL, filterTabs, matchesFilter, regulationStatus, type RegFilter } from '../../lib/regulationStatus';
+import { baselineCandidates } from '../../lib/baselineDates';
 
 /** 검색어 강조 */
 function Marked({ text, q }: { text: string; q: string }) {
@@ -190,6 +191,8 @@ export default function RegulationListPage() {
     const search = useRegulationSearchSources(orgId, real);
     const groups = useMemo(() => (search.sources && deferredQ.trim() ? searchRegulations(search.sources, deferredQ) : []), [search.sources, deferredQ]);
     const searching = q.trim().length > 0;
+    // 규정집에서 가져와 기준본을 기다리는 규정이 여럿이면 한 번에 등록하는 화면으로 안내한다(2026-12-04)
+    const waiting = useMemo(() => (isAdmin ? baselineCandidates(visible) : []), [visible, isAdmin]);
 
     if (error) return <Notice tone="error" title="규정 목록을 불러오지 못했습니다">{error}</Notice>;
     if (!list) return <Spinner />;
@@ -216,6 +219,16 @@ export default function RegulationListPage() {
                     </>
                 }
             />
+            {waiting.length >= 2 && !searching && (
+                <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary-300 bg-primary-50 px-4 py-3 text-sm dark:border-primary-700 dark:bg-primary-900/20" role="note">
+                    <span className="min-w-0 flex-1">
+                        <b>기준본을 기다리는 규정 {waiting.length}개</b> — 이미 시행 중인 규정이면 이관 사유·근거·출처는 한 번만 쓰고, 규정마다 날짜만 확인해 한 번에 등록할 수 있습니다.
+                    </span>
+                    <Link to="/app/baseline" className="btn-primary btn-sm">
+                        한 번에 기준본 등록
+                    </Link>
+                </div>
+            )}
             {real.some((r) => r.headCommitId) && (
                 <div>
                     <label className="label" htmlFor="reg-search">
