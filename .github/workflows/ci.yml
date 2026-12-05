@@ -17,17 +17,13 @@ permissions:
 
 jobs:
   verify-quick:
-    # 실행 위치(2026-11-21) — 비공개 리포라 GitHub 서버 시간이 과금되므로 이 PC(WSL) 실행기 reg-1
-    # (이름표 regulation)에서 돌린다. 다른 리포와 달리 push도 이 PC에서 돌린다 — 에뮬레이터·E2E가 없는
-    # 빠른 검사뿐이라 다른 실행기와 겹쳐도 시간 초과 걱정이 적다.
-    # 리포 변수 CI_RUNNER를 지우면 즉시 ubuntu-latest로 돌아간다.
-    # ⛔ Dependabot PR은 항상 GitHub 서버 — `npm ci`가 외부 패키지의 설치 스크립트를 실행하므로, 상주
-    # 실행기에서 돌리면 악성 버전이 ~/.npm 등에 남아 이 PC의 다른 잡으로 번질 수 있다. 판정은 PR 작성자로
-    # 한다(github.actor는 사람이 재실행하면 바뀐다). ⚠️ 삼항의 참 쪽에 빈 값을 두지 않는다.
-    runs-on: ${{ (github.event.pull_request.user.login == 'dependabot[bot]' && 'ubuntu-latest') || vars.CI_RUNNER || 'ubuntu-latest' }}
+    # 실행 위치(2026-12-05) — 공개 저장소로 바꾸며 GitHub 서버(무료)로 옮겼다. 전에는 이 PC(WSL) 실행기
+    # reg-1에서 돌렸으나, 공개 리포에 자체 실행기를 두면 누구의 PR이든 워크플로를 고쳐 이 PC(키·인증 파일)에서
+    # 코드를 돌릴 수 있어 등록을 해제했다. 자체 실행기를 다시 붙이지 않는다.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      # v7(2026-12-02) — v4는 Node 20으로 돌아 GitHub가 '지원 끝남' 경고를 냈다. v5부터 Node 24(실행기 2.327.1 이상 필요, reg-1은 2.338.2)
+      # v7(2026-12-02) — v4는 Node 20으로 돌아 GitHub가 '지원 끝남' 경고를 냈다. v5부터 Node 24(실행기 2.327.1 이상 필요)
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:

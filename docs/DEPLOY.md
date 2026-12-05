@@ -10,7 +10,7 @@
 | Storage | 완료 | asia-northeast3, 소프트 삭제 7일 |
 | Firestore 삭제 방지 | 완료 | 2026-11-14 delete protection 켬 |
 | Google 문서로 열기 | 완료 | 2026-11-14 Drive API·`drive.file` 범위·운영 스위치 켬, 기관별 토글(설정 › 기능 사용, 기본 꺼짐) |
-| 원격 저장소 | 완료 | GitHub `dreamworker0/regulation-manager`(비공개) — Actions 없음, 배포는 이 PC에서 |
+| 원격 저장소 | 완료 | GitHub `dreamworker0/regulation-manager`(공개, 2026-12-05부터) — Actions는 빠른 검사(CI)만 GitHub 서버에서, 배포는 이 PC에서 |
 | Google 로그인 | 완료 | 승인 도메인에 `regulation.socialprism.co.kr` 추가함 |
 | 웹 앱 등록 | 완료 | 설정값은 `.env.local`(git 제외) |
 | App Check | 완료 | reCAPTCHA Enterprise 키 `6Lf0KxYu…`(공개값) 생성·등록, 프런트 연결 |

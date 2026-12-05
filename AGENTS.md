@@ -53,7 +53,7 @@ npm run deploy -- --dry-run    # 할 일만 보여 주기
   스크립트가 운영 함수 목록과 소스를 미리 대조해 멈춘다. 새 함수가 맞다는 사람의 확인을 받은 뒤에만 `--allow-new-functions`를 붙인다. 사라진 함수는 스크립트가 지우지 않는다.
 - 단계가 실패하면 스크립트가 남은 단계만 이어서 하는 명령(`--only … --skip-verify`)을 알려 준다. 코드를 고쳤으면 커밋하고 `--skip-verify` 없이 다시 한다.
 - 함수 배포는 PC 부하로 코드 읽기가 느려 `FUNCTIONS_DISCOVERY_TIMEOUT=60`이 필요하다(스크립트가 붙인다).
-- 원격 저장소는 `dreamworker0/regulation-manager`(비공개) — 백업용, 배포는 이 PC에서.
+- 원격 저장소는 `dreamworker0/regulation-manager`(공개, 2026-12-05부터) — 백업·CI용, 배포는 이 PC에서.
 
 ## 설계 규칙(바꾸기 전에 원본 명세 확인)
 
