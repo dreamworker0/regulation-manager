@@ -1,6 +1,6 @@
 /**
- * onUserDelete.test.ts — Auth 계정 삭제 시 users 문서 익명화 + 규정 편집자 정리
- * (차량운행일지 smallTriggersAndSlackInstall.test.ts의 onUserDelete 부분을 이식·확장)
+ * anonymizeDeletedUser.test.ts — Auth 계정이 지워진 사용자의 users 문서 익명화 + 규정 편집자 정리
+ * (2026-12-05 onUserDelete 트리거에서 떼어 낸 공용 함수. 끝에 트리거가 이 함수를 부르는지도 본다)
  */
 
 const mockGet = jest.fn();
@@ -23,13 +23,14 @@ jest.mock('firebase-functions/v1', () => ({
     region: () => ({ auth: { user: () => ({ onDelete: (handler: unknown) => handler }) } }),
 }));
 
+import { anonymizeDeletedUser } from '../services/user/anonymizeDeletedUser';
 import { onUserDelete } from '../handlers/triggers/onUserDelete';
 
-const run = (uid: string) => (onUserDelete as unknown as (u: { uid: string }) => Promise<void>)({ uid });
+const run = (uid: string) => anonymizeDeletedUser(uid, 'onUserDelete');
 const userDoc = (data: Record<string, unknown> | null) =>
     mockGet.mockResolvedValueOnce({ exists: data !== null, data: () => data ?? undefined });
 
-describe('onUserDelete — 탈퇴 계정 익명화', () => {
+describe('anonymizeDeletedUser — 탈퇴 계정 익명화', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockUpdate.mockResolvedValue(undefined);
@@ -38,7 +39,7 @@ describe('onUserDelete — 탈퇴 계정 익명화', () => {
 
     it('users 문서의 이름·이메일·전화·사진을 지우고 비활성으로 표시한다', async () => {
         userDoc({ organizationId: 'orgA', name: '홍길동' });
-        await run('u1');
+        await expect(run('u1')).resolves.toBe(true);
         expect(mockCollection).toHaveBeenCalledWith('users');
         expect(mockDoc).toHaveBeenCalledWith('u1');
         expect(mockUpdate).toHaveBeenCalledWith({
@@ -66,7 +67,7 @@ describe('onUserDelete — 탈퇴 계정 익명화', () => {
 
     it('문서가 없으면 익명화·정리 없이 정보로 남긴다', async () => {
         userDoc(null);
-        await expect(run('u2')).resolves.toBeUndefined();
+        await expect(run('u2')).resolves.toBe(false);
         expect(mockUpdate).not.toHaveBeenCalled();
         expect(mockRemoveEditor).not.toHaveBeenCalled();
         expect(mockLog).toHaveBeenCalledWith('INFO', 'onUserDelete', expect.stringContaining('존재하지 않아'), { uid: 'u2' });
@@ -75,7 +76,7 @@ describe('onUserDelete — 탈퇴 계정 익명화', () => {
     it('조회 뒤 문서가 지워졌으면(NOT_FOUND) 오류가 아니라 정보로 남긴다', async () => {
         userDoc({ organizationId: 'orgA' });
         mockUpdate.mockRejectedValueOnce({ code: 5, message: 'NOT_FOUND' });
-        await expect(run('u2')).resolves.toBeUndefined();
+        await expect(run('u2')).resolves.toBe(false);
         expect(mockLog).toHaveBeenCalledWith('INFO', 'onUserDelete', expect.stringContaining('존재하지 않아'), { uid: 'u2' });
         // 익명화가 실패해도 편집 권한은 회수한다
         expect(mockRemoveEditor).toHaveBeenCalledWith('orgA', 'u2');
@@ -85,17 +86,28 @@ describe('onUserDelete — 탈퇴 계정 익명화', () => {
         ['다른 오류 객체', new Error('unavailable'), 'unavailable'],
         ['원시값으로 던진 오류', 'boom', 'boom'],
         ['null', null, 'null'],
-    ])('%s는 ERROR로 남기고 트리거는 끝낸다', async (_label, thrown, message) => {
+    ])('%s는 ERROR로 남기고 오류를 던지지 않는다', async (_label, thrown, message) => {
         userDoc({});
         mockUpdate.mockRejectedValueOnce(thrown);
-        await expect(run('u3')).resolves.toBeUndefined();
+        await expect(run('u3')).resolves.toBe(false);
         expect(mockLog).toHaveBeenCalledWith('ERROR', 'onUserDelete', expect.any(String), { uid: 'u3', error: message });
     });
 
-    it('편집자 정리 실패는 ERROR로 남기고 트리거는 끝낸다', async () => {
+    it('편집자 정리 실패는 ERROR로 남기고 오류를 던지지 않는다', async () => {
         userDoc({ organizationId: 'orgA' });
         mockRemoveEditor.mockRejectedValueOnce(new Error('firestore down'));
-        await expect(run('u4')).resolves.toBeUndefined();
+        await expect(run('u4')).resolves.toBe(true);
         expect(mockLog).toHaveBeenCalledWith('ERROR', 'onUserDelete', expect.stringContaining('편집자'), expect.objectContaining({ uid: 'u4', orgId: 'orgA' }));
+    });
+});
+
+describe('onUserDelete — 1세대 트리거(없앨 예정)', () => {
+    it('삭제된 계정의 uid로 공용 익명화를 부른다', async () => {
+        jest.clearAllMocks();
+        mockUpdate.mockResolvedValue(undefined);
+        userDoc({ organizationId: 'orgA' });
+        await (onUserDelete as unknown as (u: { uid: string }) => Promise<void>)({ uid: 'u9' });
+        expect(mockDoc).toHaveBeenCalledWith('u9');
+        expect(mockRemoveEditor).toHaveBeenCalledWith('orgA', 'u9');
     });
 });

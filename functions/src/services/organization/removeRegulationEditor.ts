@@ -12,7 +12,7 @@
  *     이름을 못 그린다).
  *
  * 호출 시점: 사용자의 소속 기관이 바뀌거나 비워질 때·비활성화될 때·사용자 문서가 삭제될 때
- * (setCustomClaims 트리거), Auth 계정이 삭제될 때(onUserDelete).
+ * (setCustomClaims 트리거), Auth 계정이 삭제될 때(anonymizeDeletedUser — onUserDelete·매일 대조).
  *
  * `editorsRevision`도 1 올린다 — 편집자 목록의 동시성 기준값이라, 관리자가 이 변경 전에 연
  * 화면에서 목록을 저장하면 떠난 사람을 되살리는 대신 충돌로 걸려야 한다. `updatedAt`·`updatedBy`는
