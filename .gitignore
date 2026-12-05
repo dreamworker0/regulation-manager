@@ -11,8 +11,9 @@ functions/lib/
 .firebase/
 functions-doc/lib/
 
-# 비밀값 백업 압축(예: regulation-secrets.7z) — 공개 저장소라 암호가 걸려 있어도 올리지 않는다(2026-12-05)
+# 비밀값 백업 압축(예: regulation-secrets.7z·.zip) — 공개 저장소라 암호가 걸려 있어도 올리지 않는다(2026-12-05)
 *.7z
+*.zip
 
 # 브라우저 테스트 결과
 test-results/
