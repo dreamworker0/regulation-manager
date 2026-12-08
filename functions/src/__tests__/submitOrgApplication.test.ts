@@ -173,6 +173,18 @@ describe('submitOrgApplication — MIME 화이트리스트', () => {
         }
     );
 
+    // 2026-12-08 결과·초대 코드 알림톡은 휴대폰으로만 받으므로 유선 번호는 저장 전에 거부한다
+    it.each(['02-1234-5678', '031-123-4567', '1588-1234', '010-123-4567'])(
+        '휴대폰이 아닌 번호(%s)는 업로드·저장 전에 거부한다',
+        async (applicantPhone) => {
+            await expect(capturedHandler(makeRequest({ applicantPhone }))).rejects.toMatchObject({
+                code: 'invalid-argument',
+                message: expect.stringContaining('휴대폰'),
+            });
+            expect(mockFileSave).not.toHaveBeenCalled();
+        }
+    );
+
     it('Base64 문자열이 5MB 상한을 넘으면 디코딩 전에 거부한다', async () => {
         const fromSpy = jest.spyOn(Buffer, 'from');
         await expect(

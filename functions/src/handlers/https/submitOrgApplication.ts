@@ -78,6 +78,7 @@ interface SubmitApplicationPayload {
  * 거치므로, 버전값의 신뢰 수준을 나머지 필드보다 높게 잡을 실익도 없다.
  */
 import { consentVersionProblem } from "../../../../shared/legal/versions";
+import { isMobilePhone, MOBILE_PHONE_MESSAGE } from "../../../../shared/contact/phone";
 
 /**
  * submitOrgApplication
@@ -133,6 +134,10 @@ export const submitOrgApplication = onCall(
         if (payload.orgName.length > 100 || payload.applicantName.length > 100
             || payload.applicantPhone.length > 30 || (payload.message?.length ?? 0) > 2000) {
             throw new HttpsError("invalid-argument", "입력 값의 길이가 허용 범위를 초과했습니다.");
+        }
+        // 승인·반려·초대 코드 알림톡은 휴대폰으로만 받는다 — 유선 번호는 새 신청에서 막는다(2026-12-08, 화면과 같은 기준)
+        if (!isMobilePhone(payload.applicantPhone)) {
+            throw new HttpsError("invalid-argument", MOBILE_PHONE_MESSAGE);
         }
 
         // 1-1. 약관·처리방침 동의 검증

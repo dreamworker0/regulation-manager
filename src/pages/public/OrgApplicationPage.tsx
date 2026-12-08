@@ -161,7 +161,7 @@ export default function OrgApplicationPage() {
                                 required
                             />
                             <p id="applicantPhone-help" className="mt-1 text-xs text-surface-500 dark:text-surface-400">
-                                승인·반려 결과를 카카오 알림톡으로 안내합니다.
+                                승인·반려 결과와 초대 코드를 카카오톡(알림톡)으로 보내 드립니다. 카카오톡을 쓰는 휴대폰 번호를 적어 주세요(사무실 유선 번호는 받지 못합니다).
                             </p>
                         </div>
                     </fieldset>

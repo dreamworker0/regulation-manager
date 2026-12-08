@@ -16,6 +16,7 @@ import { useAuth } from './useAuth';
 import { callFn, CallError } from '../lib/callables';
 import { PRIVACY_VERSION, TERMS_VERSION } from '../lib/legal';
 import { blobToBase64, compressImage, formatPhoneNumber } from '../lib/imageFile';
+import { isMobilePhone, MOBILE_PHONE_MESSAGE } from '../../shared/contact/phone';
 
 /** 서버 화이트리스트와 같은 형식만 받는다 (submitOrgApplication ALLOWED_MIME_TYPES) */
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -159,6 +160,11 @@ export default function useOrgApplication() {
             }
             if (!/^\S+@\S+\.\S+$/.test(applicantEmail)) {
                 setError('이메일 주소를 확인해 주세요.');
+                return;
+            }
+            // 알림톡은 휴대폰으로만 받는다 — 유선 번호면 결과·초대 코드를 못 받는다(2026-12-08, 서버도 같은 검사)
+            if (!isMobilePhone(applicantPhone)) {
+                setError(MOBILE_PHONE_MESSAGE);
                 return;
             }
             const blocked = BLOCKED_CATEGORIES.find((c) => c.keywords.some((kw) => orgName.includes(kw)));
