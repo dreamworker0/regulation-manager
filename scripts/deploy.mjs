@@ -135,8 +135,8 @@ function declaredParams(dir) {
 }
 // 웹: vite build가 읽는 것과 같은 방법(loadEnv, production 모드)으로 본다 — .env·.env.local·.env.production(.local)·셸 환경변수
 const WEB_REQUIRED = ['VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_STORAGE_BUCKET', 'VITE_FIREBASE_MESSAGING_SENDER_ID', 'VITE_FIREBASE_APP_ID', 'VITE_RECAPTCHA_SITE_KEY'];
-// 함수: process.env로 읽어 없으면 조용히 기능이 멎는 값(알림톡·메일·운영 알림)
-const FN_REQUIRED = { functions: ['GMAIL_USER', 'ALIMTALK_PROXY_URL', 'ADMIN_NOTIFICATION_EMAIL'], 'functions-doc': [] };
+// 함수: process.env로 읽어 없으면 조용히 기능이 멎는 값(알림톡·메일). ADMIN_NOTIFICATION_EMAIL은 비면 GMAIL_USER로 보내므로 선택(notifyNewApplication)
+const FN_REQUIRED = { functions: ['GMAIL_USER', 'ALIMTALK_PROXY_URL'], 'functions-doc': [] };
 const webEnv = selected.includes('hosting') ? loadEnv('production', process.cwd(), 'VITE_') : null;
 {
     title('비밀값 파일 확인');
@@ -159,7 +159,7 @@ const webEnv = selected.includes('hosting') ? loadEnv('production', process.cwd(
         if (!files.some(existsSync) && (params.length || FN_REQUIRED[s.fn.dir]?.length)) problems.push(`${s.fn.dir}/.env가 없음 — ${s.fn.dir}/.env.example을 참고해 놓아 주세요`);
         else {
             if (noKey.length) problems.push(`${s.fn.dir}/.env에 이름이 없음(값은 비어도 됨): ${noKey.join(', ')} — 없으면 firebase deploy가 멈춘다`);
-            if (empty.length) problems.push(`${s.fn.dir}/.env에 값이 없음: ${empty.join(', ')} — 알림톡·메일·운영 알림이 멎는다`);
+            if (empty.length) problems.push(`${s.fn.dir}/.env에 값이 없음: ${empty.join(', ')} — 알림톡·메일이 멎는다`);
             if (!noKey.length && !empty.length) console.log(`- 함수(${s.fn.codebase}): 매개변수 ${params.length}개·필수 값 ${(FN_REQUIRED[s.fn.dir] ?? []).length}개 있음`);
         }
     }

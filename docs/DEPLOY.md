@@ -57,7 +57,7 @@ npm run deploy
 - 일부만: `npm run deploy -- --only hosting,rules,functions`(default·doc만 따로도 됨). 순서는 항상 웹 먼저, 함수 나중.
 - 커밋하지 않은 변경이 있으면 멈춘다. 운영에 없는 새 함수가 생기면 멈춘다(확인 후 `--allow-new-functions`). 소스에서 사라진 운영 함수는 지우지 않고 멈춘다.
 - 비밀값 파일이 없으면 아무것도 올리지 않고 멈춘다(2026-12-09): 웹 설정(`.env.local`의 `VITE_FIREBASE_*`·`VITE_RECAPTCHA_SITE_KEY`, 프로젝트 ID까지),
-  함수 설정(`functions/.env`에 소스가 `define…`로 선언한 이름과 `GMAIL_USER`·`ALIMTALK_PROXY_URL`·`ADMIN_NOTIFICATION_EMAIL` 값). 웹을 올리기 직전에는
+  함수 설정(`functions/.env`에 소스가 `define…`로 선언한 이름과 `GMAIL_USER`·`ALIMTALK_PROXY_URL` 값 — `ADMIN_NOTIFICATION_EMAIL`은 비면 `GMAIL_USER`로 보내 선택). 웹을 올리기 직전에는
   빌드 결과에 Firebase 설정값이 실제로 들었는지 한 번 더 본다. 값은 출력하지 않는다.
   2026-12-08에 비밀값을 압축 백업(`regulation-secrets.zip`)으로만 둔 채 배포해 웹이 설정 없이 올라가 운영이 약 5분 빈 화면이었다(hosting 이력에서 직전 판으로 되돌려 복구).
   되돌리기: Firebase 콘솔 › Hosting › 출시 기록에서 직전 판 '롤백', 또는 Hosting REST `channels/live/releases?versionName=…`.
