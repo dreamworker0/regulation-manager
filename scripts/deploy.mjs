@@ -3,7 +3,9 @@
 //   npm run deploy -- --only hosting,functions  → 일부만(순서는 항상 아래 순서)
 //   npm run deploy -- --dry-run                 → 할 일·함수 생성/삭제 여부만 보여 주고 끝(아무것도 바꾸지 않음)
 //
-// 순서: 커밋 확인 → 검사(verify:quick) → 함수 생성·삭제 사전 확인 → hosting → 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인
+// 순서: 커밋 확인 → 비밀값 파일 확인 → 검사(verify:quick) → 함수 생성·삭제 사전 확인 → hosting(올리기 전 빌드에 Firebase 설정이 들었는지 확인)
+//       → 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인
+//  - 비밀값(.env.local·functions/.env)이 없으면 아무것도 올리지 않고 멈춘다(2026-12-09). 값은 화면에 찍지 않고 이름만 말한다.
 //  - 웹(hosting) 먼저, 함수 나중: 화면이 서버보다 먼저 새 형식을 읽을 수 있어야 한다(예: 규정 묶음 itemsJson 전환).
 //  - 커밋하지 않은 변경이 있으면 멈춘다(배포본 = 커밋). --allow-dirty로만 넘긴다.
 //  - 운영에 없는 함수가 새로 생기면 멈춘다(--allow-new-functions로 넘긴다). 운영 함수가 소스에서 사라졌으면 항상 멈춘다
@@ -12,8 +14,9 @@
 //  - 단계가 실패하면 거기서 멈추고 남은 단계를 이어서 하는 명령을 알려 준다.
 // 기타: --full(검사를 에뮬레이터 포함 전체로), --skip-verify(바로 앞에서 검사를 통과한 뒤 실패 단계만 다시 할 때)
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+import { loadEnv } from 'vite';
 
 const PROJECT = 'regulation-socialprism';
 const SITE = 'https://regulation.socialprism.co.kr';
@@ -100,6 +103,74 @@ if (dirty) {
 const unpushed = sh('git rev-list --count @{u}..HEAD').stdout.trim();
 if (unpushed && unpushed !== '0') console.log(`참고: 원격(백업)에 아직 올리지 않은 커밋 ${unpushed}개`);
 
+// ── 1-1. 비밀값 파일 확인 ──
+// 2026-12-08 사고: 공개 저장소 전환(12-05) 때 비밀값을 압축(regulation-secrets.zip)으로만 남긴 채 배포해
+// 웹이 Firebase 설정 없이 빌드·배포됐다(운영 빈 화면 약 5분, 되돌려 복구). 검사·빌드는 설정값이 없어도 통과하고,
+// 함수 단계는 hosting 뒤에 실패해서 아무도 미리 잡지 못했다. 그래서 무엇이든 올리기 전에 여기서 확인한다.
+// 값은 절대 출력하지 않는다 — 빠진 이름만 말한다.
+/** dotenv 파일에서 이름 → 값이 있는지(빈 값이면 false). 파일이 없으면 null */
+function envKeys(file) {
+    if (!existsSync(file)) return null;
+    const keys = new Map();
+    for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+        const m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+        if (m) keys.set(m[1], m[2].replace(/\s+#.*$/, '').replace(/^(['"])(.*)\1$/, '$2').trim() !== '');
+    }
+    return keys;
+}
+/** 함수 묶음 소스가 define…("이름")으로 선언한 매개변수 — firebase deploy가 값을 요구한다(시크릿은 Secret Manager라 뺀다) */
+function declaredParams(dir) {
+    const names = new Set();
+    const walk = (d) => {
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+            if (e.isDirectory()) {
+                if (e.name !== '__tests__' && e.name !== 'node_modules') walk(join(d, e.name));
+            } else if (e.name.endsWith('.ts')) {
+                for (const m of readFileSync(join(d, e.name), 'utf8').matchAll(/define(?:String|Int|Float|Boolean|List)\(\s*["'`]([A-Z0-9_]+)["'`]/g)) names.add(m[1]);
+            }
+        }
+    };
+    if (existsSync(resolve(dir, 'src'))) walk(resolve(dir, 'src'));
+    return [...names];
+}
+// 웹: vite build가 읽는 것과 같은 방법(loadEnv, production 모드)으로 본다 — .env·.env.local·.env.production(.local)·셸 환경변수
+const WEB_REQUIRED = ['VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_STORAGE_BUCKET', 'VITE_FIREBASE_MESSAGING_SENDER_ID', 'VITE_FIREBASE_APP_ID', 'VITE_RECAPTCHA_SITE_KEY'];
+// 함수: process.env로 읽어 없으면 조용히 기능이 멎는 값(알림톡·메일·운영 알림)
+const FN_REQUIRED = { functions: ['GMAIL_USER', 'ALIMTALK_PROXY_URL', 'ADMIN_NOTIFICATION_EMAIL'], 'functions-doc': [] };
+const webEnv = selected.includes('hosting') ? loadEnv('production', process.cwd(), 'VITE_') : null;
+{
+    title('비밀값 파일 확인');
+    const problems = [];
+    if (!webEnv && !steps.some((x) => x.fn)) console.log('- 이번 대상(규칙)은 비밀값이 필요 없음');
+    if (webEnv) {
+        const missing = WEB_REQUIRED.filter((k) => !webEnv[k]);
+        if (missing.length) problems.push(`웹 설정값이 없음: ${missing.join(', ')} — .env.local을 놓아 주세요(.env.example 참고)`);
+        else if (webEnv.VITE_FIREBASE_PROJECT_ID !== PROJECT) problems.push(`웹 설정의 VITE_FIREBASE_PROJECT_ID가 ${PROJECT}가 아님(${webEnv.VITE_FIREBASE_PROJECT_ID}) — 다른 프로젝트 설정으로 빌드하게 됩니다`);
+        else console.log(`- 웹: Firebase·App Check 설정 ${WEB_REQUIRED.length}개 있음`);
+    }
+    for (const s of steps.filter((x) => x.fn)) {
+        // firebase CLI가 읽는 순서: .env → .env.<프로젝트 ID> → .env.<별칭(default)>
+        const files = ['.env', `.env.${PROJECT}`, '.env.default'].map((f) => resolve(s.fn.dir, f));
+        const keys = new Map();
+        for (const f of files) for (const [k, v] of envKeys(f) ?? []) keys.set(k, v || keys.get(k) || false);
+        const params = declaredParams(s.fn.dir);
+        const noKey = params.filter((k) => !keys.has(k));
+        const empty = (FN_REQUIRED[s.fn.dir] ?? []).filter((k) => !keys.get(k));
+        if (!files.some(existsSync) && (params.length || FN_REQUIRED[s.fn.dir]?.length)) problems.push(`${s.fn.dir}/.env가 없음 — ${s.fn.dir}/.env.example을 참고해 놓아 주세요`);
+        else {
+            if (noKey.length) problems.push(`${s.fn.dir}/.env에 이름이 없음(값은 비어도 됨): ${noKey.join(', ')} — 없으면 firebase deploy가 멈춘다`);
+            if (empty.length) problems.push(`${s.fn.dir}/.env에 값이 없음: ${empty.join(', ')} — 알림톡·메일·운영 알림이 멎는다`);
+            if (!noKey.length && !empty.length) console.log(`- 함수(${s.fn.codebase}): 매개변수 ${params.length}개·필수 값 ${(FN_REQUIRED[s.fn.dir] ?? []).length}개 있음`);
+        }
+    }
+    if (problems.length) {
+        problems.forEach((p) => console.error(`  ✗ ${p}`));
+        const msg = '비밀값 파일이 없거나 비었습니다 — 아무것도 배포하지 않았습니다. 비밀값 백업(regulation-secrets.zip 등)을 풀어 제자리에 둔 뒤 다시 하세요.';
+        if (!dryRun) fail(msg);
+        console.log(`⚠ ${msg}(미리 보기라 계속 보여 줍니다)`);
+    }
+}
+
 console.log(`\n할 일: ${steps.map((s) => s.name).join(' → ')} → 운영 확인`);
 console.log(`검사: ${flag('--skip-verify') ? '건너뜀(--skip-verify)' : flag('--full') ? 'npm run verify(전체)' : 'npm run verify:quick'}`);
 
@@ -182,6 +253,16 @@ const startedAt = Date.now();
 for (const s of steps) {
     title(s.name);
     if (s.key === 'hosting' && flag('--skip-verify') && !run('npm run build')) fail('웹 빌드 실패', s.key);
+    if (s.key === 'hosting') {
+        // 올리기 직전, 빌드 결과에 Firebase 설정값이 실제로 들었는지 본다(2026-12-09, 12-08 빈 화면 사고).
+        // 위 비밀값 확인을 통과해도 빌드가 다른 곳에서 돌았거나 옛 dist가 남았으면 어긋날 수 있다. 값은 출력하지 않는다.
+        const assets = resolve('dist', 'assets');
+        const js = existsSync(assets) ? readdirSync(assets).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(assets, f), 'utf8')).join('\n') : '';
+        const absent = WEB_REQUIRED.filter((k) => k.startsWith('VITE_FIREBASE_') && !js.includes(webEnv[k]));
+        if (!js) fail('dist/assets에 웹 빌드 결과가 없습니다 — 올리지 않았습니다.', s.key);
+        if (absent.length) fail(`웹 빌드에 Firebase 설정이 빠져 있습니다(${absent.join(', ')}) — 올리면 운영이 빈 화면이 되므로 멈췄습니다.`, s.key);
+        console.log('- 웹 빌드에 Firebase 설정 들어 있음');
+    }
     const env = s.fn ? { ...process.env, FUNCTIONS_DISCOVERY_TIMEOUT: '60' } : process.env;
     if (!run(`firebase deploy --only ${s.only} --project ${PROJECT} --non-interactive`, { env })) fail(`${s.name} 배포 실패`, s.key);
 }
