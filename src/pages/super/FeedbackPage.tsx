@@ -3,6 +3,9 @@
  *
  * 필터(미확인·처리완료·전체), 보기(사람별·시간순), 검색. 답변은 sendFeedbackReply 콜러블이 메일로 보내고
  * 처리완료로 바꾼다. 상태 전환·삭제는 시스템관리자 Rules 범위 안에서 화면이 직접 한다.
+ *
+ * 질문·답변은 마크다운으로 보여 주고, 답변 칸에는 서식 단추가 있다(2026-12-10).
+ * 메일도 같은 해석기(shared/feedback/miniMarkdown.ts)로 그려 화면과 메일이 어긋나지 않는다.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { collection, deleteDoc, doc, getDocs, limit, orderBy, query, startAfter, updateDoc, type QueryDocumentSnapshot } from 'firebase/firestore';
@@ -12,6 +15,8 @@ import { copyText, formatDateTime } from '../../lib/orgTypes';
 import { deleteFeedbackImages, feedbackImageUrls, isResolved, safeImagePaths, type Feedback } from '../../lib/feedback';
 import { EmptyState, Notice, PageHeader, SegmentTabs, Spinner, TrashButton, BusySpinner } from '../../components/common/ui';
 import { confirmDialog } from '../../components/common/ConfirmDialog';
+import { MarkdownText } from '../../components/common/MarkdownText';
+import { MarkdownEditor } from '../../components/common/MarkdownEditor';
 
 type Filter = 'unread' | 'resolved' | 'all';
 type View = 'person' | 'time';
@@ -97,13 +102,13 @@ function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (nex
                 <span className="ml-auto text-xs text-surface-500 dark:text-surface-400">{formatDateTime(f.createdAt)}</span>
             </div>
 
-            <p className="mt-3 whitespace-pre-wrap break-words text-surface-800 dark:text-surface-200">{f.message}</p>
+            <MarkdownText text={f.message} className="mt-3 text-surface-800 dark:text-surface-200" />
             {safeImagePaths(f).length > 0 && <FeedbackImages paths={safeImagePaths(f)} />}
 
             {f.reply && (
                 <div className="mt-3 rounded-xl bg-primary-50 p-3 text-sm dark:bg-primary-900/20">
                     <p className="mb-1 text-xs font-semibold text-primary-700 dark:text-primary-300">보낸 답변 · {formatDateTime(f.repliedAt)}</p>
-                    <p className="whitespace-pre-wrap text-surface-700 dark:text-surface-200">{f.reply}</p>
+                    <MarkdownText text={f.reply} className="text-surface-700 dark:text-surface-200" />
                 </div>
             )}
 
@@ -154,16 +159,16 @@ function FeedbackItem({ f, onChanged, setFlash }: { f: Feedback; onChanged: (nex
             {open && !f.reply && (
                 <div className="mt-3 space-y-2">
                     <label className="sr-only" htmlFor={`reply-${f.id}`}>답변</label>
-                    <textarea
+                    <MarkdownEditor
                         id={`reply-${f.id}`}
-                        className="input min-h-[120px]"
                         maxLength={REPLY_MAX}
                         placeholder={`${f.userEmail ?? '보낸 사람'}에게 메일로 보낼 답변`}
                         value={reply}
-                        onChange={(e) => setReply(e.target.value)}
+                        onChange={setReply}
+                        describedBy={`reply-count-${f.id}`}
                     />
                     <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs text-surface-500 dark:text-surface-400">{reply.length} / {REPLY_MAX}자 · 보내면 처리완료로 바뀝니다</span>
+                        <span id={`reply-count-${f.id}`} className="text-xs text-surface-500 dark:text-surface-400">{reply.length} / {REPLY_MAX}자 · 보내면 처리완료로 바뀝니다</span>
                         <button
                             type="button"
                             className="btn-primary btn-sm"

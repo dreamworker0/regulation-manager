@@ -146,6 +146,28 @@ describe('의견 답변 메일', () => {
         expect(mail.text).toContain('사용자님');
         expect(mail.text).toContain('a'.repeat(1000) + '…');
     });
+
+    // 2026-12-10 — 답변·인용을 마크다운으로 그린다(운영자 화면과 같은 해석기)
+    it('답변의 서식을 HTML로 그리고, 섞인 HTML은 글자로만 넣는다', () => {
+        const reply = ['**고쳤습니다**', '- 첫째', '3. 셋째', '[안내](https://a.kr) <img src=x onerror=alert(1)>'].join('\n');
+        const mail = buildFeedbackReplyMail({ to: 'u@x.kr', userName: '홍길동', original: '*급해요* <script>x</script>', reply, from: 'f' });
+        expect(mail.html).toContain('<strong>고쳤습니다</strong>');
+        expect(mail.html).toMatch(/<ul[^>]*><li[^>]*>첫째<\/li><\/ul>/);
+        expect(mail.html).toContain('<ol start="3"');
+        expect(mail.html).toContain('href="https://a.kr"');
+        expect(mail.html).toContain('rel="noopener noreferrer"');
+        expect(mail.html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+        expect(mail.html).not.toMatch(/<img|<script/);
+        expect(mail.html).toContain('<em>급해요</em>');
+        // 평문 부분은 원문 그대로 — 링크 주소를 잃지 않는다
+        expect(mail.text).toContain('[안내](https://a.kr)');
+    });
+
+    it('javascript: 링크는 링크로 만들지 않는다', () => {
+        const mail = buildFeedbackReplyMail({ to: 'u@x.kr', userName: '홍', original: 'q', reply: '[누르기](javascript:alert(1))', from: 'f' });
+        expect(mail.html).not.toContain('href="javascript');
+        expect(mail.html).toContain('[누르기](javascript:alert(1))');
+    });
 });
 
 import { canViewSync } from '../regulation/access';
