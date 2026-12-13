@@ -1,6 +1,6 @@
 /**
  * anonymizeDeletedUser.test.ts — Auth 계정이 지워진 사용자의 users 문서 익명화 + 규정 편집자 정리
- * (2026-12-05 onUserDelete 트리거에서 떼어 낸 공용 함수. 끝에 트리거가 이 함수를 부르는지도 본다)
+ * (2026-12-05 onUserDelete 트리거에서 떼어 낸 공용 함수. 트리거는 2026-12-10 Node 24 전환 때 뺐고 매일 대조가 부른다)
  */
 
 const mockGet = jest.fn();
@@ -18,15 +18,9 @@ jest.mock('../utils/helpers', () => ({ log: (...args: unknown[]) => mockLog(...a
 jest.mock('../services/organization/removeRegulationEditor', () => ({
     removeEditorFromOrgRegulations: (...args: unknown[]) => mockRemoveEditor(...args),
 }));
-// v1 auth 트리거: region().auth.user().onDelete(handler) → handler
-jest.mock('firebase-functions/v1', () => ({
-    region: () => ({ auth: { user: () => ({ onDelete: (handler: unknown) => handler }) } }),
-}));
-
 import { anonymizeDeletedUser } from '../services/user/anonymizeDeletedUser';
-import { onUserDelete } from '../handlers/triggers/onUserDelete';
 
-const run = (uid: string) => anonymizeDeletedUser(uid, 'onUserDelete');
+const run = (uid: string) => anonymizeDeletedUser(uid, 'reconcileDeletedUsers');
 const userDoc = (data: Record<string, unknown> | null) =>
     mockGet.mockResolvedValueOnce({ exists: data !== null, data: () => data ?? undefined });
 
@@ -50,7 +44,7 @@ describe('anonymizeDeletedUser — 탈퇴 계정 익명화', () => {
             photoURL: '',
             deletedAt: 'SERVER_TIMESTAMP',
         });
-        expect(mockLog).toHaveBeenCalledWith('INFO', 'onUserDelete', expect.any(String), { uid: 'u1' });
+        expect(mockLog).toHaveBeenCalledWith('INFO', 'reconcileDeletedUsers', expect.any(String), { uid: 'u1' });
     });
 
     it('소속 기관이 있으면 그 기관 규정의 편집자 목록에서 뺀다', async () => {
@@ -70,14 +64,14 @@ describe('anonymizeDeletedUser — 탈퇴 계정 익명화', () => {
         await expect(run('u2')).resolves.toBe(false);
         expect(mockUpdate).not.toHaveBeenCalled();
         expect(mockRemoveEditor).not.toHaveBeenCalled();
-        expect(mockLog).toHaveBeenCalledWith('INFO', 'onUserDelete', expect.stringContaining('존재하지 않아'), { uid: 'u2' });
+        expect(mockLog).toHaveBeenCalledWith('INFO', 'reconcileDeletedUsers', expect.stringContaining('존재하지 않아'), { uid: 'u2' });
     });
 
     it('조회 뒤 문서가 지워졌으면(NOT_FOUND) 오류가 아니라 정보로 남긴다', async () => {
         userDoc({ organizationId: 'orgA' });
         mockUpdate.mockRejectedValueOnce({ code: 5, message: 'NOT_FOUND' });
         await expect(run('u2')).resolves.toBe(false);
-        expect(mockLog).toHaveBeenCalledWith('INFO', 'onUserDelete', expect.stringContaining('존재하지 않아'), { uid: 'u2' });
+        expect(mockLog).toHaveBeenCalledWith('INFO', 'reconcileDeletedUsers', expect.stringContaining('존재하지 않아'), { uid: 'u2' });
         // 익명화가 실패해도 편집 권한은 회수한다
         expect(mockRemoveEditor).toHaveBeenCalledWith('orgA', 'u2');
     });
@@ -90,24 +84,13 @@ describe('anonymizeDeletedUser — 탈퇴 계정 익명화', () => {
         userDoc({});
         mockUpdate.mockRejectedValueOnce(thrown);
         await expect(run('u3')).resolves.toBe(false);
-        expect(mockLog).toHaveBeenCalledWith('ERROR', 'onUserDelete', expect.any(String), { uid: 'u3', error: message });
+        expect(mockLog).toHaveBeenCalledWith('ERROR', 'reconcileDeletedUsers', expect.any(String), { uid: 'u3', error: message });
     });
 
     it('편집자 정리 실패는 ERROR로 남기고 오류를 던지지 않는다', async () => {
         userDoc({ organizationId: 'orgA' });
         mockRemoveEditor.mockRejectedValueOnce(new Error('firestore down'));
         await expect(run('u4')).resolves.toBe(true);
-        expect(mockLog).toHaveBeenCalledWith('ERROR', 'onUserDelete', expect.stringContaining('편집자'), expect.objectContaining({ uid: 'u4', orgId: 'orgA' }));
-    });
-});
-
-describe('onUserDelete — 1세대 트리거(없앨 예정)', () => {
-    it('삭제된 계정의 uid로 공용 익명화를 부른다', async () => {
-        jest.clearAllMocks();
-        mockUpdate.mockResolvedValue(undefined);
-        userDoc({ organizationId: 'orgA' });
-        await (onUserDelete as unknown as (u: { uid: string }) => Promise<void>)({ uid: 'u9' });
-        expect(mockDoc).toHaveBeenCalledWith('u9');
-        expect(mockRemoveEditor).toHaveBeenCalledWith('orgA', 'u9');
+        expect(mockLog).toHaveBeenCalledWith('ERROR', 'reconcileDeletedUsers', expect.stringContaining('편집자'), expect.objectContaining({ uid: 'u4', orgId: 'orgA' }));
     });
 });

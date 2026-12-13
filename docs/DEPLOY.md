@@ -91,7 +91,7 @@ Firebase 콘솔 → Hosting → 커스텀 도메인 추가 → `regulation.socia
 - 알림톡 템플릿 UN_4742~4744 검수 승인 확인, 서브타이틀 파라미터 필요 여부 실제 발송으로 확인
 - 자동 반려 키워드(종교단체·학교·병원) 유지 여부
 
-## 4-1. 함수 런타임 Node 24 전환 (2026-12-05 진행 중, nodejs22 지원 종료 2027-04-30 전에)
+## 4-1. 함수 런타임 Node 24 전환 (2026-12-05 시작, 2026-12-10 소스 전환 — 운영 배포 전)
 
 `functions`(기본 묶음)의 `onUserDelete`는 1세대 함수라 Node 24를 쓸 수 없고, 2세대에는 계정 삭제 트리거가 없다.
 같은 일(익명화·규정 편집자 정리, `services/user/anonymizeDeletedUser.ts`)을 매일 대조하는 2세대 예약 함수
@@ -101,6 +101,10 @@ Firebase 콘솔 → Hosting → 커스텀 도메인 추가 → `regulation.socia
    배포 다음 날 기록에서 `삭제 계정 대조 끝`(anonymized 0, aborted false가 정상)을 확인한다.
 2. 2차: 소스에서 `onUserDelete`를 빼고 `functions`·`functions-doc` engines와 CI를 24로. 배포 스크립트는 사라진 함수를
    지우지 않으므로 운영의 `onUserDelete`를 확인 받고 먼저 지운 뒤(`firebase functions:delete onUserDelete --region asia-northeast3`) 배포한다.
+
+진행: 1차 배포 뒤 12-05~09 매일 `삭제 계정 대조 끝`(14명 확인, 후보 0, aborted false)을 확인했다. 2차 소스 변경은
+2026-12-10에 했다(engines·CI 24, `onUserDelete` 삭제). 남은 일: 운영 `onUserDelete` 삭제 → `npm run deploy`(함수 57개가 Node 24로 다시 올라간다).
+지우는 순간부터 다음 새벽 4:10 대조까지 지운 계정의 익명화가 늦어질 수 있다(계정은 콘솔에서만 지우므로 그 사이 지울 일이 없으면 영향 없음).
 
 ## 로컬 개발
 

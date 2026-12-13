@@ -28,7 +28,7 @@ export { syncOrgPublicInfo } from "../handlers/triggers/syncOrgPublicInfo";
 export { joinOrganization } from "../handlers/callable/joinOrganization";
 export { regenerateInviteCode } from "../handlers/callable/regenerateInviteCode";
 export { setCustomClaims } from "../handlers/triggers/setCustomClaims";
-export { onUserDelete } from "../handlers/triggers/onUserDelete";
+// 계정 삭제 익명화는 매일 대조로 한다 — 1세대 onUserDelete는 Node 24 전환 때 뺐다(2026-12-10)
 export { reconcileDeletedUsersScheduled } from "../handlers/scheduled/reconcileDeletedUsersScheduled";
 
 // ── 기관관리자 설정 ──

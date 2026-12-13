@@ -51,8 +51,8 @@ const USERS = [
 
 /**
  * Google 제공자가 붙은 계정을 만든다 — 에뮬레이터 로그인 창에 이 계정이 뜬다.
- * 이미 있으면 지우지 않고 그대로 쓴다. 지웠다 다시 만들면 onUserDelete 트리거가 뒤늦게 돌아
- * 방금 쓴 users 문서를 "탈퇴된 사용자"로 덮어쓴다.
+ * 이미 있으면 지우지 않고 그대로 쓴다. 지웠다 다시 만들면 계정 삭제 정리(예전 onUserDelete 트리거,
+ * 2026-12-10부터 매일 대조)가 방금 쓴 users 문서를 "탈퇴된 사용자"로 덮어쓸 수 있다.
  */
 async function ensureGoogleUser({ uid, email, name }) {
     let user;

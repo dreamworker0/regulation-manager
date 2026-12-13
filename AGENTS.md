@@ -37,7 +37,7 @@ npm run verify         # 위 + 보안 규칙·규정 저장 통합·핵심 흐�
 
 - 코드를 고치면 끝내기 전에 최소 `verify:quick`, 규칙·저장·화면 흐름을 건드렸으면 `verify`.
 - 서버 함수 단위 테스트는 `cd functions && npx jest --testPathIgnorePatterns=emulator --testPathIgnorePatterns=lib`(vitest 아님).
-- 이 PC의 Node는 24, 함수 런타임은 Node 22다. Node 22 검증은 GitHub Actions CI(`.github/workflows/ci.yml`, verify:quick)가 한다.
+- 이 PC의 Node, 함수 런타임, GitHub Actions CI(`.github/workflows/ci.yml`, verify:quick)는 모두 Node 24다(2026-12-10, 1세대 `onUserDelete`를 빼고 올림 — `docs/DEPLOY.md` §4-1).
 - 에뮬레이터는 검사에 필요할 때 켜고, 끝나면 반드시 끈다(켜 둔 채 끝내지 않는다). 로그인용 시드: `npm run seed:emulator`.
 
 ## 배포
