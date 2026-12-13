@@ -8,7 +8,8 @@
 const mockGenerate = jest.fn();
 jest.mock("../core/gemini", () => ({ generateAiContent: (...a: unknown[]) => mockGenerate(...a) }));
 jest.mock("../core/params", () => ({ GEMINI_API_KEY: "key" }));
-jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined), checkGlobalBudget: jest.fn().mockResolvedValue(false) }));
+jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined), checkGlobalBudget: jest.fn().mockResolvedValue(false), checkOrgDailyAi: (...a: unknown[]) => mockOrgDaily(...a) }));
+const mockOrgDaily = jest.fn().mockResolvedValue(undefined);
 jest.mock("../utils/helpers", () => ({ log: jest.fn() }));
 // 활성 확인은 regulation/access 단위 테스트가 맡는다 — 여기서는 호출 여부만 본다
 const mockRequireActive = jest.fn().mockResolvedValue({ role: "employee", organizationId: "org1" });

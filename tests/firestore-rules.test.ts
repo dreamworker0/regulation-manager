@@ -39,6 +39,11 @@ beforeEach(async () => {
         await setDoc(doc(db, `${REG}/corrections/R-1`), { seq: 1 });
         await setDoc(doc(db, `${REG}/backups/B-1`), { id: 'B-1' });
         await setDoc(doc(db, `users/emp-1`), { email: 'e@test', organizationId: ORG, role: 'employee' });
+        // 관리자 쓰기는 사용자 문서의 지금 역할도 본다(2026-12-13) — 테스트의 관리자 계정도 문서를 둔다
+        await setDoc(doc(db, `users/admin-1`), { email: 'a@test', organizationId: ORG, role: 'admin' });
+        await setDoc(doc(db, `users/admin-x`), { email: 'x@test', organizationId: 'org-b', role: 'admin' });
+        await setDoc(doc(db, `users/sup-1`), { email: 's1@test', organizationId: null, role: 'superAdmin' });
+        await setDoc(doc(db, `users/super-1`), { email: 's@test', organizationId: null, role: 'superAdmin' });
     });
 });
 
@@ -394,5 +399,43 @@ describe('2026-11-15 규칙 보강 — 클레임 없는 새 계정·사용자 �
     it('합류 잠금 문서(_internal)는 아무도 읽거나 쓰지 못한다', async () => {
         await assertFails(getDoc(doc(admin(), `organizations/${ORG}/_internal/joinLock`)));
         await assertFails(setDoc(doc(admin(), `organizations/${ORG}/_internal/joinLock`), { x: 1 }));
+    });
+});
+
+describe('2026-12-13 보안 점검 — 권한을 빼면 남은 로그인으로 되돌리지 못한다', () => {
+    const stamp = (uid: string) => ({ lastEditedByUid: uid, lastEditedAt: serverTimestamp() });
+    const setUser = (uid: string, data: Record<string, unknown>) =>
+        env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), `users/${uid}`), data); });
+    const ORG_DOC_PATH = `organizations/${ORG}`;
+    beforeEach(() =>
+        env.withSecurityRulesDisabled(async (ctx) => {
+            await setDoc(doc(ctx.firestore(), ORG_DOC_PATH), { name: '행복복지관', status: 'approved', phone: '' });
+        }));
+
+    it('강등된 기관관리자(문서는 employee, 로그인은 아직 admin)는 자기 역할을 되돌리지 못한다', async () => {
+        await setUser('admin-1', { email: 'a@test', organizationId: ORG, role: 'employee' });
+        await assertFails(setDoc(doc(admin(), 'users/admin-1'), { role: 'admin', ...stamp('admin-1') }, { merge: true }));
+        await assertFails(setDoc(doc(admin(), 'users/emp-1'), { status: 'disabled', ...stamp('admin-1') }, { merge: true }));
+        await assertFails(setDoc(doc(admin(), ORG_DOC_PATH), { phone: '010' }, { merge: true }));
+        await assertFails(setDoc(doc(admin(), `organizations/${ORG}/preRegistered/p9`), { email: 'z@test', name: '나' }));
+    });
+
+    it('사용 중지된 기관관리자는 자기 상태를 되돌리지 못한다', async () => {
+        await setUser('admin-1', { email: 'a@test', organizationId: ORG, role: 'admin', status: 'disabled' });
+        await assertFails(setDoc(doc(admin(), 'users/admin-1'), { status: 'active', ...stamp('admin-1') }, { merge: true }));
+    });
+
+    it('해제된 시스템관리자(문서는 employee)는 사용자·기관·공지를 고치지 못한다', async () => {
+        await setUser('super-1', { email: 's@test', organizationId: null, role: 'employee' });
+        const sup = () => env.authenticatedContext('super-1', { role: 'superAdmin' }).firestore();
+        await assertFails(setDoc(doc(sup(), 'users/super-1'), { role: 'superAdmin', ...stamp('super-1') }, { merge: true }));
+        await assertFails(setDoc(doc(sup(), ORG_DOC_PATH), { name: '바꿈' }, { merge: true }));
+        await assertFails(deleteDoc(doc(sup(), 'users/emp-1')));
+    });
+
+    it('문서가 지금도 관리자면 그대로 쓸 수 있다', async () => {
+        await assertSucceeds(setDoc(doc(admin(), 'users/emp-1'), { name: '바꿈', ...stamp('admin-1') }, { merge: true }));
+        await assertSucceeds(setDoc(doc(admin(), ORG_DOC_PATH), { phone: '010' }, { merge: true }));
+        await assertSucceeds(setDoc(doc(as('sup-1', 'superAdmin', ''), 'users/emp-1'), { name: '또 바꿈', ...stamp('sup-1') }, { merge: true }));
     });
 });

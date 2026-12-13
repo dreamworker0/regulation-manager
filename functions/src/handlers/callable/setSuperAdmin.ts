@@ -19,7 +19,7 @@ import { getAuth } from "firebase-admin/auth";
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { db } from "../../core/firebase";
 import { sendDiscordAlert } from "../../core/discord";
-import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { requireSuperAdmin, requireSuperAdminDoc, wrapHandler } from "../../utils/helpers";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
 import { maskEmail } from "../../utils/mask";
@@ -38,6 +38,7 @@ export const setSuperAdmin = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK },
     wrapHandler("setSuperAdmin", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
         const actorUid = request.auth.uid;
         await checkRateLimitByUid("setSuperAdmin", actorUid, RATE_LIMITS.setSuperAdmin.max, RATE_LIMITS.setSuperAdmin.windowSec);
 
@@ -99,6 +100,13 @@ export const setSuperAdmin = onCall(
                 if (admins.size <= 1) throw new HttpsError("failed-precondition", "마지막 시스템관리자는 해제할 수 없습니다.");
                 tx.update(ref, { role: "employee", organizationId: null, lastEditedByUid: actorUid, lastEditedAt: FieldValue.serverTimestamp() });
             });
+            // 해제한 사람의 로그인을 바로 끊는다 — 남은 토큰으로 버티지 못하게(2026-12-13 보안 점검).
+            // 클레임 트리거도 끊지만, 여기서 먼저 끊어 둔다. 실패해도 해제 자체는 이미 끝났다(함수·규칙이 문서를 다시 본다).
+            try {
+                await getAuth().revokeRefreshTokens(uid);
+            } catch (err) {
+                console.warn(`[setSuperAdmin] 로그인 끊기 실패: ${uid}`, err);
+            }
             return { uid };
         }
 

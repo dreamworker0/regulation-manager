@@ -10,7 +10,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { writeAuditEntry } from "../../services/audit/writeAuditEntry";
-import { log } from "../../utils/helpers";
+import { log, requireSuperAdminDoc } from "../../utils/helpers";
 
 /** 서명 URL 만료(ms) — 심사 화면 표시에 충분한 최소치 */
 const SIGNED_URL_TTL_MS = 5 * 60 * 1000;
@@ -46,6 +46,7 @@ export const getOrgDocumentUrl = onCall(
         if (request.auth.token.role !== "superAdmin") {
             throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
         }
+        await requireSuperAdminDoc(request.auth.uid);
 
         const { orgId } = (request.data ?? {}) as { orgId?: string };
         if (!orgId || typeof orgId !== "string" || orgId.includes("/") || orgId.includes("..")) {

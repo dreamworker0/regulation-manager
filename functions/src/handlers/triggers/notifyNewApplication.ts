@@ -8,6 +8,10 @@ import { escapeHtml } from "../../utils/helpers";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
 import { SERVICE_NAME, ADMIN_APPLICATIONS_URL } from "../../org/constants";
 import { maskEmail, maskName, maskPhone } from "../../utils/mask";
+import { checkRateLimitBySubject } from "../../utils/rateLimit";
+
+/** 새 신청 운영자 메일 하루 상한 — 실제 신청은 하루 몇 건(2026-12-13) */
+export const NEW_APPLICATION_MAIL_DAILY = 30;
 
 export const notifyNewApplication = onDocumentWritten(
     // cloud-functions.md §3.2의 기본값(256MiB). 문서 1건만 처리한다.
@@ -49,6 +53,12 @@ export const notifyNewApplication = onDocumentWritten(
             // 기존 이메일 알림 로직
             if (!isGmailConfigured()) {
                 console.error("GMAIL_USER 또는 GMAIL_APP_PASSWORD 환경변수가 설정되지 않았습니다.");
+                return;
+            }
+            // 운영자 메일은 하루 상한까지만 — 신청은 로그인 없이 받으므로 반복 신청으로 발송 한도를 다 쓰면
+            // 승인·의견 답변 메일까지 멈춘다(2026-12-13 보안 점검). 넘으면 디스코드 알림만 남는다.
+            if (await checkRateLimitBySubject("newApplicationMail", "__global__", NEW_APPLICATION_MAIL_DAILY, 86400, "closed")) {
+                console.warn(`[notifyNewApplication] 운영자 메일 하루 상한(${NEW_APPLICATION_MAIL_DAILY}) — 메일 생략: ${orgId}`);
                 return;
             }
 

@@ -14,7 +14,7 @@ import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/
 import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
 import { LAW_OC } from "../core/params";
-import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
+import { checkGlobalBudget, checkRateLimitByUid, checkOrgDailyAi } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, requireOrgAdmin } from "../regulation/access";
 import { buildCorpus, loadLatestRows } from "../regulation/aiQa";
@@ -192,6 +192,7 @@ export const checkLawChanges = onCall(
         if (!oc) throw new HttpsError("failed-precondition", "운영자가 법제처 OPEN API 인증키를 아직 등록하지 않았습니다.");
         await checkRateLimitByUid("lawChangesHour", actor.uid, 6, 3600, "closed");
         await checkRateLimitByUid("lawChangesDay", actor.uid, 20, 86400, "closed");
+        await checkOrgDailyAi("lawChanges", orgId);
         if (await checkGlobalBudget("lawChanges", 300, 86400)) {
             throw new HttpsError("resource-exhausted", "오늘은 법령 개정 확인 사용량이 많아 잠시 쉬고 있습니다. 내일 다시 시도해 주세요.");
         }

@@ -19,7 +19,7 @@ import { generateAiContent } from "../core/gemini";
 import { generateClaudeContent, objSchema, STR, STR_LIST, tryClaude, type ClaudeCall } from "../core/claude";
 import { getAiProvider } from "../core/aiSettings";
 import type { AiProvider } from "../../../shared/ai/providers";
-import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
+import { checkGlobalBudget, checkRateLimitByUid, checkOrgDailyAi } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, requireEditor } from "./access";
 import { getRegulation, loadState } from "./store";
@@ -156,6 +156,7 @@ export const draftRevisionSummary = onCall(
         }
         await checkRateLimitByUid("aiSummaryHour", actor.uid, 10, 3600, "closed");
         await checkRateLimitByUid("aiSummaryDay", actor.uid, 40, 86400, "closed");
+        await checkOrgDailyAi("aiSummary", orgId);
         if (await checkGlobalBudget("aiRevisionSummary", 500, 86400)) {
             throw new HttpsError("resource-exhausted", "오늘은 AI 요약 사용량이 많아 잠시 쉬고 있습니다. 내일 다시 시도해 주세요.");
         }

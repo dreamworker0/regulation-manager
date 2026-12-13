@@ -60,52 +60,98 @@ const URL_RE = /https?:\/\/[^\s<>"'`*]+[^\s<>"'`*.,;:!?)\]]/;
 /** 정규식 묶음 값 — 맞은 묶음은 언제나 있지만 타입(noUncheckedIndexedAccess)을 위해 빈 글자로 받는다 */
 const group = (m: RegExpExecArray, i: number): string => m[i] ?? '';
 
-function findFirst(text: string): InlineMatch | null {
-    const candidates: InlineMatch[] = [];
-
-    const code = /`([^`\n]+)`/.exec(text);
-    if (code) candidates.push({ index: code.index, length: code[0].length, node: { type: 'code', text: group(code, 1) } });
-
-    const link = /\[([^\]\n]+)\]\(([^)\s]+)\)/.exec(text);
-    if (link) {
-        const href = group(link, 2);
-        candidates.push(isSafeHref(href)
-            ? { index: link.index, length: link[0].length, node: { type: 'link', href, children: parseInline(group(link, 1)) } }
-            // 안전하지 않은 주소는 글자 그대로 둔다(대괄호까지) — 무엇을 적었는지는 보이게
-            : { index: link.index, length: link[0].length, node: { type: 'text', text: link[0] } });
-    }
-
-    const strong = /\*\*(?=\S)([^\n]*?\S)\*\*/.exec(text);
-    if (strong) candidates.push({ index: strong.index, length: strong[0].length, node: { type: 'strong', children: parseInline(group(strong, 1)) } });
-
-    // 기울임은 별표 하나 — 굵게(**)의 별표와 헷갈리지 않게 앞뒤가 별표가 아닌 경우만,
-    // 그리고 '2 * 3'처럼 공백이 붙은 별표는 기울임이 아니다.
-    const em = /(^|[^*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\*)/.exec(text);
-    if (em) {
-        const lead = group(em, 1).length;
-        candidates.push({ index: em.index + lead, length: em[0].length - lead, node: { type: 'em', children: parseInline(group(em, 2)) } });
-    }
-
-    const url = URL_RE.exec(text);
-    if (url) candidates.push({ index: url.index, length: url[0].length, node: { type: 'link', href: url[0], children: [{ type: 'text', text: url[0] }] } });
-
-    if (candidates.length === 0) return null;
-    // 가장 앞에서 시작하는 것. 같은 자리면 위에 적은 순서(코드 → 링크 → 굵게 → 기울임 → 주소)가 이긴다.
-    return candidates.reduce((best, c) => (c.index < best.index ? c : best));
+/**
+ * 인라인 규칙 — 위에 적은 순서가 같은 자리에서 이기는 순서다(코드 → 링크 → 굵게 → 기울임 → 주소).
+ * find는 남은 글자(rest)에서 가장 앞의 것을 찾고, index는 rest 기준이다.
+ */
+interface InlineRule {
+    /**
+     * 앞 글자에 기대지 않는 규칙인가. 그렇다면 긴 글에서 찾은 결과가 그 뒷부분(rest)에서도 그대로 맞으므로
+     * 다시 찾지 않고 재사용한다 — 못 찾았으면 뒤에서도 못 찾고, 찾은 자리가 아직 남아 있으면 그 자리가 여전히 가장 앞이다.
+     * 기울임은 '줄 처음(^) 또는 별표 아닌 글자' 뒤를 보므로 rest가 바뀌면 다시 찾는다.
+     */
+    reusable: boolean;
+    find(rest: string): InlineMatch | null;
 }
 
+const INLINE_RULES: InlineRule[] = [
+    {
+        reusable: true,
+        find(rest) {
+            const code = /`([^`\n]+)`/.exec(rest);
+            return code ? { index: code.index, length: code[0].length, node: { type: 'code', text: group(code, 1) } } : null;
+        },
+    },
+    {
+        reusable: true,
+        find(rest) {
+            const link = /\[([^\]\n]+)\]\(([^)\s]+)\)/.exec(rest);
+            if (!link) return null;
+            const href = group(link, 2);
+            return isSafeHref(href)
+                ? { index: link.index, length: link[0].length, node: { type: 'link', href, children: parseInline(group(link, 1)) } }
+                // 안전하지 않은 주소는 글자 그대로 둔다(대괄호까지) — 무엇을 적었는지는 보이게
+                : { index: link.index, length: link[0].length, node: { type: 'text', text: link[0] } };
+        },
+    },
+    {
+        reusable: true,
+        find(rest) {
+            const strong = /\*\*(?=\S)([^\n]*?\S)\*\*/.exec(rest);
+            return strong ? { index: strong.index, length: strong[0].length, node: { type: 'strong', children: parseInline(group(strong, 1)) } } : null;
+        },
+    },
+    {
+        // 기울임은 별표 하나 — 굵게(**)의 별표와 헷갈리지 않게 앞뒤가 별표가 아닌 경우만,
+        // 그리고 '2 * 3'처럼 공백이 붙은 별표는 기울임이 아니다.
+        reusable: false,
+        find(rest) {
+            const em = /(^|[^*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\*)/.exec(rest);
+            if (!em) return null;
+            const lead = group(em, 1).length;
+            return { index: em.index + lead, length: em[0].length - lead, node: { type: 'em', children: parseInline(group(em, 2)) } };
+        },
+    },
+    {
+        reusable: true,
+        find(rest) {
+            const url = URL_RE.exec(rest);
+            return url ? { index: url.index, length: url[0].length, node: { type: 'link', href: url[0], children: [{ type: 'text', text: url[0] }] } } : null;
+        },
+    },
+];
+
+/**
+ * 2026-12-13 보안 점검: 예전에는 기호 하나를 처리할 때마다 남은 글자 전체에 다섯 규칙을 다시 돌려,
+ * 닫히지 않은 기호(`**`·`[`)가 많은 5,000자 의견 하나를 그리는 데 4초 넘게 걸렸다(누구나 의견을 보낼 수 있다).
+ * 결과는 그대로 두고, 앞 글자에 기대지 않는 규칙의 찾은 결과를 재사용한다.
+ */
 export function parseInline(text: string): MdInline[] {
     const out: MdInline[] = [];
-    let rest = text;
-    while (rest) {
-        const m = findFirst(rest);
+    // 규칙마다 마지막으로 찾은 결과(text 전체 기준 위치). undefined = 아직 안 찾음, null = 이 뒤로는 없음
+    const cache: (InlineMatch | null | undefined)[] = INLINE_RULES.map(() => undefined);
+    let pos = 0;
+    while (pos < text.length) {
+        const rest = text.slice(pos);
+        let best: InlineMatch | null = null;
+        INLINE_RULES.forEach((rule, k) => {
+            let hit = cache[k];
+            if (!rule.reusable || hit === undefined || (hit !== null && hit.index < pos)) {
+                const m = rule.find(rest);
+                hit = m ? { ...m, index: m.index + pos } : null;
+                cache[k] = hit;
+            }
+            // 가장 앞에서 시작하는 것. 같은 자리면 먼저 적은 규칙이 이긴다
+            if (hit && (!best || hit.index < best.index)) best = hit;
+        });
+        const m = best as InlineMatch | null;
         if (!m) {
             out.push({ type: 'text', text: rest });
             break;
         }
-        if (m.index > 0) out.push({ type: 'text', text: rest.slice(0, m.index) });
+        if (m.index > pos) out.push({ type: 'text', text: text.slice(pos, m.index) });
         out.push(m.node);
-        rest = rest.slice(m.index + m.length);
+        pos = m.index + m.length;
     }
     return out;
 }

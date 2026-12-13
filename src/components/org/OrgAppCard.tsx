@@ -70,6 +70,8 @@ export default memo(function OrgAppCard({
                         {tab === 'pending' &&
                             (app.aiVerified ? (
                                 <span className="badge-success">AI: 승인 추천</span>
+                            ) : detail?.duplicateOfOrgId && !detail.rejected ? (
+                                <span className="badge-warning">고유번호 겹침 — 직접 심사</span>
                             ) : detail ? (
                                 <span className="badge-danger">AI: 반려 추천</span>
                             ) : (
@@ -206,6 +208,12 @@ export default memo(function OrgAppCard({
                             {detail.rejected && detail.reason && (
                                 <p className="rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300">
                                     <strong>자동 반려 사유:</strong> {detail.reason}
+                                </p>
+                            )}
+                            {!detail.rejected && detail.duplicateOfOrgId && (
+                                <p className="rounded-md border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-200">
+                                    <strong>직접 심사 필요:</strong> 같은 고유번호로 이미 신청·승인된 기관이 있습니다(기관 ID {detail.duplicateOfOrgId}).
+                                    공개된 서류로 남이 먼저 신청했을 수 있으니, 어느 쪽이 진짜 기관인지 연락해 확인하세요.
                                 </p>
                             )}
                         </div>

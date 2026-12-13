@@ -18,6 +18,8 @@ import {
 import {
     ScreenResult, isAutoApprovable, normalizeStoredScreen, parseScreenResponse, buildOcrPrompt, SCREEN_AI_CONFIG,
 } from "../../services/orgVerification/documentScreen";
+import { checkGlobalBudget, checkRateLimitBySubject } from "../../utils/rateLimit";
+import { sendDiscordAlert } from "../../core/discord";
 
 /**
  * 아직 심사 대기(pending)이고 판독 결과가 없을 때만 결과를 저장한다(트랜잭션) — 저장했으면 true.
@@ -33,6 +35,29 @@ async function saveIfPending(db: Firestore, orgId: string, data: Record<string, 
         tx.update(ref, data);
         return true;
     });
+}
+
+/** 자동 반려 메일 상한 — 같은 주소에 하루 1통, 서비스 전체 하루 20통(2026-12-13 보안 점검) */
+export const AUTO_REJECT_MAIL_LIMITS = { perAddressDay: 1, globalDay: 20 } as const;
+
+/**
+ * 자동 반려 메일을 보내도 되는가. 신청은 로그인 없이 받고 이메일 주소도 확인하지 않으므로,
+ * 남의 주소를 적어 반복 신청하면 서비스 주소로 반려 메일을 계속 보내 메일 계정의 하루 발송 한도를 다 쓸 수 있었다.
+ * 한도를 넘으면 반려 처리는 그대로 하고 메일만 생략한다(운영자는 심사 화면에서 본다). 확인 실패도 보내지 않는 쪽.
+ */
+export async function canSendAutoRejectMail(email: string): Promise<boolean> {
+    const to = email.trim().toLowerCase();
+    if (await checkRateLimitBySubject("autoRejectMailTo", to, AUTO_REJECT_MAIL_LIMITS.perAddressDay, 86400, "closed")) return false;
+    if (await checkGlobalBudget("autoRejectMail", AUTO_REJECT_MAIL_LIMITS.globalDay, 86400)) return false;
+    return true;
+}
+
+async function sendAutoRejectMail(email: string, orgName: string, reason: string): Promise<void> {
+    if (!(await canSendAutoRejectMail(email))) {
+        console.warn(`[AutoVerify] 자동 반려 메일 한도 — 메일 생략: ${orgName}`);
+        return;
+    }
+    await sendRejectionEmail(email, orgName, reason);
 }
 
 /** 다른 기관(상태 무관)과 겹치지 않는 초대 코드 — regenerateInviteCode와 같은 기준 */
@@ -160,7 +185,7 @@ export const autoVerifyDocument = onDocumentWritten(
             });
 
             if (saved && applicantEmail) {
-                await sendRejectionEmail(applicantEmail, orgName, reason);
+                await sendAutoRejectMail(applicantEmail, orgName, reason);
             }
             return;
         }
@@ -228,10 +253,13 @@ export const autoVerifyDocument = onDocumentWritten(
                 updateData.rejectedAt = new Date();
                 detail.rejected = true;
                 detail.reason = reason;
-                if (applicantEmail) notify = () => sendRejectionEmail(applicantEmail, orgName, reason);
+                if (applicantEmail) notify = () => sendAutoRejectMail(applicantEmail, orgName, reason);
             }
 
-            // 고유번호 중복 체크
+            // 고유번호 중복 체크 — 겹치면 자동 반려하지 않고 직접 심사로 남긴다(2026-12-13 보안 점검).
+            // 고유번호증은 누리집 등에 공개돼 있어, 남이 먼저 신청해 자동 승인을 받으면 진짜 기관이 자동 반려되고
+            // 그 반려 메일이 아무 주소로나 나갈 수 있었다. 어느 쪽이 진짜인지는 사람이 가린다.
+            let duplicate = false;
             if (result.uniqueNumber && !isForProfit) {
                 const duplicateSnapshot = await db.collection("organizations")
                     .where("uniqueNumber", "==", result.uniqueNumber)
@@ -242,25 +270,32 @@ export const autoVerifyDocument = onDocumentWritten(
                 if (realDuplicates.length > 0) {
                     const existingOrg = realDuplicates[0].data();
                     const existingStatus = existingOrg.status === "approved" ? "승인된" : "대기 중인";
+                    // 운영자가 반려를 고르면 이 문구가 사유 칸에 미리 채워진다.
                     // 신청자에게 가는 사유에는 다른 기관 신청자의 이름·이메일을 넣지 않는다(2026-11-15)
                     const reason = `동일한 고유번호(${result.uniqueNumber})로 이미 ${existingStatus} 기관이 있습니다. 기관 내 담당자에게 확인하시거나 운영자에게 문의해 주세요.`;
-                    updateData.status = "rejected";
-                    updateData.rejectedAt = new Date();
+                    duplicate = true;
                     updateData.aiVerified = false;
-                    detail.rejected = true;
                     detail.reason = reason;
                     detail.duplicateOfOrgId = realDuplicates[0].id;
 
                     console.log(
-                        `[AutoVerify] 기관 ${orgName} (${orgId}) 중복 고유번호 거절: ${result.uniqueNumber} (기존 기관: ${realDuplicates[0].id})`
+                        `[AutoVerify] 기관 ${orgName} (${orgId}) 중복 고유번호 → 직접 심사: ${result.uniqueNumber} (기존 기관: ${realDuplicates[0].id})`
                     );
-                    if (applicantEmail) notify = () => sendRejectionEmail(applicantEmail, orgName, reason);
+                    notify = () => sendDiscordAlert({
+                        title: "⚠️ 같은 고유번호 신청 — 직접 심사 필요",
+                        description: `새 신청과 ${existingStatus} 기관이 같은 고유번호를 냈습니다. 어느 쪽이 진짜 기관인지 확인해 주세요.`,
+                        color: 0xf59e0b,
+                        fields: [
+                            { name: "새 신청", value: orgId, inline: true },
+                            { name: "이미 있는 기관", value: realDuplicates[0].id, inline: true },
+                        ],
+                    }).catch((e) => console.error("Discord alert error:", e));
                 }
             }
 
-            // AI 검증 통과 시 자동 승인
+            // AI 검증 통과 시 자동 승인 — 고유번호가 겹치면 사람이 본다
             let inviteCode: string | null = null;
-            if (aiVerified && updateData.status !== "rejected") {
+            if (aiVerified && !duplicate && updateData.status !== "rejected") {
                 inviteCode = await uniqueInviteCode(db);
                 updateData.status = "approved";
                 updateData.approvedAt = new Date();

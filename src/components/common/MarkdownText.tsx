@@ -7,7 +7,7 @@
  *
  * 이 서비스에는 알림함이 없어 링크 클릭을 막는 옵션(차량운행일지 stopLinkPropagation)은 두지 않았다.
  */
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { parseMarkdown, type MdInline } from '../../../shared/feedback/miniMarkdown';
 
 function renderInline(nodes: MdInline[]): ReactNode[] {
@@ -43,7 +43,8 @@ function withBreaks(lines: MdInline[][]): ReactNode[] {
 const HEADING_SIZE = ['text-lg', 'text-base', 'text-sm'] as const;
 
 export function MarkdownText({ text, className = '' }: { text: string; className?: string }) {
-    const blocks = parseMarkdown(text);
+    // 같은 글을 다시 그릴 때는 다시 해석하지 않는다(2026-12-13, 의견 목록이 다시 그려질 때마다 해석하던 것)
+    const blocks = useMemo(() => parseMarkdown(text), [text]);
     return (
         <div className={`space-y-2 break-words ${className}`}>
             {blocks.map((b, i) => {

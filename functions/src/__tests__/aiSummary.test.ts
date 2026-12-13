@@ -19,7 +19,8 @@ jest.mock("../core/firebase", () => ({ db: { doc: () => ({ get: mockOrgGet }) } 
 jest.mock("../core/appCheck", () => ({ ENFORCE_APP_CHECK: false }));
 jest.mock("../core/params", () => ({ GEMINI_API_KEY: {} }));
 jest.mock("../core/gemini", () => ({ generateAiContent: (...a: unknown[]) => mockGenerate(...a) }));
-jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined), checkGlobalBudget: jest.fn().mockResolvedValue(false) }));
+jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined), checkGlobalBudget: jest.fn().mockResolvedValue(false), checkOrgDailyAi: (...a: unknown[]) => mockOrgDaily(...a) }));
+const mockOrgDaily = jest.fn().mockResolvedValue(undefined);
 jest.mock("../utils/helpers", () => ({ log: jest.fn(), wrapCallableHandler: (_n: string, _o: unknown, h: unknown) => h }));
 jest.mock("../regulation/access", () => ({ actorOf: () => ({ uid: "u1", role: "employee", orgId: "org1" }), requireEditor: (...a: unknown[]) => mockRequireEditor(...a) }));
 jest.mock("../regulation/store", () => ({ getRegulation: async () => ({ ref: {}, reg: { name: "복무규정" } }), loadState: (...a: unknown[]) => mockLoadState(...a) }));

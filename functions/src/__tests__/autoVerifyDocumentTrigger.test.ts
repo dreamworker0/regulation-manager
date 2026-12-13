@@ -8,7 +8,8 @@
  * - 종교단체·학교·병원은 Gemini 없이 거절
  * - 접수 단계 판별 결과가 있으면 Gemini를 다시 부르지 않는다(신청 1건당 1회)
  * - 서류는 **그 기관 경로에서만** 내려받는다(교차 테넌트 OCR 차단, 감사 #3)
- * - 비영리 증빙 + 고유번호 → 자동 승인(초대 코드·메일·알림톡), 영리·중복 고유번호 → 거절, 그 밖은 수동 심사
+ * - 비영리 증빙 + 고유번호 → 자동 승인(초대 코드·메일·알림톡), 영리 → 거절, 중복 고유번호·그 밖은 수동 심사(2026-12-13)
+ * - 자동 반려 메일은 같은 주소 하루 1통·전체 하루 20통까지(넘으면 반려만 하고 메일은 생략)
  * - 판독 실패는 트리거를 실패시키지 않는다(재시도 폭주 방지)
  */
 
@@ -42,6 +43,14 @@ jest.mock('../services/orgVerification/verifyHelpers', () => ({
     sendRejectionEmail: (...a: unknown[]) => mockRejectionEmail(...a),
 }));
 jest.mock('../core/sentry', () => ({ captureError: jest.fn(), flushSentry: jest.fn() }));
+const mockSubjectLimit = jest.fn().mockResolvedValue(false);
+const mockGlobalBudget = jest.fn().mockResolvedValue(false);
+const mockDiscord = jest.fn().mockResolvedValue(undefined);
+jest.mock('../utils/rateLimit', () => ({
+    checkRateLimitBySubject: (...a: unknown[]) => mockSubjectLimit(...a),
+    checkGlobalBudget: (...a: unknown[]) => mockGlobalBudget(...a),
+}));
+jest.mock('../core/discord', () => ({ sendDiscordAlert: (...a: unknown[]) => mockDiscord(...a) }));
 jest.mock('firebase-admin/auth', () => ({ getAuth: jest.fn() }));
 jest.mock('firebase-functions/firestore', () => ({ onDocumentWritten: (_o: unknown, handler: unknown) => handler }));
 
@@ -66,6 +75,8 @@ beforeEach(() => {
     mockInviteDupGet.mockResolvedValue({ empty: true });
     mockCurrentOrg = { status: 'pending' };
     mockDownload.mockResolvedValue({ base64: 'aW1n', mimeType: 'image/png' });
+    mockSubjectLimit.mockResolvedValue(false);
+    mockGlobalBudget.mockResolvedValue(false);
     delete process.env.ALLOW_TEST_WHITELIST;
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -164,7 +175,7 @@ describe('판독', () => {
         expect(mockApprovalEmail).not.toHaveBeenCalled();
     });
 
-    it('같은 고유번호로 대기·승인된 다른 기관이 있으면 거절한다(기존 신청자는 가려서 적는다)', async () => {
+    it('같은 고유번호로 대기·승인된 다른 기관이 있으면 반려하지 않고 직접 심사로 남긴다(2026-12-13, 공개 서류로 선점 방지)', async () => {
         gemini({ documentType: '고유번호증', uniqueNumber: '123-82-00001' });
         mockDuplicateGet.mockResolvedValueOnce({ docs: [
             { id: 'org1', data: () => ({}) }, // 자기 자신은 제외
@@ -173,13 +184,31 @@ describe('판독', () => {
         await run(null, applied());
 
         const update = lastUpdate();
-        expect(update).toMatchObject({ status: 'rejected', aiVerified: false });
+        expect(update).toMatchObject({ aiVerified: false, aiVerifyDetail: { duplicateOfOrgId: 'org9' } });
+        expect(update.status).toBeUndefined();
+        expect((update.aiVerifyDetail as { rejected?: boolean }).rejected).toBeUndefined();
+        // 운영자가 반려를 고르면 미리 채워질 사유 — 기존 신청자 정보는 넣지 않는다
         const reason = (update.aiVerifyDetail as { reason: string }).reason;
         expect(reason).toContain('이미 승인된 기관');
         expect(reason).not.toContain('김철수');
         expect(reason).not.toContain('kim@old.or.kr');
         expect(update.inviteCode).toBeUndefined();
         expect(mockApprovalEmail).not.toHaveBeenCalled();
+        expect(mockRejectionEmail).not.toHaveBeenCalled();
+        expect(mockDiscord).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('직접 심사') }));
+    });
+
+    it('자동 반려 메일이 하루 한도를 넘으면 반려는 하되 메일은 보내지 않는다(2026-12-13)', async () => {
+        mockSubjectLimit.mockResolvedValueOnce(true); // 같은 주소에 오늘 이미 보냄
+        gemini({ documentType: '사업자등록증(영리)', uniqueNumber: '123-81-00001' });
+        await run(null, applied());
+        expect(lastUpdate()).toMatchObject({ status: 'rejected' });
+        expect(mockRejectionEmail).not.toHaveBeenCalled();
+        expect(mockSubjectLimit).toHaveBeenCalledWith('autoRejectMailTo', 'head@welfare.or.kr', 1, 86400, 'closed');
+
+        mockGlobalBudget.mockResolvedValueOnce(true); // 전체 하루 한도
+        await run(null, applied({ name: '사랑의교회' }));
+        expect(mockRejectionEmail).not.toHaveBeenCalled();
     });
 
     it.each([['판독불가'], ['기타']])('%s면 승인도 거절도 하지 않고 수동 심사로 남긴다', async (documentType) => {

@@ -20,6 +20,8 @@ jest.mock('../core/mailer', () => ({
 jest.mock('../core/params', () => ({ GMAIL_APP_PASSWORD: {} }));
 jest.mock('../core/sentry', () => ({ captureError: jest.fn(), flushSentry: jest.fn() }));
 jest.mock('firebase-admin/auth', () => ({ getAuth: jest.fn() }));
+const mockMailLimit = jest.fn().mockResolvedValue(false);
+jest.mock('../utils/rateLimit', () => ({ checkRateLimitBySubject: (...a: unknown[]) => mockMailLimit(...a) }));
 jest.mock('firebase-functions/v2/firestore', () => ({
     onDocumentWritten: (_opts: unknown, handler: unknown) => handler,
 }));
@@ -45,6 +47,7 @@ describe('notifyNewApplication', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockIsGmailConfigured.mockReturnValue(true);
+        mockMailLimit.mockResolvedValue(false);
         process.env.ADMIN_NOTIFICATION_EMAIL = 'ops@example.com';
         jest.spyOn(console, 'log').mockImplementation(() => {});
         jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -84,6 +87,15 @@ describe('notifyNewApplication', () => {
     });
 
     describe('신규 신청', () => {
+        it('운영자 메일이 하루 상한을 넘으면 디스코드만 알리고 메일은 생략한다(2026-12-13)', async () => {
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+            mockMailLimit.mockResolvedValueOnce(true);
+            await run(null, { ...applicant, status: 'pending' });
+            expect(mockSendDiscordAlert).toHaveBeenCalledTimes(1);
+            expect(mockSendMail).not.toHaveBeenCalled();
+            expect(mockMailLimit).toHaveBeenCalledWith('newApplicationMail', '__global__', 30, 86400, 'closed');
+        });
+
         it('Discord에는 연락처를 가려서 알리고(외부 서비스), 운영 메일로 보낸다', async () => {
             await run(null, { ...applicant, status: 'pending', createdAt: { seconds: 1_760_000_000 } });
 

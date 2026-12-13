@@ -11,7 +11,7 @@ import { auth, db, storage } from "../../core/firebase";
 import { ANTHROPIC_API_KEY, GEMINI_API_KEY, GMAIL_APP_PASSWORD } from "../../core/params";
 import { discordWebhookUrl } from "../../core/discord";
 import { createGmailTransporter, isGmailConfigured } from "../../core/mailer";
-import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { requireSuperAdmin, requireSuperAdminDoc, wrapHandler } from "../../utils/helpers";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
 import { evaluateScheduler, SCHEDULERS, summarize, type HealthResult, type HealthStatus } from "../../services/superAdmin/health";
@@ -85,6 +85,7 @@ export const apiHealthCheck = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GEMINI_API_KEY, ANTHROPIC_API_KEY, GMAIL_APP_PASSWORD], timeoutSeconds: 60 },
     wrapHandler("apiHealthCheck", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
         await checkRateLimitByUid("apiHealthCheck", request.auth.uid, RATE_LIMITS.apiHealthCheck.max, RATE_LIMITS.apiHealthCheck.windowSec);
 
         const [external, internal, schedulerDocs] = await Promise.all([

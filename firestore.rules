@@ -31,6 +31,23 @@ service cloud.firestore {
     function userOrgId() {
       return request.auth.token.get('orgId', '');
     }
+    // 쓰기용 관리자 확인 — 클레임에 더해 사용자 문서의 지금 역할·상태도 본다(2026-12-13 보안 점검).
+    // 클레임만 보면 권한을 빼거나 사용 중지해도 남은 로그인(최대 1시간)으로 자기 역할·상태를 되돌릴 수 있었다.
+    // get()은 쓰기 전 문서를 읽으므로, 이미 강등된 사람이 자기 문서를 고치는 것도 막힌다. 읽기는 비용 때문에 클레임만 본다.
+    function myUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isSuperAdminNow() {
+      return isSuperAdmin()
+             && myUserDoc().get('role', '') == 'superAdmin'
+             && myUserDoc().get('status', 'active') != 'disabled';
+    }
+    function isOrgAdminNow(orgId) {
+      return isOrgAdmin(orgId)
+             && myUserDoc().get('role', '') == 'admin'
+             && myUserDoc().get('organizationId', '') == orgId
+             && myUserDoc().get('status', 'active') != 'disabled';
+    }
     // 행위자 스탬프 — lastEditedByUid를 바꾸는 쓰기는 본인 uid여야 한다(타인 명의 위조 방지)
     function actorStampValid() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastEditedByUid'])
@@ -82,16 +99,16 @@ service cloud.firestore {
                                 && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'disabledAt'])
                             )
                         ))
-                    || isSuperAdmin()
+                    || isSuperAdminNow()
                     // 기관관리자: 자기 기관 사용자만, superAdmin 부여·대상 불가, organizationId 불변
-                    || (isOrgAdmin(resource.data.organizationId)
+                    || (isOrgAdminNow(resource.data.organizationId)
                         && resource.data.get('role', 'employee') != 'superAdmin'
                         && request.resource.data.get('role', 'employee') in ['admin', 'employee']
                         && request.resource.data.organizationId == resource.data.organizationId
                         // 직원 관리 화면이 바꾸는 필드만(역할·이름·사용 상태와 수정자 표시, 2026-11-15)
                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'name', 'status', 'disabledAt', 'lastEditedByUid', 'lastEditedAt']))
                     );
-      allow delete: if isSuperAdmin();
+      allow delete: if isSuperAdminNow();
 
       match /private/{docId} {
         allow read, write: if false;
@@ -106,21 +123,21 @@ service cloud.firestore {
       // 직원 화면에 필요한 이름·상태·기능 토글은 아래 public/info에서 읽는다(2026-11-14 민감 항목 분리).
       allow read: if isSuperAdmin() || isOrgAdmin(orgId);
       // 생성은 서버(submitOrgApplication) 또는 superAdmin. consent는 어떤 클라이언트도 심을 수 없다.
-      allow create: if isSuperAdmin() && !('consent' in request.resource.data);
+      allow create: if isSuperAdminNow() && !('consent' in request.resource.data);
       // 기관관리자는 설정 화면에서 쓰는 필드만 바꾼다(허용 목록, 2026-11-14 검토):
       //   adminEmail·phone, address는 비어 있을 때 한 번만(심사 때 확인한 주소를 바꾸지 못하게),
       //   features는 '기능 사용' 토글(googleDocsExport·aiRevisionSummary·aiRegulationQa·aiImportCleanup·lawReview·aiDraftConsult)만. 기관 이름은 시스템관리자만 바꾼다.
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
                     && (
-                      isSuperAdmin()
-                      || (isOrgAdmin(orgId)
+                      isSuperAdminNow()
+                      || (isOrgAdminNow(orgId)
                           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['adminEmail', 'phone', 'address', 'features'])
                           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['address'])
                               || resource.data.get('address', '') == '')
                           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['features'])
                               || request.resource.data.features.diff(resource.data.get('features', {})).affectedKeys().hasOnly(['googleDocsExport', 'aiRevisionSummary', 'aiRegulationQa', 'aiImportCleanup', 'lawReview', 'aiDraftConsult'])))
                     );
-      allow delete: if isSuperAdmin();
+      allow delete: if isSuperAdminNow();
 
       // 직원용 공개 정보(이름·상태·삭제한 쪽·기능 토글) — 서버 트리거 syncOrgPublicInfo만 쓴다
       match /public/{docId} {
@@ -132,15 +149,15 @@ service cloud.firestore {
       // 읽기도 기관관리자·시스템관리자만 — 직원 관리 화면(useEmployeeManager)만 읽는다(2026-11-15, 이메일 목록 최소 권한)
       match /preRegistered/{preRegId} {
         allow read: if isOrgAdmin(orgId) || isSuperAdmin();
-        allow write: if isOrgAdmin(orgId) || isSuperAdmin();
+        allow write: if isOrgAdminNow(orgId) || isSuperAdminNow();
       }
 
       // 출력 로고 — 인쇄·DOCX·HWPX 머리에 들어간다. 화면에서 줄인 PNG/JPEG를 data URL로 둔다
       // (Storage에 두면 DOCX·HWPX에 넣을 때 버킷 CORS 설정이 필요해 DB에 작게 둔다).
       match /branding/{docId} {
         allow read: if isOrgMember(orgId) || isSuperAdmin();
-        allow delete: if isOrgAdmin(orgId);
-        allow create, update: if isOrgAdmin(orgId)
+        allow delete: if isOrgAdminNow(orgId);
+        allow create, update: if isOrgAdminNow(orgId)
                               && docId == 'logo'
                               && request.resource.data.keys().hasOnly(['dataUrl', 'width', 'height', 'updatedAt', 'updatedBy'])
                               && request.resource.data.dataUrl is string
@@ -240,8 +257,9 @@ service cloud.firestore {
                  && (d.imagePaths.size() < 3 || (d.imagePaths[2] is string && d.imagePaths[2].matches(pat))));
     }
     match /feedbacks/{feedbackId} {
-      allow read, delete: if isSuperAdmin();
-      allow update: if isSuperAdmin()
+      allow read: if isSuperAdmin();
+      allow delete: if isSuperAdminNow();
+      allow update: if isSuperAdminNow()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
       allow create: if isSignedIn()
                     && request.resource.data.keys().hasOnly(['message', 'userName', 'userEmail', 'organizationId', 'organizationName', 'authorUid', 'imagePaths', 'status', 'createdAt'])
@@ -260,7 +278,7 @@ service cloud.firestore {
     match /broadcasts/{noticeId} {
       allow read: if isSignedIn();
       // 시스템관리자는 공지 내리기(endedAt)만 할 수 있다
-      allow update: if isSuperAdmin()
+      allow update: if isSuperAdminNow()
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['endedAt', 'endedBy'])
                     && request.resource.data.endedBy == request.auth.uid;
       allow create, delete: if false;

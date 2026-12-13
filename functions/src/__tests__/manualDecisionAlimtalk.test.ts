@@ -17,6 +17,7 @@ jest.mock('../services/alimtalk/sendAlimtalk', () => ({
 }));
 jest.mock('../core/params', () => ({ ALIMTALK_PROXY_TOKEN: {} }));
 jest.mock('../utils/rateLimit', () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined) }));
+jest.mock('../utils/helpers', () => ({ ...jest.requireActual('../utils/helpers'), requireSuperAdminDoc: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../core/sentry', () => ({ captureError: jest.fn(), flushSentry: jest.fn() }));
 jest.mock('firebase-admin/auth', () => ({ getAuth: jest.fn() }));
 jest.mock('firebase-functions/v2/https', () => ({

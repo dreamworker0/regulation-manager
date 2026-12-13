@@ -305,4 +305,43 @@ describe('setCustomClaims — 기관을 떠나면 규정 편집자 목록에서 
             expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
         });
     });
+
+    describe('권한을 낮추면 로그인을 끊는다 (2026-12-13 보안 점검)', () => {
+        const ev = (before: unknown, after: unknown) => ({
+            params: { uid: 'u-low' },
+            data: { before: { data: () => before }, after: { data: () => after } },
+        });
+
+        it('다른 사람이 기관관리자를 직원으로 내리면 갱신 토큰을 폐기한다', async () => {
+            await capturedHandler(ev(
+                { role: 'admin', organizationId: 'org1' },
+                { role: 'employee', organizationId: 'org1', lastEditedByUid: 'boss' },
+            ));
+            expect(mockRevokeRefreshTokens).toHaveBeenCalledWith('u-low');
+        });
+
+        it('시스템관리자 해제도 끊는다', async () => {
+            await capturedHandler(ev(
+                { role: 'superAdmin', organizationId: null },
+                { role: 'employee', organizationId: null, lastEditedByUid: 'other-sup' },
+            ));
+            expect(mockRevokeRefreshTokens).toHaveBeenCalledWith('u-low');
+        });
+
+        it('본인이 스스로 기관을 떠나며 직원이 된 경우는 끊지 않는다 — 바로 다른 기관에 가입해야 한다', async () => {
+            await capturedHandler(ev(
+                { role: 'admin', organizationId: 'org1' },
+                { role: 'employee', organizationId: null, lastEditedByUid: 'u-low' },
+            ));
+            expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
+        });
+
+        it('직원을 관리자로 올리면 끊지 않는다', async () => {
+            await capturedHandler(ev(
+                { role: 'employee', organizationId: 'org1' },
+                { role: 'admin', organizationId: 'org1', lastEditedByUid: 'boss' },
+            ));
+            expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
+        });
+    });
 });

@@ -8,7 +8,9 @@
  *   - Google 로그인한 적 없는 이메일은 not-found, 기관 소속·사용 중지·이미 지정은 거부
  */
 const mockGetUserByEmail = jest.fn();
-jest.mock("firebase-admin/auth", () => ({ getAuth: () => ({ getUserByEmail: mockGetUserByEmail }) }));
+const mockRevoke = jest.fn();
+const mockRequireSuperAdminDoc = jest.fn();
+jest.mock("firebase-admin/auth", () => ({ getAuth: () => ({ getUserByEmail: mockGetUserByEmail, revokeRefreshTokens: mockRevoke }) }));
 jest.mock("firebase-admin/firestore", () => ({ FieldValue: { serverTimestamp: () => "ts" } }));
 
 const docs: Record<string, Record<string, unknown> | undefined> = {};
@@ -44,6 +46,7 @@ jest.mock("../utils/helpers", () => {
         requireSuperAdmin: (req: { auth?: { token?: { role?: string } } }) => {
             if (req.auth?.token?.role !== "superAdmin") throw new HttpsError("permission-denied", "시스템관리자만");
         },
+        requireSuperAdminDoc: (...a: unknown[]) => mockRequireSuperAdminDoc(...a),
     };
 });
 
@@ -93,5 +96,39 @@ describe("setSuperAdmin — 지정", () => {
 
     it("시스템관리자가 아니면 거부", async () => {
         await expect(handler({ auth: { uid: "x", token: { role: "admin" } }, data: { action: "grant", email: "a@b.c" } })).rejects.toMatchObject({ code: "permission-denied" });
+    });
+
+    it("해제된 사람(로그인엔 아직 시스템관리자, 문서는 아님)은 스스로 다시 지정하지 못한다 (2026-12-13)", async () => {
+        const { HttpsError } = jest.requireMock("firebase-functions/v2/https");
+        mockRequireSuperAdminDoc.mockRejectedValueOnce(new HttpsError("permission-denied", "시스템관리자만"));
+        mockGetUserByEmail.mockResolvedValue({ uid: "sup1", email: "me@test.org" });
+        docs.sup1 = { role: "employee", organizationId: null };
+        await expect(grant("me@test.org")).rejects.toMatchObject({ code: "permission-denied" });
+        expect(mockRequireSuperAdminDoc).toHaveBeenCalledWith("sup1");
+        expect(mockSet).not.toHaveBeenCalled();
+    });
+});
+
+describe("setSuperAdmin — 해제", () => {
+    beforeEach(() => {
+        mockRevoke.mockReset();
+        mockRequireSuperAdminDoc.mockReset();
+    });
+
+    it("해제하면 그 사람의 로그인을 바로 끊는다 (2026-12-13)", async () => {
+        const updates: Record<string, unknown>[] = [];
+        // 해제는 트랜잭션으로 — 대상 문서와 시스템관리자 목록(2명)을 읽고 role을 내린다
+        const core = jest.requireMock("../core/firebase") as { db: Record<string, unknown> };
+        core.db.runTransaction = async (fn: (tx: unknown) => Promise<void>) =>
+            fn({
+                get: async (ref: { kind?: string }) => (ref?.kind === "query" ? { size: 2 } : { exists: true, data: () => ({ role: "superAdmin" }) }),
+                update: (_r: unknown, d: Record<string, unknown>) => updates.push(d),
+            });
+        const origCollection = core.db.collection as () => Record<string, unknown>;
+        core.db.collection = () => ({ ...origCollection(), where: () => ({ kind: "query" }) });
+        await handler({ auth: sup, data: { action: "revoke", uid: "other" } });
+        expect(updates[0]).toMatchObject({ role: "employee" });
+        expect(mockRevoke).toHaveBeenCalledWith("other");
+        core.db.collection = origCollection;
     });
 });

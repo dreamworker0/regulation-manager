@@ -18,6 +18,7 @@ jest.mock('../core/params', () => ({ GMAIL_APP_PASSWORD: {} }));
 jest.mock('../utils/rateLimit', () => ({
     checkRateLimitByUid: (...args: unknown[]) => mockCheckRateLimitByUid(...args),
 }));
+jest.mock('../utils/helpers', () => ({ ...jest.requireActual('../utils/helpers'), requireSuperAdminDoc: jest.fn().mockResolvedValue(undefined) }));
 // requireSuperAdmin·escapeHtml·maskEmail은 실제 코드를 쓴다
 jest.mock('../core/sentry', () => ({ captureError: jest.fn(), flushSentry: jest.fn() }));
 jest.mock('firebase-admin/auth', () => ({ getAuth: jest.fn() }));

@@ -22,7 +22,8 @@ jest.mock('firebase-admin/storage', () => ({
 jest.mock('../services/audit/writeAuditEntry', () => ({
     writeAuditEntry: (...args: unknown[]) => mockWriteAuditEntry(...args),
 }));
-jest.mock('../utils/helpers', () => ({ log: (...args: unknown[]) => mockLog(...args) }));
+jest.mock('../utils/helpers', () => ({ log: (...args: unknown[]) => mockLog(...args), requireSuperAdminDoc: (...a: unknown[]) => mockRequireSuperAdminDoc(...a) }));
+const mockRequireSuperAdminDoc = jest.fn().mockResolvedValue(undefined);
 jest.mock('firebase-functions/v2/https', () => ({
     onCall: (_opts: unknown, handler: (req: unknown) => unknown) => handler,
     HttpsError: class HttpsError extends Error {

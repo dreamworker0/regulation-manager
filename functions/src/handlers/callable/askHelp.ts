@@ -10,7 +10,7 @@ import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { GEMINI_API_KEY } from "../../core/params";
 import { generateAiContent } from "../../core/gemini";
-import { checkGlobalBudget, checkRateLimitByUid } from "../../utils/rateLimit";
+import { checkGlobalBudget, checkRateLimitByUid, checkOrgDailyAi } from "../../utils/rateLimit";
 import { actorOf, requireActiveMember } from "../../regulation/access";
 import { log } from "../../utils/helpers";
 import { HELP_GUIDE, HELP_SECTIONS } from "../../../../shared/help/guide";
@@ -106,6 +106,8 @@ export const askHelp = onCall(
 
         await checkRateLimitByUid("askHelpHour", uid, 20, 3600, "closed");
         await checkRateLimitByUid("askHelpDay", uid, 60, 86400, "closed");
+        // 기관 직원은 기관 하루 상한도 본다(시스템관리자는 기관이 없어 사람·전체 한도만, 2026-12-13)
+        if (typeof token.orgId === "string" && token.orgId && token.role !== "superAdmin") await checkOrgDailyAi("askHelp", token.orgId);
         if (await checkGlobalBudget("askHelp", 2000, 86400)) {
             throw new HttpsError("resource-exhausted", "오늘은 도우미 사용량이 많아 잠시 쉬고 있습니다. 사용 안내 페이지를 이용해 주세요.");
         }

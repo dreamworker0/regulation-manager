@@ -10,7 +10,7 @@ import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { db } from "../../core/firebase";
 import { AI_SETTINGS_DOC, clearAiSettingsCache } from "../../core/aiSettings";
-import { log, requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { log, requireSuperAdmin, requireSuperAdminDoc, wrapHandler } from "../../utils/helpers";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
 import { aiProvidersProblem, normalizeAiProviders } from "../../../../shared/ai/providers";
@@ -21,6 +21,7 @@ export const setAiSettings = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK },
     wrapHandler("setAiSettings", async (request: CallableRequest<{ providers?: unknown }>) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
         await checkRateLimitByUid("setAiSettings", request.auth.uid, RATE_LIMITS.setAiSettings.max, RATE_LIMITS.setAiSettings.windowSec);
 
         const problem = aiProvidersProblem(request.data?.providers);

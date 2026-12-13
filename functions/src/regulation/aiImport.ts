@@ -12,7 +12,7 @@ import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
 import { GEMINI_API_KEY } from "../core/params";
 import { generateAiContent } from "../core/gemini";
-import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
+import { checkGlobalBudget, checkRateLimitByUid, checkOrgDailyAi } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, requireEditor } from "./access";
 import { getRegulation } from "./store";
@@ -90,6 +90,7 @@ export const cleanImportText = onCall(
         }
         await checkRateLimitByUid("aiImportHour", actor.uid, 10, 3600, "closed");
         await checkRateLimitByUid("aiImportDay", actor.uid, 30, 86400, "closed");
+        await checkOrgDailyAi("aiImport", orgId);
         if (await checkGlobalBudget("aiImportCleanup", 300, 86400)) {
             throw new HttpsError("resource-exhausted", "오늘은 AI 원문 정리 사용량이 많아 잠시 쉬고 있습니다. 내일 다시 시도해 주세요.");
         }

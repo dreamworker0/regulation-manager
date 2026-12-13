@@ -19,7 +19,7 @@ import { GEMINI_API_KEY } from "../../core/params";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getStorage } from "firebase-admin/storage";
 import { generateAiContent } from "../../core/gemini";
-import { wrapCallableHandler, sanitizePromptValue } from "../../utils/helpers";
+import { wrapCallableHandler, sanitizePromptValue, requireSuperAdminDoc } from "../../utils/helpers";
 import { MAX_BASE64_SIZE, getRateLimits } from "../../utils/constants";
 import { checkDailyOcrQuota, checkGlobalBudget } from "../../utils/rateLimit";
 import { writeAuditEntry } from "../../services/audit/writeAuditEntry";
@@ -69,9 +69,10 @@ export const ocrDocument = onCall(
         const { storagePath, imageBase64, mimeType, orgName } = request.data as { storagePath?: string; imageBase64?: string; mimeType?: string; orgName?: string };
 
         // 시스템관리자 심사 화면([AI 재분석])만 부른다
-        if (request.auth?.token.role !== "superAdmin") {
+        if (!request.auth || request.auth.token.role !== "superAdmin") {
             throw new HttpsError("permission-denied", "시스템관리자만 사용할 수 있습니다.");
         }
+        await requireSuperAdminDoc(request.auth.uid);
         if (!storagePath && !imageBase64) {
             throw new HttpsError("invalid-argument", "storagePath 또는 imageBase64가 필요합니다.");
         }

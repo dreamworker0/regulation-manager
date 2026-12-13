@@ -10,7 +10,7 @@ import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { db } from "../../core/firebase";
 import { GMAIL_APP_PASSWORD } from "../../core/params";
 import { createGmailTransporter, isGmailConfigured, systemMailFrom } from "../../core/mailer";
-import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { requireSuperAdmin, requireSuperAdminDoc, wrapHandler } from "../../utils/helpers";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
 import { maskEmail } from "../../utils/mask";
@@ -23,6 +23,7 @@ export const sendFeedbackReply = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GMAIL_APP_PASSWORD] },
     wrapHandler("sendFeedbackReply", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
         await checkRateLimitByUid("sendFeedbackReply", request.auth.uid, RATE_LIMITS.sendFeedbackReply.max, RATE_LIMITS.sendFeedbackReply.windowSec);
 
         const { feedbackId, replyText } = (request.data ?? {}) as { feedbackId?: string; replyText?: string };

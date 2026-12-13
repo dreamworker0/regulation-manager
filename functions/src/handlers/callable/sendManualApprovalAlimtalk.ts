@@ -8,7 +8,7 @@ import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { sendApprovalAlimtalk } from "../../services/alimtalk/sendAlimtalk";
 import { loadOrgForManualAlimtalk } from "../../services/alimtalk/manualSendHelpers";
-import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { requireSuperAdmin, requireSuperAdminDoc, wrapHandler } from "../../utils/helpers";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { ALIMTALK_PROXY_TOKEN } from "../../core/params";
 
@@ -16,6 +16,7 @@ export const sendManualApprovalAlimtalk = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [ALIMTALK_PROXY_TOKEN] },
     wrapHandler("sendManualApprovalAlimtalk", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
         // 수동 발송도 시간당 상한(2026-11-15) — 비용이 드는 외부 발송이라 실수로 반복 눌러도 쏟아지지 않게
         await checkRateLimitByUid("sendManualApprovalAlimtalk", request.auth.uid, 30, 3600);
 

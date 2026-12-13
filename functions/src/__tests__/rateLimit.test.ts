@@ -251,4 +251,36 @@ describe('rateLimit — Rate Limiting 유틸리티', () => {
             expect(mockRunTransaction).toHaveBeenCalledTimes(1);
         });
     });
+
+    describe('checkOrgDailyAi() — 기관별 AI 하루 상한 (2026-12-13 보안 점검)', () => {
+        const txWithCount = (count: number) => async (fn: any) =>
+            fn({
+                get: jest.fn().mockResolvedValue({ exists: true, data: () => ({ count }) }),
+                set: jest.fn(),
+            });
+
+        it('기관 상한 미만이면 통과한다', async () => {
+            mockRunTransaction.mockImplementationOnce(txWithCount(10) as any);
+            const { checkOrgDailyAi } = await import('../utils/rateLimit');
+            await expect(checkOrgDailyAi('lawReview', 'org-1')).resolves.toBeUndefined();
+        });
+
+        it('기관 상한에 닿으면 resource-exhausted로 거부한다', async () => {
+            const { checkOrgDailyAi, AI_ORG_DAILY } = await import('../utils/rateLimit');
+            mockRunTransaction.mockImplementationOnce(txWithCount(AI_ORG_DAILY.lawReview) as any);
+            await expect(checkOrgDailyAi('lawReview', 'org-1')).rejects.toMatchObject({ code: 'resource-exhausted' });
+        });
+
+        it('한도를 확인하지 못하면 거부한다(fail-closed)', async () => {
+            mockRunTransaction.mockRejectedValueOnce(new Error('Firestore 연결 실패'));
+            const { checkOrgDailyAi } = await import('../utils/rateLimit');
+            await expect(checkOrgDailyAi('aiQa', 'org-1')).rejects.toMatchObject({ code: 'resource-exhausted' });
+        });
+
+        it('기관 상한은 서비스 전체 예산보다 작다 — 한 기관이 전체를 다 쓰지 못한다', async () => {
+            const { AI_ORG_DAILY } = await import('../utils/rateLimit');
+            const global = { aiQa: 1500, aiConsult: 1500, aiSummary: 500, aiImport: 300, lawReview: 300, lawChanges: 300, askHelp: 2000 };
+            for (const [k, v] of Object.entries(AI_ORG_DAILY)) expect(v).toBeLessThanOrEqual(global[k as keyof typeof global] / 4);
+        });
+    });
 });

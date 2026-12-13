@@ -134,3 +134,37 @@ describe('renderMarkdownEmailHtml', () => {
         expect(renderMarkdownEmailHtml('5. 가')).toContain('<ol start="5"');
     });
 });
+
+describe('느린 입력 막기 (2026-12-13 보안 점검)', () => {
+    // 닫히지 않은 기호와 코드가 섞인 5,000자 의견 하나가 예전에는 4초 넘게 걸렸다(누구나 의견을 보낼 수 있다)
+    it.each([
+        ['굵게·링크 기호 + 코드', '**a [a `x` '],
+        ['링크 기호 + 코드', '[a `x` '],
+        ['굵게 기호 + 코드', '**a `x` '],
+        ['기울임 기호 + 코드', '*a `x` '],
+    ])('%s 5,000자도 금방 끝난다', (_label, unit) => {
+        const text = unit.repeat(Math.ceil(5000 / unit.length)).slice(0, 5000);
+        const t = performance.now();
+        parseMarkdown(text);
+        expect(performance.now() - t).toBeLessThan(1000);
+    });
+
+    it('찾은 결과를 재사용해도 해석은 같다 — 기호가 섞인 줄', () => {
+        expect(parseInline('`a` **b** *c* [d](https://e.kr) *f*')).toEqual([
+            { type: 'code', text: 'a' },
+            { type: 'text', text: ' ' },
+            { type: 'strong', children: [{ type: 'text', text: 'b' }] },
+            { type: 'text', text: ' ' },
+            { type: 'em', children: [{ type: 'text', text: 'c' }] },
+            { type: 'text', text: ' ' },
+            { type: 'link', href: 'https://e.kr', children: [{ type: 'text', text: 'd' }] },
+            { type: 'text', text: ' ' },
+            { type: 'em', children: [{ type: 'text', text: 'f' }] },
+        ]);
+        // 굵게 바로 뒤의 기울임 — 줄 처음처럼 본다(예전과 같다)
+        expect(parseInline('**a***b*')).toEqual([
+            { type: 'strong', children: [{ type: 'text', text: 'a' }] },
+            { type: 'em', children: [{ type: 'text', text: 'b' }] },
+        ]);
+    });
+});

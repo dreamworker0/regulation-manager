@@ -28,12 +28,14 @@ jest.mock("../core/firebase", () => ({
 jest.mock("../core/appCheck", () => ({ ENFORCE_APP_CHECK: false }));
 jest.mock("../core/params", () => ({ GEMINI_API_KEY: {}, ANTHROPIC_API_KEY: { value: () => "" }, LAW_OC: { value: () => "" } }));
 jest.mock("../core/gemini", () => ({ generateAiContent: jest.fn() }));
-jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined), checkGlobalBudget: jest.fn().mockResolvedValue(false) }));
+jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: jest.fn().mockResolvedValue(undefined), checkGlobalBudget: jest.fn().mockResolvedValue(false), checkOrgDailyAi: (...a: unknown[]) => mockOrgDaily(...a) }));
+const mockOrgDaily = jest.fn().mockResolvedValue(undefined);
 jest.mock("../utils/helpers", () => ({
     log: jest.fn(),
     wrapCallableHandler: (_n: string, _o: unknown, h: unknown) => h,
     wrapHandler: (_n: string, h: unknown) => h,
     requireSuperAdmin: (...a: unknown[]) => mockRequireSuperAdmin(...a),
+    requireSuperAdminDoc: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock("../regulation/access", () => ({}));
 jest.mock("../regulation/store", () => ({}));

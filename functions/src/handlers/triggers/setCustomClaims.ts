@@ -30,6 +30,22 @@ export function claimsFor(doc: Record<string, unknown>): { role: string; orgId: 
     };
 }
 
+const ROLE_RANK: Record<string, number> = { employee: 0, admin: 1, superAdmin: 2 };
+
+/**
+ * 다른 사람이 이 사용자의 역할을 낮췄는가(시스템관리자·기관관리자 해제) — 그렇다면 로그인을 끊는다(2026-12-13).
+ * 본인이 스스로 기관을 떠나며 employee가 된 경우(lastEditedByUid가 본인)는 끊지 않는다 — 곧바로 다른 기관에 가입해야 한다.
+ */
+export function isDowngrade(
+    prev: ReturnType<typeof claimsFor>,
+    next: ReturnType<typeof claimsFor>,
+    after?: Record<string, unknown>,
+    uid?: string,
+): boolean {
+    if ((ROLE_RANK[next.role] ?? 0) >= (ROLE_RANK[prev.role] ?? 0)) return false;
+    return !(after && uid && after.lastEditedByUid === uid);
+}
+
 export const setCustomClaims = onDocumentWritten(
     {
         document: "users/{uid}",
@@ -79,7 +95,8 @@ export const setCustomClaims = onDocumentWritten(
 
             // 비활성화 순간 갱신 토큰을 폐기한다 — 지금 쓰는 ID 토큰이 만료(최대 1시간)되면 다시 받을 수 없다.
             // Rules는 클레임(orgId)으로 판정하므로, 토큰이 갱신되는 순간 기관 데이터 접근이 끊긴다.
-            if (newClaims.disabled && !(before && claimsFor(before).disabled)) {
+            // 권한이 내려갈 때(시스템관리자·기관관리자 해제, 기관에서 빠짐)도 같은 이유로 끊는다(2026-12-13 보안 점검).
+            if ((newClaims.disabled && !(before && claimsFor(before).disabled)) || (before && isDowngrade(claimsFor(before), newClaims, after, uid))) {
                 await getAuth().revokeRefreshTokens(uid);
             }
 

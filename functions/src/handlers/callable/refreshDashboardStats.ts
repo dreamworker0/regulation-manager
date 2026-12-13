@@ -6,7 +6,7 @@
 import { onCall, type CallableRequest } from "firebase-functions/v2/https";
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { db } from "../../core/firebase";
-import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { requireSuperAdmin, requireSuperAdminDoc, wrapHandler } from "../../utils/helpers";
 import { refreshDashboardStatsDoc, STATS_DOC } from "../../services/superAdmin/dashboardStats";
 
 const COOLDOWN_MS = 10 * 60_000;
@@ -15,6 +15,7 @@ export const refreshDashboardStats = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, memory: "512MiB", timeoutSeconds: 300 },
     wrapHandler("refreshDashboardStats", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
         // 쿨다운을 트랜잭션으로 잡는다 — 두 사람이 동시에 눌러도 전체 집계는 한 번만 돈다(2026-11-15).
         // 마지막 집계 시각과 '집계를 맡은 시각'(claimedAt) 중 늦은 것을 기준으로 본다
         const now = Date.now();

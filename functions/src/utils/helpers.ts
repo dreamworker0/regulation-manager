@@ -5,6 +5,7 @@
 import type { Response } from "express";
 import type { Request } from "firebase-functions/v2/https";
 import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
 import { HttpsError, CallableRequest } from "firebase-functions/v2/https";
 import { captureError, flushSentry } from "../core/sentry";
 import { checkRateLimitByUid, type RateLimitFailMode } from "../utils/rateLimit";
@@ -128,6 +129,18 @@ export function requireSuperAdmin<T>(
         throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
     }
     if (request.auth.token.role !== "superAdmin") {
+        throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
+    }
+}
+
+/**
+ * 시스템관리자 권한을 사용자 문서로 다시 확인한다 — requireSuperAdmin 바로 뒤에 부른다(2026-12-13 보안 점검).
+ * 클레임만 보면 해제된 사람이 남은 로그인(최대 1시간)으로 setSuperAdmin을 불러 스스로 다시 지정할 수 있었다.
+ * (assertion 함수는 async가 될 수 없어 따로 둔다)
+ */
+export async function requireSuperAdminDoc(uid: string): Promise<void> {
+    const snap = await getFirestore().doc(`users/${uid}`).get();
+    if (snap.get("role") !== "superAdmin" || snap.get("status") === "disabled") {
         throw new HttpsError("permission-denied", "시스템 관리자만 사용할 수 있습니다.");
     }
 }

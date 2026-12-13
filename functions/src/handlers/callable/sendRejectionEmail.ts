@@ -6,7 +6,7 @@ import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
-import { requireSuperAdmin, escapeHtml, wrapHandler } from "../../utils/helpers";
+import { requireSuperAdmin, requireSuperAdminDoc, escapeHtml, wrapHandler } from "../../utils/helpers";
 import { resolveDecisionRecipient } from "../../services/orgVerification/decisionRecipient";
 import { createGmailTransporter, isGmailConfigured, systemMailFrom } from "../../core/mailer";
 import { maskEmail } from "../../utils/mask";
@@ -17,6 +17,7 @@ export const sendRejectionEmail = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK, secrets: [GMAIL_APP_PASSWORD] },
     wrapHandler("sendRejectionEmail", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
 
         // Rate Limiting
         await checkRateLimitByUid(

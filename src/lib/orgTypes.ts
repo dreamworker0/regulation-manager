@@ -17,6 +17,8 @@ export interface AiVerifyDetail {
     /** 자동 반려된 경우 */
     rejected?: boolean;
     reason?: string;
+    /** 같은 고유번호의 기관이 이미 있어 수동 심사로 넘긴 경우 — 그 기관 ID(2026-12-13, 자동 반려하지 않는다) */
+    duplicateOfOrgId?: string;
 }
 
 export interface Organization {

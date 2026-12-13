@@ -29,6 +29,7 @@ jest.mock('../utils/constants', () => ({
     getRateLimits: jest.fn(async () => ({ max: 5, windowSec: 60 })),
 }));
 jest.mock('firebase-admin/storage', () => ({ getStorage: () => ({ bucket: () => ({ file: mockFile }) }) }));
+jest.mock('../utils/helpers', () => ({ ...jest.requireActual('../utils/helpers'), requireSuperAdminDoc: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../core/sentry', () => ({ captureError: jest.fn(), flushSentry: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('firebase-admin/auth', () => ({ getAuth: jest.fn() }));
 jest.mock('firebase-admin/firestore', () => ({ getFirestore: jest.fn(), FieldValue: {} }));

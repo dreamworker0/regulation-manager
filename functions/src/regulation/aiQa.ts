@@ -16,7 +16,7 @@ import { db } from "../core/firebase";
 import { ENFORCE_APP_CHECK } from "../core/appCheck";
 import { GEMINI_API_KEY } from "../core/params";
 import { generateAiContent } from "../core/gemini";
-import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
+import { checkGlobalBudget, checkRateLimitByUid, checkOrgDailyAi } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { cleanHistory, formatAnswer } from "../handlers/callable/askHelp";
 import { actorOf, canViewSync, requireActiveMember } from "./access";
@@ -273,6 +273,7 @@ export const askRegulation = onCall(
         }
         await checkRateLimitByUid("aiQaHour", actor.uid, 20, 3600, "closed");
         await checkRateLimitByUid("aiQaDay", actor.uid, 60, 86400, "closed");
+        await checkOrgDailyAi("aiQa", orgId);
         if (await checkGlobalBudget("aiRegulationQa", 1500, 86400)) {
             throw new HttpsError("resource-exhausted", "오늘은 규정 질문 사용량이 많아 잠시 쉬고 있습니다. 규정 보기의 검색을 이용해 주세요.");
         }

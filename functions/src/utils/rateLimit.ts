@@ -178,6 +178,30 @@ export async function checkGlobalBudget(
 }
 
 /**
+ * 기관별 AI 하루 상한 (2026-12-13 보안 점검).
+ * 사람별 한도와 서비스 전체 예산만 있으면, 한 기관이 계정을 여러 개 가입시켜 전체 예산을 다 쓰고
+ * 그날 다른 모든 기관의 AI를 멈출 수 있었다. 전체 예산의 1/5 안팎으로, 정상 사용(하루 수십 번)보다는 넉넉히 둔다.
+ * 기능 키가 같으면 카운터를 함께 쓴다(원문 정리·번호 단계 정리는 둘 다 aiImport).
+ */
+export const AI_ORG_DAILY = {
+    aiQa: 300,
+    aiConsult: 300,
+    aiSummary: 100,
+    aiImport: 60,
+    lawReview: 60,
+    lawChanges: 40,
+    askHelp: 300,
+} as const;
+export type AiOrgFeature = keyof typeof AI_ORG_DAILY;
+
+/** 기관 하루 상한을 넘으면 resource-exhausted. 전체 예산보다 먼저 불러, 넘친 요청이 전체 예산을 깎지 않게 한다. */
+export async function checkOrgDailyAi(feature: AiOrgFeature, orgId: string): Promise<void> {
+    if (await checkRateLimitBySubject(`${feature}OrgDay`, orgId, AI_ORG_DAILY[feature], 86400, "closed")) {
+        throw new HttpsError("resource-exhausted", "이 기관의 오늘 사용량을 다 썼습니다. 내일 다시 시도해 주세요.");
+    }
+}
+
+/**
  * Rate Limit 검사 (임의 주체 키 기반 — IP·uid·전역 카운터의 공통 구현)
  *
  * @param subject 카운터를 나눌 키 (IP·uid·"__global__" 등)

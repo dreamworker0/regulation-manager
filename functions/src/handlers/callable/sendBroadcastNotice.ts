@@ -10,7 +10,7 @@ import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/
 import { FieldValue } from "firebase-admin/firestore";
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { db } from "../../core/firebase";
-import { requireSuperAdmin, wrapHandler } from "../../utils/helpers";
+import { requireSuperAdmin, requireSuperAdminDoc, wrapHandler } from "../../utils/helpers";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
 import { RATE_LIMITS } from "../../utils/constants";
 import { countRecipients, parseBroadcastInput } from "../../services/superAdmin/broadcast";
@@ -19,6 +19,7 @@ export const sendBroadcastNotice = onCall(
     { region: "asia-northeast3", enforceAppCheck: ENFORCE_APP_CHECK },
     wrapHandler("sendBroadcastNotice", async (request: CallableRequest) => {
         requireSuperAdmin(request);
+        await requireSuperAdminDoc(request.auth.uid);
         await checkRateLimitByUid("sendBroadcastNotice", request.auth.uid, RATE_LIMITS.sendBroadcastNotice.max, RATE_LIMITS.sendBroadcastNotice.windowSec);
 
         const parsed = parseBroadcastInput(request.data);

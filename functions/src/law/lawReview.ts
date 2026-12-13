@@ -27,7 +27,7 @@ import { generateClaudeContent, objSchema, STR, STR_LIST, tryClaude, type Claude
 import { getAiProvider } from "../core/aiSettings";
 import type { AiProvider } from "../../../shared/ai/providers";
 import { ThinkingLevel } from "@google/genai";
-import { checkGlobalBudget, checkRateLimitByUid } from "../utils/rateLimit";
+import { checkGlobalBudget, checkRateLimitByUid, checkOrgDailyAi } from "../utils/rateLimit";
 import { log, wrapCallableHandler } from "../utils/helpers";
 import { actorOf, canEditSync, requireActiveMember } from "../regulation/access";
 import { getRegulation, loadDraft } from "../regulation/store";
@@ -406,6 +406,7 @@ export const reviewRegulationLaws = onCall(
         await checkRateLimitByUid("lawReviewHour", actor.uid, 10, 3600, "closed");
         // 사람당 하루 상한 — 시간 상한만으로는 하루 종일 돌리면 240번이 된다(2026-11-15)
         await checkRateLimitByUid("lawReviewUserDay", actor.uid, 30, 86400, "closed");
+        await checkOrgDailyAi("lawReview", orgId);
         if (await checkGlobalBudget("lawReview", 300, 86400)) {
             throw new HttpsError("resource-exhausted", "오늘은 법령 대조 점검 사용량이 많아 잠시 쉬고 있습니다. 내일 다시 시도해 주세요.");
         }
