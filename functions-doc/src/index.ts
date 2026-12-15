@@ -18,6 +18,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { kordocItems, type ImportItem, type KordocBlock, type KordocExtractedImage } from "../../shared/regulation/kordocBlocks";
 import { checkHwpInput, hwpLimitPlan, MAX_BYTES } from "./validate";
 import { checkActiveMember, checkLimits, LimitError } from "./limits";
+import { withInflateBudget } from "./inflateBudget";
 
 setGlobalOptions({ region: "asia-northeast3", maxInstances: 5 });
 
@@ -81,13 +82,17 @@ export async function handleReadHwp(auth: { uid: string; token: Record<string, u
     const { buf, kind } = input;
     const label = kind === "pdf" ? "PDF" : "HWP";
     const broken = kind === "pdf" ? "PDF를 읽지 못했습니다. 파일이 손상되었을 수 있습니다. 원본 한글·워드 파일이 있으면 그 파일을 여세요." : "HWP를 읽지 못했습니다. 파일이 손상되었을 수 있습니다. 한글에서 HWPX로 저장해 여세요.";
-    let r: KordocResult;
-    try {
-        r = await deps.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
-    } catch (err) {
-        console.error("[readHwpFile] 읽기 실패", kind, (err as Error).message);
+    // 압축을 푼 합계가 한도를 넘으면 읽은 결과를 버린다 — 그림 압축 폭탄으로 메모리가 넘치지 않게(2026-12-15)
+    const run = await withInflateBudget(() => deps.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer));
+    if (run.exceeded) {
+        console.warn("[readHwpFile] 압축 해제 합계 한도 초과", JSON.stringify({ kind, bytes: buf.length, usedMB: Math.round(run.used / 1048576) }));
+        throw new HttpsError("invalid-argument", `${label} 안의 그림·본문이 압축을 풀면 너무 커서 읽지 않았습니다. 큰 그림을 줄이거나 빼고 다시 저장해 여세요.`);
+    }
+    if (run.error !== undefined || !run.value) {
+        console.error("[readHwpFile] 읽기 실패", kind, (run.error as Error | undefined)?.message);
         throw new HttpsError("invalid-argument", broken);
     }
+    const r: KordocResult = run.value;
     if (!r.success || r.fileType !== kind) {
         // 스캔한 PDF — OCR 부품(약 294MB)은 설치하지 않아 글자 없는 PDF는 읽지 못한다
         if (kind === "pdf" && r.isImageBased) throw new HttpsError("invalid-argument", "이 PDF에는 글자가 없습니다(스캔한 문서로 보입니다). 그림으로 된 PDF는 읽을 수 없으니 원본 한글·워드 파일을 여세요.");
