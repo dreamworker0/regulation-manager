@@ -7,8 +7,10 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
     testDir: 'e2e',
-    timeout: 120_000,
-    expect: { timeout: 20_000 },
+    // 함수 에뮬레이터는 함수마다 처음 부를 때 코드를 읽느라 이 PC에서 30~40초씩 걸린다(2026-12-13 추적 파일:
+    // createRegulation 39초, 서버 실행은 2초). 20초 기다림으로는 '초안 저장'에서 매번 끊겼다 — 처음 부르는 함수가 많아 전체도 늘린다.
+    timeout: 480_000,
+    expect: { timeout: 90_000 },
     fullyParallel: false,
     workers: 1,
     reporter: [['list']],

@@ -13,7 +13,7 @@
 import { onCall, HttpsError, type CallableRequest } from "firebase-functions/v2/https";
 import { ENFORCE_APP_CHECK } from "../../core/appCheck";
 import { checkRateLimitByUid } from "../../utils/rateLimit";
-import { resolveClientIp } from "../../utils/clientIp";
+import { forwardedHopCount, resolveClientIp } from "../../utils/clientIp";
 import { writeAuditEntry, resolveOrgId } from "../../services/audit/writeAuditEntry";
 
 /** 세션 식별자 — 클라이언트가 만드는 난수. 문서 ID에 들어가므로 좁게 제한한다 */
@@ -69,6 +69,8 @@ export const recordSession = onCall(
         await checkRateLimitByUid("recordSession", uid, 60, 3600);
 
         const ip = resolveClientIp(request.rawRequest as never);
+        // 구글이 XFF에 몇 칸을 덧붙이는지 확인용(IP는 남기지 않음, 2026-12-13) — 로그인은 하루 여러 번이라 금방 모인다. 확인 뒤 지운다
+        console.log(`[ClientIp] XFF 칸 수: ${forwardedHopCount(request.rawRequest as never)}`);
         await writeAuditEntry({
             docId: `session_${uid}_${sessionId}`,
             organizationId: await resolveOrgId(uid),

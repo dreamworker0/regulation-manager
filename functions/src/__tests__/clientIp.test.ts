@@ -7,43 +7,38 @@
  */
 import { resolveClientIp } from "../utils/clientIp";
 
-/** GCP는 XFF 끝에 `<실제 클라이언트>, <로드밸런서>`를 덧붙인다. */
+/**
+ * Cloud Run을 직접 부르면 구글이 XFF 끝에 본 IP 한 칸을 덧붙인다(2026-12-13, 실측 보고 기준).
+ * 보낸 사람이 넣은 값은 그 앞에 남는다.
+ */
 const REAL_CLIENT = "203.0.113.7";
-const LOAD_BALANCER = "35.191.0.1";
 
 function req(xff?: string | string[], ip?: string) {
     return { headers: xff === undefined ? {} : { "x-forwarded-for": xff }, ip };
 }
 
 describe("resolveClientIp — 조작 불가능한 클라이언트 IP", () => {
-    it("정상 요청: 오른쪽에서 두 번째(실제 클라이언트)를 고른다", () => {
-        expect(resolveClientIp(req(`${REAL_CLIENT}, ${LOAD_BALANCER}`))).toBe(REAL_CLIENT);
+    it("정상 요청: 구글이 덧붙인 한 칸을 그대로 쓴다", () => {
+        expect(resolveClientIp(req(REAL_CLIENT))).toBe(REAL_CLIENT);
     });
 
-    it("스푸핑: 앞에 가짜 IP를 넣어도 결과가 바뀌지 않는다", () => {
-        const spoofed = req(`1.1.1.1, ${REAL_CLIENT}, ${LOAD_BALANCER}`);
-        expect(resolveClientIp(spoofed)).toBe(REAL_CLIENT);
+    it("스푸핑: 앞에 가짜 IP 하나를 넣어도 결과가 바뀌지 않는다 (예전 '오른쪽에서 두 번째'는 여기서 뚫렸다)", () => {
+        expect(resolveClientIp(req(`1.2.3.4, ${REAL_CLIENT}`))).toBe(REAL_CLIENT);
     });
 
-    it("스푸핑: 가짜를 여러 개 넣어도, 매번 다른 값을 넣어도 결과가 고정된다", () => {
-        const first = resolveClientIp(req(`9.9.9.9, 8.8.8.8, 7.7.7.7, ${REAL_CLIENT}, ${LOAD_BALANCER}`));
-        const second = resolveClientIp(req(`4.4.4.4, 5.5.5.5, ${REAL_CLIENT}, ${LOAD_BALANCER}`));
+    it("스푸핑: 가짜를 여러 개, 매번 다르게 넣어도 결과가 고정된다", () => {
+        const first = resolveClientIp(req(`9.9.9.9, 8.8.8.8, ${REAL_CLIENT}`));
+        const second = resolveClientIp(req(`5.5.5.5, ${REAL_CLIENT}`));
         expect(first).toBe(REAL_CLIENT);
         expect(second).toBe(REAL_CLIENT);
-        // 레이트리밋 버킷이 갈리지 않는다는 것이 이 테스트의 핵심이다.
-        expect(first).toBe(second);
     });
 
     it("헤더가 여러 번 실려 배열로 와도 하나로 이어 붙여 판정한다", () => {
-        expect(resolveClientIp(req(["1.1.1.1", `${REAL_CLIENT}, ${LOAD_BALANCER}`]))).toBe(REAL_CLIENT);
+        expect(resolveClientIp(req(["1.1.1.1", REAL_CLIENT]))).toBe(REAL_CLIENT);
     });
 
     it("공백·빈 항목이 섞여도 자리 계산이 밀리지 않는다", () => {
-        expect(resolveClientIp(req(`  1.1.1.1 , , ${REAL_CLIENT} ,  ${LOAD_BALANCER} `))).toBe(REAL_CLIENT);
-    });
-
-    it("XFF가 한 개뿐이면(에뮬레이터·로컬) 그 값을 쓴다", () => {
-        expect(resolveClientIp(req(REAL_CLIENT))).toBe(REAL_CLIENT);
+        expect(resolveClientIp(req(`  1.1.1.1 , , ${REAL_CLIENT} , `))).toBe(REAL_CLIENT);
     });
 
     it("XFF가 없으면 req.ip로 물러선다", () => {
@@ -56,6 +51,6 @@ describe("resolveClientIp — 조작 불가능한 클라이언트 IP", () => {
     });
 
     it("IPv6도 그대로 돌려준다", () => {
-        expect(resolveClientIp(req(`2001:db8::1, ${LOAD_BALANCER}`))).toBe("2001:db8::1");
+        expect(resolveClientIp(req("2001:db8::1"))).toBe("2001:db8::1");
     });
 });

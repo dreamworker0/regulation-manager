@@ -13,9 +13,14 @@
  * 그대로 레이트리밋 키로 쓰면 매 요청 난수 IP를 붙이는 것만으로 상한이 무한히 우회된다
  * (2026-08-14 보안 감사 발견 2 — 비인증 Gemini 프리스크린 경로까지 열려 있었다).
  *
- * GCP는 XFF 끝에 `<실제 클라이언트 IP>, <로드밸런서 IP>` 순으로 덧붙인다. 따라서 신뢰할 수
- * 있는 값은 **오른쪽에서 두 번째**다. 공격자가 앞에 몇 개를 끼워 넣든 그 자리는 프런트엔드가
- * 채우므로 밀려나지 않는다.
+ * **맨 오른쪽 값만 믿는다**(2026-12-13 보안 점검에서 바꿈). 예전에는 GCP가 `<실제 클라이언트>, <로드밸런서>`
+ * 두 칸을 덧붙인다고 보고 오른쪽에서 두 번째를 썼다. 그런데 Cloud Run을 직접 부를 때는 **한 칸**(본 IP)만
+ * 덧붙인다는 실측 보고가 있다 — 보낸 사람이 '1.2.3.4'를 넣으면 '1.2.3.4, <실제 IP>'가 되어, 오른쪽에서
+ * 두 번째는 보낸 사람이 고른 값이 된다(IP 한도를 무한히 피할 수 있었다). 참고:
+ * https://discuss.google.dev/t/cloud-run-which-client-ip-can-i-safely-use-for-rate-limiting/409611
+ * 맨 오른쪽은 어느 경우에도 구글이 채운 칸이라 위조할 수 없다. 두 칸을 덧붙이는 경로라면 맨 오른쪽이
+ * 로드밸런서라 모든 요청이 한 버킷을 나눠 쓰는데, 그래도 IP 상한(신청 시간당 30건)은 실제 신청량보다 넉넉하다.
+ * 운영에서 몇 칸이 오는지는 신청 함수의 '[ClientIp] XFF 칸 수' 기록으로 확인한다.
  *
  * ## 이 값에 기대도 되는 것과 안 되는 것
  *
@@ -29,8 +34,6 @@
  * 공유 버킷 문제도 없다(`createAuthenticatedProxy` 참고).
  */
 
-/** GCP가 XFF 끝에 덧붙이는 홉 수: `<클라이언트>, <로드밸런서>` */
-const TRUSTED_TAIL_HOPS = 2;
 
 /** 레이트리밋 키에 넣기 부적절한 값 */
 const UNKNOWN = "unknown";
@@ -56,19 +59,15 @@ function parseForwardedFor(raw: unknown): string[] {
 /**
  * 조작할 수 없는 클라이언트 IP를 돌려준다.
  *
- * - XFF에 2개 이상: 오른쪽에서 두 번째(프런트엔드가 기록한 실제 클라이언트).
- * - XFF가 1개뿐: 프록시가 덧붙이지 않는 환경(에뮬레이터·로컬)으로 보고 그 값을 쓴다.
- *   이 경우는 위조 가능하지만, 그런 환경에는 방어 대상 비용이 없다.
+ * - XFF가 있으면: 맨 오른쪽(구글 프런트엔드가 덧붙인 칸). 에뮬레이터·로컬처럼 아무도 덧붙이지 않는
+ *   환경에서는 위조할 수 있지만, 그런 환경에는 방어 대상 비용이 없다.
  * - XFF 없음: `req.ip` → 없으면 "unknown".
  */
 export function resolveClientIp(req: IpSource | undefined): string {
     const list = parseForwardedFor(req?.headers?.["x-forwarded-for"]);
 
-    if (list.length >= TRUSTED_TAIL_HOPS) {
-        return list[list.length - TRUSTED_TAIL_HOPS];
-    }
-    if (list.length === 1) {
-        return list[0];
+    if (list.length > 0) {
+        return list[list.length - 1];
     }
     return typeof req?.ip === "string" && req.ip ? req.ip : UNKNOWN;
 }

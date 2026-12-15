@@ -4,7 +4,7 @@
  * 고정하는 계약:
  *   - 로그인 안 한 호출·잘못된 세션 식별자는 거부
  *   - 문서 ID는 session_{uid}_{sessionId} — 같은 세션의 재호출은 같은 문서를 덮어쓴다
- *   - IP는 resolveClientIp(오른쪽에서 두 번째)로, User-Agent는 "브라우저 / OS"로만 남긴다
+ *   - IP는 resolveClientIp(맨 오른쪽, 2026-12-13)로, User-Agent는 "브라우저 / OS"로만 남긴다
  */
 const mockWrite = jest.fn().mockResolvedValue(undefined);
 jest.mock('../services/audit/writeAuditEntry', () => ({
@@ -56,7 +56,7 @@ describe('recordSession', () => {
         await handler({
             auth: { uid: 'u1' },
             data: { sessionId: 'abcdef1234' },
-            rawRequest: { headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.7, 10.0.0.1', 'user-agent': CHROME_WIN }, ip: '10.0.0.1' },
+            rawRequest: { headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.7', 'user-agent': CHROME_WIN }, ip: '10.0.0.1' },
         });
         expect(mockWrite).toHaveBeenCalledWith(
             expect.objectContaining({
