@@ -10,6 +10,7 @@
  */
 import { onDocumentWritten } from "firebase-functions/firestore";
 import { getAuth } from "firebase-admin/auth";
+import { captureError, flushSentry } from "../../core/sentry";
 import { memberChangeEntries, writeChangeEntries } from "../../services/audit/changeAudit";
 import { removeEditorFromOrgRegulations, orgToCleanupOnUserChange, isDisableOnly } from "../../services/organization/removeRegulationEditor";
 
@@ -21,6 +22,23 @@ const VALID_ROLES = ["superAdmin", "admin", "employee"];
  * 기관 데이터를 읽을 수 없게 된다. role은 employee로 낮춘다(관리자 권한도 함께 끊는다).
  * 다시 활성화하면 문서 값대로 복원된다.
  */
+/**
+ * Auth 호출을 잠깐 쉬었다 다시 해 본다(최대 3번) — 2026-12-13 보안 점검.
+ * 트리거 전체 재시도는 접속기록·편집자 정리까지 다시 돌리므로 쓰지 않는다. 계정이 없는 것은 다시 해도 같아 바로 넘긴다.
+ * 끝내 실패하면 문서와 권한 표시가 어긋난 채 남는데(다음 같은 역할 쓰기는 '바뀐 것 없음'으로 넘어간다),
+ * 쓰기 규칙이 문서의 역할도 보므로 권한이 넓어지지는 않는다 — 오류 알림으로 사람이 보게 한다.
+ */
+export async function withAuthRetry<T>(fn: () => Promise<T>, waitMs = [500, 1500]): Promise<T> {
+    for (let i = 0; ; i++) {
+        try {
+            return await fn();
+        } catch (err) {
+            if ((err as { code?: string }).code === "auth/user-not-found" || i >= waitMs.length) throw err;
+            await new Promise((r) => setTimeout(r, waitMs[i]));
+        }
+    }
+}
+
 export function claimsFor(doc: Record<string, unknown>): { role: string; orgId: string | null; disabled: boolean } {
     if (doc.status === "disabled") return { role: "employee", orgId: null, disabled: true };
     return {
@@ -97,14 +115,14 @@ export const setCustomClaims = onDocumentWritten(
             // Rules는 클레임(orgId)으로 판정하므로, 토큰이 갱신되는 순간 기관 데이터 접근이 끊긴다.
             // 권한이 내려갈 때(시스템관리자·기관관리자 해제, 기관에서 빠짐)도 같은 이유로 끊는다(2026-12-13 보안 점검).
             if ((newClaims.disabled && !(before && claimsFor(before).disabled)) || (before && isDowngrade(claimsFor(before), newClaims, after, uid))) {
-                await getAuth().revokeRefreshTokens(uid);
+                await withAuthRetry(() => getAuth().revokeRefreshTokens(uid));
             }
 
             // 활성 사용자의 클레임 모양은 {role, orgId} 그대로 둔다 — disabled는 비활성일 때만 싣는다
-            await getAuth().setCustomUserClaims(
+            await withAuthRetry(() => getAuth().setCustomUserClaims(
                 uid,
                 newClaims.disabled ? newClaims : { role: newClaims.role, orgId: newClaims.orgId },
-            );
+            ));
             console.log(
                 `[CustomClaims] Claims 설정 완료: ${uid} → role=${newClaims.role}, orgId=${newClaims.orgId}, disabled=${newClaims.disabled}`
             );
@@ -118,6 +136,8 @@ export const setCustomClaims = onDocumentWritten(
                 return;
             }
             console.error(`[CustomClaims] Claims 설정 실패: ${uid}`, err);
+            captureError(err, { fn: "setCustomClaims", uid });
+            await flushSentry();
         }
     }
 );

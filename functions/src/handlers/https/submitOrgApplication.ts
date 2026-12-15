@@ -4,9 +4,9 @@ import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
 import { log, wrapHandler, sanitizePromptValue } from "../../utils/helpers";
 import { checkRateLimitByUid, checkRateLimitByIp, checkGlobalBudget } from "../../utils/rateLimit";
-import { resolveClientIp } from "../../utils/clientIp";
+import { resolveClientIp, forwardedHopCount } from "../../utils/clientIp";
 import { GLOBAL_BUDGETS } from "../../utils/constants";
-import { maskEmail } from "../../utils/mask";
+import { maskEmail, maskName } from "../../utils/mask";
 import { screenDocument, getScreenRejection, ScreenResult, ScreenRejection } from "../../services/orgVerification/documentScreen";
 import { sendDiscordAlert } from "../../core/discord";
 
@@ -35,7 +35,7 @@ export const normalizeOrgName = (name: string) => name.replace(/\s+/g, "").toLow
 
 /**
  * 같은 이메일·같은 기관 이름으로 이미 받은 신청이 있는가(2026-11-16).
- * 화성시아르딤복지관이 연락처를 고치려고 34초 뒤 다시 냈다 — 첫 신청은 4초 만에 자동 승인돼 있었고, 두 번째는
+ * 한 기관이 연락처를 고치려고 34초 뒤 다시 냈다 — 첫 신청은 4초 만에 자동 승인돼 있었고, 두 번째는
  * 기관 문서·운영자 알림 메일까지 만든 뒤에야 자동 심사가 고유번호 중복으로 거절했다(신청자는 승인·거절을 다 받음).
  * 그래서 대기뿐 아니라 승인된 신청도 본다. 이름이 다르면 막지 않는다 — 한 담당자가 법인의 여러 시설을 신청할 수 있다.
  * 고유번호 중복 거절(autoVerifyDocument)은 그대로 둔다(이름을 바꿔 낸 같은 기관은 거기서 걸린다).
@@ -170,6 +170,7 @@ export const submitOrgApplication = onCall(
         // 최악의 경우 여러 신청자가 한 버킷을 공유할 수 있는데, 그때 정상 신청이 막히면 안 된다.
         // 진짜 비용 상한은 바로 아래 전역 예산이 맡는다.
         const clientIp = resolveClientIp(request.rawRequest);
+        console.log(`[ClientIp] XFF 칸 수: ${forwardedHopCount(request.rawRequest)}`);
         if (await checkRateLimitByIp("submitOrgApplication", clientIp, 30, 3600, "closed")) {
             throw new HttpsError("resource-exhausted", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
         }
@@ -365,7 +366,7 @@ async function notifyPrescreenRejection(
         description: `**${orgName}** 기관의 신청이 서류 판별 단계에서 반려되어 접수되지 않았습니다.\n\n**사유**: ${rejection.message}`,
         color: 15158332, // 빨간색 계열 — 기존 "기관 신청 보류(거절)" 카드와 동일
         fields: [
-            { name: "신청자", value: applicantName || "이름 없음", inline: true },
+            { name: "신청자", value: maskName(applicantName), inline: true }, // 외부 서비스라 이름은 가린다(2026-12-13)
             { name: "기관 이메일", value: maskEmail(email), inline: true },
             { name: "판별 결과", value: `${screen.documentType} (${rejection.code})`, inline: true },
         ],

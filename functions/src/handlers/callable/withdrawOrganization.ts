@@ -57,7 +57,8 @@ export const withdrawOrganization = onCall(
             color: 0x6b7280,
             fields: [
                 { name: "사유", value: reason, inline: true },
-                ...(reasonDetail ? [{ name: "상세", value: reasonDetail.slice(0, 500) }] : []),
+                // 직접 적은 상세 사유는 외부 서비스로 보내지 않는다 — 기관 관리 › 삭제된 기관의 사유 배지에 마우스를 올려 본다(2026-12-13)
+                ...(reasonDetail ? [{ name: "상세", value: "직접 적은 사유 있음 — 기관 관리에서 확인" }] : []),
             ],
         });
         return { success: true };

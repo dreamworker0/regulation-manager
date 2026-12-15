@@ -205,7 +205,8 @@ export function parseScreenResponse(text: string): ScreenResult {
             result.nameMatch = parsed.nameMatch === true;
         }
     } catch (parseErr) {
-        console.warn("[DocumentScreen] JSON 파싱 실패:", parseErr);
+        // 오류 객체를 통째로 남기면 AI가 읽은 서류 글(기관명·주소·번호)이 메시지에 섞여 로그에 남을 수 있다 — 종류만 남긴다(2026-12-13)
+        console.warn("[DocumentScreen] JSON 파싱 실패:", parseErr instanceof Error ? parseErr.name : typeof parseErr);
     }
 
     return applyBizScore(result);

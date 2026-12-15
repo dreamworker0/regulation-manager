@@ -72,3 +72,12 @@ export function resolveClientIp(req: IpSource | undefined): string {
     }
     return typeof req?.ip === "string" && req.ip ? req.ip : UNKNOWN;
 }
+
+/**
+ * XFF 칸 수 — 운영에서 구글이 몇 칸을 덧붙이는지 확인하려고 남긴다(IP는 남기지 않는다, 2026-12-13 보안 점검).
+ * 평범한 신청이 2칸('<클라이언트>, <로드밸런서>')이면 위 판단이 맞고, 1칸이면 오른쪽에서 두 번째는
+ * 신청자가 넣은 값이라 IP 한도를 피할 수 있다(그때도 전역 예산은 남는다). 확인이 끝나면 지운다.
+ */
+export function forwardedHopCount(req: IpSource | undefined): number {
+    return parseForwardedFor(req?.headers?.["x-forwarded-for"]).length;
+}

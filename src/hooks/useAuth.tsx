@@ -13,6 +13,7 @@ import { auth, db, googleProvider } from '../lib/firebase';
 import { clearDriveToken } from '../lib/exportGoogleDocs';
 import { clearCommitCache } from '../lib/regulationData';
 import { clearOrgLogoCache } from '../lib/orgLogo';
+import { clearAllBackups } from '../lib/editBackup';
 
 export type Role = 'superAdmin' | 'admin' | 'employee';
 
@@ -71,12 +72,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             unsubDoc?.();
             unsubDoc = null;
             setUser(u);
-            // 로그아웃하거나 다른 계정으로 바뀌면 이전 계정의 캐시(확정본 본문·로고)를 비운다(2026-11-15)
+            // 로그아웃하거나 다른 계정으로 바뀌면 이전 계정의 캐시(확정본 본문·로고)와 저장 안 한 조문 임시 보관을 비운다(2026-11-15, 임시 보관은 2026-12-13)
             if ((u?.uid ?? null) !== lastUid) {
                 if (lastUid !== null) {
                     clearCommitCache();
                     clearOrgLogoCache();
                     clearDriveToken();
+                    clearAllBackups();
                 }
                 lastUid = u?.uid ?? null;
             }

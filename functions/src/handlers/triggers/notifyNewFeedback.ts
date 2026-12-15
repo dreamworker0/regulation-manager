@@ -7,7 +7,6 @@
 import { onDocumentCreated } from "firebase-functions/firestore";
 import { sendDiscordAlert } from "../../core/discord";
 import { checkRateLimitBySubject } from "../../utils/rateLimit";
-import { maskEmail } from "../../utils/mask";
 
 const PER_AUTHOR_DAILY = 10;
 const GLOBAL_DAILY = 200;
@@ -21,14 +20,15 @@ export const notifyNewFeedback = onDocumentCreated(
         if (await checkRateLimitBySubject("feedbackAlertAuthor", author, PER_AUTHOR_DAILY, 86400, "closed")) return;
         if (await checkRateLimitBySubject("feedbackAlertGlobal", "__global__", GLOBAL_DAILY, 86400, "closed")) return;
 
-        const message = String(data.message ?? "");
+        // 디스코드는 외부 서비스라 의견 본문과 보낸 사람 이름은 보내지 않는다(2026-12-13 보안 점검).
+        // 내용은 시스템관리자 › 의견에서 본다. 남이 쓴 본문이 알림에 그대로 뜨면 피싱 링크도 실을 수 있었다.
         await sendDiscordAlert({
-            title: "💬 새 의견이 접수되었습니다",
-            description: message.length > 500 ? `${message.slice(0, 500)}…` : message,
+            title: "💬 새 의견 1건",
+            description: "시스템관리자 › 의견에서 내용을 확인해 주세요.",
             color: 0x3b82f6,
             fields: [
-                { name: "보낸 사람", value: `${String(data.userName ?? "") || "이름 없음"} (${maskEmail(String(data.userEmail ?? ""))})`, inline: true },
-                { name: "기관", value: String(data.organizationName ?? "") || "-", inline: true },
+                { name: "기관", value: String(data.organizationName ?? "").slice(0, 100) || "-", inline: true },
+                ...(Array.isArray(data.imagePaths) && data.imagePaths.length ? [{ name: "사진", value: `${data.imagePaths.length}장`, inline: true }] : []),
             ],
         });
     },

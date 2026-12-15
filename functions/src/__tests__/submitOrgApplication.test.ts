@@ -381,7 +381,7 @@ describe('submitOrgApplication — 증빙서류 프리스크린', () => {
         expect(alert.title).not.toContain('Exception');
         expect(alert.description).toContain('행복복지관');
         expect(alert.fields).toEqual(expect.arrayContaining([
-            expect.objectContaining({ name: '신청자', value: '홍길동' }),
+            expect.objectContaining({ name: '신청자', value: '홍*동' }),
             // 이메일은 마스킹해서 남긴다
             expect.objectContaining({ name: '기관 이메일', value: expect.stringContaining('**') }),
             expect.objectContaining({ name: '판별 결과', value: expect.stringContaining('사업자등록증(영리)') }),

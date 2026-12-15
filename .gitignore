@@ -14,6 +14,9 @@ functions-doc/lib/
 # 비밀값 백업 압축(예: regulation-secrets.7z·.zip) — 공개 저장소라 암호가 걸려 있어도 올리지 않는다(2026-12-05)
 *.7z
 *.zip
+# 압축을 푼 비밀값 폴더·로컬 비밀값 파일도(2026-12-13 보안 점검 — 지금은 비어 있지만 무언가 풀어 두면 바로 올라갈 수 있었다)
+regulation-secrets/
+**/.secret.local
 
 # 브라우저 테스트 결과
 test-results/

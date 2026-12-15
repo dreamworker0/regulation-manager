@@ -439,3 +439,30 @@ describe('2026-12-13 보안 점검 — 권한을 빼면 남은 로그인으로 �
         await assertSucceeds(setDoc(doc(as('sup-1', 'superAdmin', ''), 'users/emp-1'), { name: '또 바꿈', ...stamp('sup-1') }, { merge: true }));
     });
 });
+
+describe('2026-12-13 보안 점검(낮음) — 직원끼리 개인정보·의견 남용', () => {
+    it('같은 기관 직원은 다른 직원 문서(개인 Gmail·동의 기록)를 못 읽고, 관리자·본인은 읽는다', async () => {
+        await assertFails(getDoc(doc(editor(), 'users/emp-1')));
+        await assertFails(getDocs(query(collection(editor(), 'users'), where('organizationId', '==', ORG))));
+        await assertSucceeds(getDoc(doc(employee(), 'users/emp-1')));
+        await assertSucceeds(getDoc(doc(admin(), 'users/emp-1')));
+        await assertSucceeds(getDocs(query(collection(admin(), 'users'), where('organizationId', '==', ORG))));
+        await assertFails(getDoc(doc(otherOrg(), 'users/emp-1')));
+    });
+
+    const fb = (over: Record<string, unknown> = {}) => ({
+        message: '의견', userName: '이직원', userEmail: 'n@test', organizationId: null, organizationName: '',
+        authorUid: 'nobody-1', status: 'unread', createdAt: serverTimestamp(), ...over,
+    });
+    it('기관이 없는 계정은 의견을 못 보낸다', async () => {
+        const noOrg = env.authenticatedContext('nobody-1', { email: 'n@test' }).firestore();
+        await assertFails(setDoc(doc(noOrg, 'feedbacks/n1'), fb()));
+    });
+    it('이름 칸이 너무 길면 막는다', async () => {
+        const me = env.authenticatedContext('emp-1', { role: 'employee', orgId: ORG, email: 'e@test' }).firestore();
+        const ok = fb({ authorUid: 'emp-1', userEmail: 'e@test', organizationId: ORG, organizationName: '테스트복지관' });
+        await assertSucceeds(setDoc(doc(me, 'feedbacks/l1'), ok));
+        await assertFails(setDoc(doc(me, 'feedbacks/l2'), { ...ok, userName: '가'.repeat(101) }));
+        await assertFails(setDoc(doc(me, 'feedbacks/l3'), { ...ok, organizationName: '가'.repeat(201) }));
+    });
+});

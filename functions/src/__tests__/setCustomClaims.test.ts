@@ -15,6 +15,9 @@ jest.mock('firebase-admin/auth', () => ({
     })),
 }));
 
+const mockCapture = jest.fn();
+jest.mock('../core/sentry', () => ({ captureError: (...a: unknown[]) => mockCapture(...a), flushSentry: jest.fn().mockResolvedValue(undefined) }));
+
 jest.mock('firebase-functions/firestore', () => ({
     onDocumentWritten: (_options: any, handler: any) => {
         capturedHandler = handler;
@@ -343,5 +346,24 @@ describe('setCustomClaims — 기관을 떠나면 규정 편집자 목록에서 
             ));
             expect(mockRevokeRefreshTokens).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('권한 표시 동기화 재시도 (2026-12-13 보안 점검)', () => {
+    const { withAuthRetry } = require('../handlers/triggers/setCustomClaims');
+    it('잠깐 실패하면 다시 해서 성공한다', async () => {
+        const fn = jest.fn().mockRejectedValueOnce(new Error('일시 오류')).mockResolvedValueOnce('ok');
+        await expect(withAuthRetry(fn, [0, 0])).resolves.toBe('ok');
+        expect(fn).toHaveBeenCalledTimes(2);
+    });
+    it('세 번 다 실패하면 오류를 넘긴다', async () => {
+        const fn = jest.fn().mockRejectedValue(new Error('계속 오류'));
+        await expect(withAuthRetry(fn, [0, 0])).rejects.toThrow('계속 오류');
+        expect(fn).toHaveBeenCalledTimes(3);
+    });
+    it('계정이 없으면 다시 하지 않는다', async () => {
+        const fn = jest.fn().mockRejectedValue(Object.assign(new Error('없음'), { code: 'auth/user-not-found' }));
+        await expect(withAuthRetry(fn, [0, 0])).rejects.toThrow('없음');
+        expect(fn).toHaveBeenCalledTimes(1);
     });
 });
