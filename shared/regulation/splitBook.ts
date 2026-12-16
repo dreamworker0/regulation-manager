@@ -18,7 +18,7 @@
  * 순수 함수 — Firebase·DOM 의존 없음. 원문 글자는 바꾸지 않는다(표 표시 줄 번호만 규정별로 다시 매긴다).
  */
 import { IMAGE_MARK, TABLE_MARK } from './importTables';
-import { undecorateHeading } from './parser';
+import { RE_YEAR_LINE, undecorateHeading } from './parser';
 import type { RichImage, RichTable } from './richNote';
 
 export interface BookPart {
@@ -55,7 +55,9 @@ const TITLE_SUFFIX = /(?:규정|규칙|지침|세칙|정관|요령|기준|내규
 /** 맨 앞 목차 줄 — "01. 운영규정 ........ 1" (점선이 있어야 한다) */
 const RE_TOC = /^\d{1,2}\s*[.)．]\s*(.+?)\s*[.·…‥ㆍ]{4,}\s*\d{0,4}$/;
 
-const isStruct = (l: string) => RE_SUPP.test(l) || RE_STRUCT.some((re) => re.test(l));
+/** 연도로 시작하는 날짜 줄은 구조 줄이 아니다 — "2022. 8. 26. 개정"을 호로 보면 제목 줄 뒤 개정 날짜가 제목을 지워
+ * 앞 규정에 합쳐졌다(2026-12-16, 노원1복지관 규정집 10개가 8개로 읽힘) */
+const isStruct = (l: string) => !RE_YEAR_LINE.test(l) && (RE_SUPP.test(l) || RE_STRUCT.some((re) => re.test(l)));
 /** 띄어쓰기를 지운 글 — "운 영 규 정"과 목차의 "운영규정"을 같게 본다 */
 const squash = (l: string) => l.replace(/\s+/g, '');
 
@@ -81,9 +83,10 @@ function displayName(l: string): string {
  * 앞쪽 후보는 앞 규정 별표의 칸 글("구분")일 수 있고, 제목 뒤에는 보통 제정·개정 날짜 줄만 온다.
  * 규정마다 되풀이되는 머리글(법인·기관 이름)은 제목이 아니다(2026-12-03).
  */
-function pickTitle(lines: readonly string[], idx: readonly number[], repeated: ReadonlySet<string>): number | undefined {
+function pickTitle(lines: readonly string[], idx: readonly number[], repeated: ReadonlySet<string>, preferLast = false): number | undefined {
     const titles = idx.filter((i) => isTitleLike(lines[i]!.trim()) && !repeated.has(lines[i]!.trim()));
-    return titles.find((i) => TITLE_SUFFIX.test(squash(lines[i]!))) ?? titles[titles.length - 1];
+    const named = titles.filter((i) => TITLE_SUFFIX.test(squash(lines[i]!)));
+    return (preferLast ? named[named.length - 1] : named[0]) ?? titles[titles.length - 1];
 }
 
 interface Start {
@@ -170,7 +173,8 @@ export function splitRegulationBook(text: string, tables: readonly RichTable[] =
         }
         if (!sawStruct) {
             sawStruct = true;
-            firstTitle = pickTitle(lines, gap, repeated);
+            // 첫 규정 앞에는 표지(규정집 이름 "운영규정" 등)가 올 수 있다 — 첫 조·장에 가장 가까운 '…규정' 줄을 이름으로(2026-12-16)
+            firstTitle = pickTitle(lines, gap, repeated, true);
         } else if (sawSupp && RE_FIRST.test(l)) {
             // 경계: 사이 줄 가운데 제목 줄이 있어야 한다 — 새 규정은 제목 줄부터(앞 문장·별표 칸 글은 앞 규정에 남긴다)
             const title = pickTitle(lines, gap, repeated);

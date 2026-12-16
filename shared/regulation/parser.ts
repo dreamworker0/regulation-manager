@@ -135,6 +135,12 @@ const RE = {
     formTitle: /^\d+\s*[.)．]\s*(.*)$/,
 };
 
+/**
+ * 연도로 시작하는 날짜 줄("2022. 8. 26. 개정", "2025. 승인") — "2022."이 호 번호 모양이라 호로 읽으면 첫 조 앞에서
+ * '호 앞에 조가 필요' 오류가 났다(2026-12-16, 실제 규정집). 호 번호가 천을 넘는 일은 없으니 1900~2099로 시작하면 호가 아니다.
+ */
+export const RE_YEAR_LINE = /^(?:19|20)\d{2}\s*[.．]/;
+
 const stripParens = (s: string) => s.trim().replace(/^\((.*)\)$/, '$1').trim();
 
 const TITLE_CLOSE: Record<string, string> = { '(': ')', '【': '】', '[': ']' };
@@ -358,7 +364,7 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
             const f = byId.get(form)!;
             if (!f.title && !f.body) f.title = l.replace(RE.formTitle, '$1').trim();
             else appendBody(form, l);
-        } else if ((m = l.match(RE.item))) {
+        } else if (!RE_YEAR_LINE.test(l) && (m = l.match(RE.item))) {
             // 조가 없는 부칙 아래 "1. (시행일) …"은 부칙에 바로 붙인다 — 예전에는 오류로 막았다(2026-11-26)
             const parent = paragraph || article || supplement;
             if (!parent) err('ORPHAN_ITEM', '호 앞에 조·항 또는 부칙이 필요합니다.', ln);
