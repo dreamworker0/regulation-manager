@@ -23,6 +23,7 @@ const EFFECTIVE_DATE = formatLegalVersion(PRIVACY_VERSION);
  * - Gemini: functions/src/services/orgVerification/documentScreen.ts (submitOrgApplication·autoVerifyDocument·ocrDocument), functions/src/core/gemini.ts (AI 기능)
  * - Claude: functions/src/core/claude.ts (consultDraft·draftRevisionSummary·reviewRegulationLaws — 기본값, 시스템관리자가 AI 설정에서 Gemini로 바꿀 수 있음, 2026-12-01)
  * - Gmail: functions/src/core/mailer.ts (승인·반려 메일 — 수동·자동 승인 모두, 직원 초대 메일 2026-12-21)
+ * - 승인 공문 보관함(2026-12-21): Cloud Storage에 보관(새 수탁자 없음, 외부 AI로 보내지 않음) — 수집 항목·목적·파기에 적었다
  * - 알리고·Cafe24: functions/src/services/alimtalk/sendAlimtalk.ts
  * - Discord: functions/src/core/discord.ts 의 sendDiscordAlert 호출부
  * - Sentry: functions/src/core/sentry.ts (프론트엔드에는 없음)
@@ -147,6 +148,10 @@ export default function PrivacyPage() {
                             편집자·공개 범위 변경 등 수행 업무
                         </li>
                         <li>의견 보내기를 이용한 경우 의견 내용과 첨부한 사진(최대 3장)</li>
+                        <li>
+                            기관이 &lsquo;승인 공문 보관함&rsquo;을 켠 경우 기관관리자·편집 담당자가 올린 승인 공문 파일과 그 안에 담긴 정보(담당자 이름·직인 등),
+                            올린 사람과 일시
+                        </li>
                     </ul>
                 </div>
                 <div className={box}>
@@ -174,6 +179,7 @@ export default function PrivacyPage() {
                     <li>서비스 이용자 식별 및 인증, 기관 내 역할에 따른 접근 권한 관리</li>
                     <li>기관 사용 신청 심사 및 승인·반려 결과 안내(이메일·카카오 알림톡)</li>
                     <li>기관 관리자가 요청한 직원 초대 메일 발송</li>
+                    <li>기관이 올린 규정 승인 공문의 보관과 열람(기관관리자·해당 규정 편집 담당자만)</li>
                     <li>규정 개정·정정의 작성자·검토자·승인자 기록과 개정 이력 관리</li>
                     <li>서비스 운영 관련 공지 전달, 장애 대응 및 문의·의견 처리</li>
                     <li>접속기록 보관·점검을 통한 비정상 접근 확인(「개인정보의 안전성 확보조치 기준」 제16조)</li>
@@ -307,7 +313,7 @@ export default function PrivacyPage() {
                 <ul className="ml-2 list-inside list-disc space-y-1">
                     <li>
                         기관을 삭제(해지)하면 30일 동안은 복구할 수 있도록 보관하고, <strong>30일이 지나면</strong> 규정 본문·개정 이력, 소속 사용자
-                        정보, 의견과 첨부 사진, 증빙서류 사본 등 <strong>해당 기관의 데이터를 자동으로 파기</strong>합니다. 파기한 데이터는 되돌릴 수
+                        정보, 의견과 첨부 사진, 증빙서류 사본, 승인 공문 파일 등 <strong>해당 기관의 데이터를 자동으로 파기</strong>합니다. 승인 공문은 그 전에도 기관관리자나 올린 사람이 지울 수 있습니다. 파기한 데이터는 되돌릴 수
                         없습니다.
                     </li>
                     <li>

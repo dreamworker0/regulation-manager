@@ -148,6 +148,12 @@ export function actionLabel(log: Pick<AccessLog, 'action' | 'targetType'>): stri
             return '초안 되돌리기';
         case 'regulation.delete':
             return '규정 삭제';
+        case 'regulation.approvalDoc.add':
+            return '승인 공문 올리기';
+        case 'regulation.approvalDoc.view':
+            return '승인 공문 열람';
+        case 'regulation.approvalDoc.delete':
+            return '승인 공문 지우기';
         case 'purge':
             return '기관 데이터 파기';
         default:

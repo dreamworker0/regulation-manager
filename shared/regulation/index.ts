@@ -26,3 +26,4 @@ export * from './formatChecks';
 export * from './abolition';
 export * from './splitBook';
 export * from './pdfReflow';
+export * from './approvalDocs';

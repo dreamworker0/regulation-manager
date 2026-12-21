@@ -28,6 +28,22 @@ service firebase.storage {
       allow update: if false;
     }
 
+    // 승인 공문 임시 업로드(2026-12-21) — 기관에 속한 사용자가 본인 폴더에만, 20MB 이하 PDF·JPG·PNG만.
+    // 서버(registerApprovalDoc)가 권한·기능 토글·실제 형식(파일 앞부분)을 다시 보고 기관 폴더
+    // organizations/{orgId}/approvals/…로 옮긴다 — 그 폴더는 아래 마지막 규칙으로 막히고 서명 URL로만 연다.
+    // 읽기는 아무도 못 한다. 본인은 등록을 그만둘 때 지울 수 있다. 하루 지난 것은 새벽 배치가 지운다.
+    match /approvalUploads/{uid}/{uploadId} {
+      allow create: if request.auth != null
+                    && request.auth.uid == uid
+                    && request.auth.token.get('orgId', '') != ''
+                    && resource == null
+                    && uploadId.matches('[A-Za-z0-9_-]{8,64}')
+                    && request.resource.size <= 20 * 1024 * 1024
+                    && request.resource.contentType.matches('application/pdf|image/(jpeg|png)');
+      allow delete: if request.auth != null && request.auth.uid == uid;
+      allow read, update: if false;
+    }
+
     // 규정 백업 파일 — 서버만 쓰고, 다운로드는 서명 URL로만 (설계 04 §3.7)
     match /backups/{allPaths=**} {
       allow read, write: if false;

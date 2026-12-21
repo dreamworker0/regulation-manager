@@ -11,6 +11,7 @@ import { auditExpiresAt } from "../services/audit/writeAuditEntry";
 import { writeChangeEntries } from "../services/audit/changeAudit";
 import { actorOf, requireActiveMember, requireOrgAdmin, requireOrgMember, type Actor } from "./access";
 import { regRef } from "./store";
+import { purgeRegulationApprovals } from "./approvalStorage";
 import { encodeChunks } from "./chunks";
 import type { RegulationDoc } from "./types";
 import { validateRegulationName, hashArticles, type Article } from "../../../shared/regulation";
@@ -349,6 +350,8 @@ export const deleteRegulation = onCall(
             return reg.name;
         });
 
+        // 승인 공문 파일·기관 용량 먼저(정보 문서는 아래 recursiveDelete가 지운다, 2026-12-21)
+        await purgeRegulationApprovals(orgId, regId);
         await db.recursiveDelete(ref);
         await writeChangeEntries([{ organizationId: orgId, action: "regulation.delete", actorUid: actor.uid, regId, regTitle: name, ...(practice ? { practice: true } : {}) }]);
         return { ok: true };

@@ -16,6 +16,8 @@ import { canViewRegulation, useCommits, useRegulation, type CommitMeta, type Reg
 import { Notice, Spinner } from '../../components/common/ui';
 import { PracticeGuide } from '../../components/regulation/Practice';
 import { ICON, Icon } from '../../components/common/icons';
+import { useOrgFeature } from '../../lib/orgPublic';
+import { APPROVAL_FEATURE } from '../../../shared/regulation';
 
 const ViewTab = lazy(() => import('./tabs/ViewTab'));
 const HistoryTab = lazy(() => import('./tabs/HistoryTab'));
@@ -25,6 +27,7 @@ const ImportTab = lazy(() => import('./tabs/ImportTab'));
 const CommitTab = lazy(() => import('./tabs/CommitTab'));
 const CorrectionTab = lazy(() => import('./tabs/CorrectionTab'));
 const SettingsTab = lazy(() => import('./tabs/SettingsTab'));
+const ApprovalsTab = lazy(() => import('./tabs/ApprovalsTab'));
 
 export interface RegContext {
     orgId: string;
@@ -67,6 +70,8 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
     const { orgId, isAdmin, user } = useAuth();
     const reg = useRegulation(orgId, regId);
     const { commits, error: commitsError } = useCommits(orgId, regId);
+    // 승인 공문 보관함(2026-12-21) — 기관이 켰을 때만. 훅이라 아래 이른 return보다 먼저 부른다
+    const approvalOn = useOrgFeature(orgId, APPROVAL_FEATURE);
     const location = useLocation();
     const navigate = useNavigate();
 
@@ -87,6 +92,8 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
     // 폐지(예정)된 규정은 고치지 않는다(2026-11-15) — 서버 requireEditor와 같은 기준
     const abolished = isAbolishedAt(reg.abolition, todayKST());
     const canEdit = !archived && !reg.abolition && (isAdmin || (!!user && reg.editorUids.includes(user.uid)));
+    // 승인 공문은 보관·폐지된 규정에도 둔다(폐지 승인 공문도 보관 대상) — 서버 approvalContext와 같은 기준. 연습용은 뺀다
+    const canApprovals = approvalOn && !reg.practice && (isAdmin || (!!user && reg.editorUids.includes(user.uid)));
     const head = commits[commits.length - 1];
     const ctx: RegContext = { orgId: orgId!, reg, commits, canEdit, isAdmin };
     const base = `/app/r/${reg.id}`;
@@ -143,6 +150,11 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                     <NavLink to={`${base}/compare`} className={tab}>
                         신구대비
                     </NavLink>
+                    {canApprovals && (
+                        <NavLink to={`${base}/approvals`} className={tab}>
+                            승인 공문
+                        </NavLink>
+                    )}
                 </nav>
             ) : (
                 <>
@@ -226,6 +238,7 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                         {canEdit && <Route path="commit" element={<CommitTab />} />}
                         {canEdit && head && <Route path="correct" element={<CorrectionTab />} />}
                         {isAdmin && <Route path="settings" element={<SettingsTab />} />}
+                        {canApprovals && <Route path="approvals" element={<ApprovalsTab />} />}
                         <Route path="*" element={<Notice tone="warning">이 메뉴를 사용할 권한이 없습니다.</Notice>} />
                     </Route>
                 </Routes>

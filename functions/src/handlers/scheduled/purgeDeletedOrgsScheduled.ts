@@ -1,7 +1,7 @@
 /**
  * purgeDeletedOrgsScheduled — 매일 새벽 3시 30분(KST), 삭제 후 30일이 지난 기관을 파기한다.
  * 이어서 만든 지 30일이 지난 연습용 규정(purgeOldPracticeRegulations)과, 아무도 가리키지 않는 초안 리비전·
- * 실패한 확정 묶음(purgeStaleRegulationData)도 지운다.
+ * 실패한 확정 묶음(purgeStaleRegulationData), 하루 넘게 남은 승인 공문 임시 업로드(purgeStaleApprovalUploads)도 지운다.
  *
  * 대상: organizations.status == 'deleted' 이고 deletedAt이 30일 이상 지난 기관.
  * (시스템관리자의 기관 삭제와 기관관리자의 서비스 해지가 같은 모양이다.)
@@ -17,6 +17,7 @@ import { log, recordHeartbeat } from "../../utils/helpers";
 import { isPurgeDue, purgeOrganizationData, type PurgeBucket } from "../../services/organization/purgeOrganizationData";
 import { purgeOldPracticeRegulations } from "../../services/organization/purgePracticeRegulations";
 import { purgeStaleRegulationData } from "../../services/organization/purgeStaleRegulationData";
+import { purgeStaleApprovalUploads } from "../../regulation/approvalStorage";
 
 export async function purgeDueOrganizations(bucket: PurgeBucket, now = Date.now()) {
     const snap = await db.collection("organizations").where("status", "==", "deleted").get();
@@ -67,6 +68,13 @@ export const purgeDeletedOrgsScheduled = onSchedule(
             log("INFO", "purgeDeletedOrgs", "규정 저장소 찌꺼기 정리 끝", s);
         } catch (err) {
             log("ERROR", "purgeDeletedOrgs", "규정 저장소 찌꺼기 정리 실패", { error: (err as Error).message });
+        }
+        // 이어서: 등록하지 않고 하루 넘게 남은 승인 공문 임시 업로드(2026-12-21)
+        try {
+            const a = await purgeStaleApprovalUploads();
+            log("INFO", "purgeDeletedOrgs", "승인 공문 임시 업로드 정리 끝", a);
+        } catch (err) {
+            log("ERROR", "purgeDeletedOrgs", "승인 공문 임시 업로드 정리 실패", { error: (err as Error).message });
         }
     },
 );

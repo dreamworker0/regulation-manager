@@ -18,6 +18,8 @@ export const DEFAULT_RATE_LIMITS = {
     regenerateInviteCode: { max: 5, windowSec: 3600 },        // uid당 시간당 5회
     // 직원 초대 메일(2026-12-21) — 관리자 한 명이 한 시간에. 기관·받는 주소별 하루 한도는 함수 안에서 따로 센다
     sendStaffInvite: { max: 30, windowSec: 3600 },
+    // 승인 공문 보관함(2026-12-21) — 올리기·보기·지우기 합쳐 uid당 시간당. 용량 한도는 함수 안에서 따로 본다
+    approvalDoc: { max: 120, windowSec: 3600 },
     // 규정 쓰기 — 사람이 화면에서 누르는 속도를 넘는 호출(스크립트 남용)만 막는다.
     regulationWrite: { max: 120, windowSec: 600 },           // uid당 10분당 120회
     // 백업 생성 — 규정 전체를 읽고 Storage에 쓴다.

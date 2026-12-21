@@ -9,7 +9,8 @@
  * Storage SDK는 사진을 고를 때만 불러온다(다른 화면 번들을 키우지 않게).
  */
 import { addDoc, collection, serverTimestamp, type Timestamp } from 'firebase/firestore';
-import { app, db, USE_EMULATOR } from './firebase';
+import { db } from './firebase';
+import { loadStorage } from './storageClient';
 import { fitSize } from './orgLogo';
 
 export const FEEDBACK_MAX = 5000;
@@ -49,15 +50,6 @@ export function safeImagePaths(f: Pick<Feedback, 'imagePaths' | 'authorUid'>): s
     return f.imagePaths.filter((p) => typeof p === 'string' && p.startsWith(prefix) && !p.slice(prefix.length).includes('/')).slice(0, FEEDBACK_IMAGES_MAX);
 }
 
-let storageReady: Promise<typeof import('firebase/storage') & { storage: import('firebase/storage').FirebaseStorage }> | null = null;
-function loadStorage() {
-    storageReady ??= import('firebase/storage').then((m) => {
-        const storage = m.getStorage(app);
-        if (USE_EMULATOR) m.connectStorageEmulator(storage, '127.0.0.1', 9199);
-        return { ...m, storage };
-    });
-    return storageReady;
-}
 
 /** 사진 한 장을 긴 변 1600px JPEG로 줄인다 (2MB를 넘으면 더 줄인다) */
 export async function shrinkImage(file: File): Promise<Blob> {

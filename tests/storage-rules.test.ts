@@ -9,6 +9,7 @@ import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 
 let env: RulesTestEnvironment;
 const IMG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 1, 2, 3]);
 
 beforeAll(async () => {
     env = await initializeTestEnvironment({
@@ -26,10 +27,36 @@ beforeEach(async () => {
         await uploadBytes(ref(s, 'organizations/org-a/cert.pdf'), new Uint8Array([1]), { contentType: 'application/pdf' });
         await uploadBytes(ref(s, 'feedbacks/u1/old.jpg'), IMG, { contentType: 'image/jpeg' });
         await uploadBytes(ref(s, 'backups/org-a/b1.json'), new Uint8Array([1]), { contentType: 'application/json' });
+        await uploadBytes(ref(s, 'approvalUploads/u1/old-upload-1'), PDF, { contentType: 'application/pdf' });
+        await uploadBytes(ref(s, 'organizations/org-a/approvals/reg-1/doc1'), PDF, { contentType: 'application/pdf' });
     });
 });
 
 const user = (uid: string, role?: string) => env.authenticatedContext(uid, role ? { role } : {}).storage();
+const member = (uid: string, role = 'employee') => env.authenticatedContext(uid, { role, orgId: 'org-a' }).storage();
+
+describe('승인 공문 — 임시 업로드는 본인 폴더에 PDF·JPG·PNG만, 보관 폴더는 아무도 직접 못 연다', () => {
+    it('기관 사용자는 본인 폴더에 올리고 지울 수 있다', async () => {
+        await assertSucceeds(uploadBytes(ref(member('u1'), 'approvalUploads/u1/new-upload-1'), PDF, { contentType: 'application/pdf' }));
+        await assertSucceeds(uploadBytes(ref(member('u1'), 'approvalUploads/u1/new-upload-2'), IMG, { contentType: 'image/jpeg' }));
+        await assertSucceeds(deleteObject(ref(member('u1'), 'approvalUploads/u1/old-upload-1')));
+    });
+    it('남의 폴더·기관 없는 계정·다른 형식·20MB 초과·덮어쓰기·읽기는 막힌다', async () => {
+        await assertFails(uploadBytes(ref(member('u1'), 'approvalUploads/u2/new-upload-1'), PDF, { contentType: 'application/pdf' }));
+        await assertFails(uploadBytes(ref(user('u1'), 'approvalUploads/u1/new-upload-1'), PDF, { contentType: 'application/pdf' }));
+        await assertFails(uploadBytes(ref(member('u1'), 'approvalUploads/u1/new-upload-1'), PDF, { contentType: 'application/zip' }));
+        await assertFails(uploadBytes(ref(member('u1'), 'approvalUploads/u1/big-upload-1'), new Uint8Array(20 * 1024 * 1024 + 1), { contentType: 'application/pdf' }));
+        await assertFails(uploadBytes(ref(member('u1'), 'approvalUploads/u1/old-upload-1'), PDF, { contentType: 'application/pdf' }));
+        await assertFails(uploadBytes(ref(member('u1'), 'approvalUploads/u1/x'), PDF, { contentType: 'application/pdf' }));
+        await assertFails(getBytes(ref(member('u1'), 'approvalUploads/u1/old-upload-1')));
+        await assertFails(deleteObject(ref(member('u2'), 'approvalUploads/u1/old-upload-1')));
+    });
+    it('보관된 공문은 기관관리자·시스템관리자도 직접 읽거나 쓰지 못한다(서명 URL로만)', async () => {
+        await assertFails(getBytes(ref(member('a1', 'admin'), 'organizations/org-a/approvals/reg-1/doc1')));
+        await assertFails(getBytes(ref(user('s1', 'superAdmin'), 'organizations/org-a/approvals/reg-1/doc1')));
+        await assertFails(uploadBytes(ref(member('a1', 'admin'), 'organizations/org-a/approvals/reg-1/doc2'), PDF, { contentType: 'application/pdf' }));
+    });
+});
 
 describe('기관 신청 서류 — 시스템관리자만 읽고, 아무도 직접 쓰지 않는다', () => {
     it('읽기', async () => {

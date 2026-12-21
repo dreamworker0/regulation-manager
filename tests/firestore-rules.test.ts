@@ -38,6 +38,8 @@ beforeEach(async () => {
         await setDoc(doc(db, `${REG}/commits/C-1/snapshotChunks/0000`), { index: 0, items: [] });
         await setDoc(doc(db, `${REG}/corrections/R-1`), { seq: 1 });
         await setDoc(doc(db, `${REG}/backups/B-1`), { id: 'B-1' });
+        await setDoc(doc(db, `${REG}/approvalDocs/A-1`), { issuer: '법인 이사회' });
+        await setDoc(doc(db, `organizations/${ORG}/approvalUsage/total`), { bytes: 1 });
         await setDoc(doc(db, `users/emp-1`), { email: 'e@test', organizationId: ORG, role: 'employee' });
         // 관리자 쓰기는 사용자 문서의 지금 역할도 본다(2026-12-13) — 테스트의 관리자 계정도 문서를 둔다
         await setDoc(doc(db, `users/admin-1`), { email: 'a@test', organizationId: ORG, role: 'admin' });
@@ -106,6 +108,15 @@ describe('백업·기타', () => {
     it('백업 메타는 기관관리자만', async () => {
         await assertSucceeds(getDoc(doc(admin(), `${REG}/backups/B-1`)));
         await assertFails(getDoc(doc(editor(), `${REG}/backups/B-1`)));
+    });
+    it('승인 공문 정보는 기관관리자·편집자만 읽고, 쓰기·용량 문서는 아무도', async () => {
+        await assertSucceeds(getDoc(doc(admin(), `${REG}/approvalDocs/A-1`)));
+        await assertSucceeds(getDocs(collection(editor(), `${REG}/approvalDocs`)));
+        await assertFails(getDoc(doc(employee(), `${REG}/approvalDocs/A-1`)));
+        await assertFails(getDoc(doc(otherOrg(), `${REG}/approvalDocs/A-1`)));
+        await assertFails(setDoc(doc(admin(), `${REG}/approvalDocs/A-2`), { issuer: 'x' }));
+        await assertFails(deleteDoc(doc(admin(), `${REG}/approvalDocs/A-1`)));
+        await assertFails(getDoc(doc(admin(), `organizations/${ORG}/approvalUsage/total`)));
     });
     it('정의되지 않은 경로는 거부', async () => {
         await assertFails(getDoc(doc(admin(), 'anything/else')));

@@ -128,7 +128,7 @@ service cloud.firestore {
       allow create: if isSuperAdminNow() && !('consent' in request.resource.data);
       // 기관관리자는 설정 화면에서 쓰는 필드만 바꾼다(허용 목록, 2026-11-14 검토):
       //   adminEmail·phone, address는 비어 있을 때 한 번만(심사 때 확인한 주소를 바꾸지 못하게),
-      //   features는 '기능 사용' 토글(googleDocsExport·aiRevisionSummary·aiRegulationQa·aiImportCleanup·lawReview·aiDraftConsult)만. 기관 이름은 시스템관리자만 바꾼다.
+      //   features는 '기능 사용' 토글(googleDocsExport·aiRevisionSummary·aiRegulationQa·aiImportCleanup·lawReview·aiDraftConsult·approvalArchive)만. 기관 이름은 시스템관리자만 바꾼다.
       allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['consent'])
                     && (
                       isSuperAdminNow()
@@ -137,7 +137,7 @@ service cloud.firestore {
                           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['address'])
                               || resource.data.get('address', '') == '')
                           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['features'])
-                              || request.resource.data.features.diff(resource.data.get('features', {})).affectedKeys().hasOnly(['googleDocsExport', 'aiRevisionSummary', 'aiRegulationQa', 'aiImportCleanup', 'lawReview', 'aiDraftConsult'])))
+                              || request.resource.data.features.diff(resource.data.get('features', {})).affectedKeys().hasOnly(['googleDocsExport', 'aiRevisionSummary', 'aiRegulationQa', 'aiImportCleanup', 'lawReview', 'aiDraftConsult', 'approvalArchive'])))
                     );
       allow delete: if isSuperAdminNow();
 
@@ -224,6 +224,12 @@ service cloud.firestore {
         }
         match /views/{commitId}/{document=**} {
           allow read: if canView(regId);
+          allow write: if false;
+        }
+        // 승인 공문 정보(2026-12-21) — 기관관리자·이 규정 편집자만 읽는다(공문에 서명·담당자 이름이 있을 수 있다).
+        // 쓰기는 서버(registerApprovalDoc·deleteApprovalDoc)만. 파일은 Storage(클라이언트 접근 금지, 서명 URL만)
+        match /approvalDocs/{docId} {
+          allow read: if canEdit(regId);
           allow write: if false;
         }
         // 백업 메타 — 기관관리자만. 파일은 Storage(클라이언트 접근 금지, 서명 URL만)

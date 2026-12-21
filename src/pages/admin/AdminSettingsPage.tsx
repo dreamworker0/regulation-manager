@@ -32,7 +32,7 @@ interface OrgDoc {
     createdAt?: Timestamp | null;
     approvedAt?: Timestamp | null;
     /** 기능 사용 — 일부 기관만 쓰는 기능은 기관관리자가 켠다(기본 꺼짐) */
-    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean; aiImportCleanup?: boolean; lawReview?: boolean; aiDraftConsult?: boolean };
+    features?: { googleDocsExport?: boolean; aiRevisionSummary?: boolean; aiRegulationQa?: boolean; aiImportCleanup?: boolean; lawReview?: boolean; aiDraftConsult?: boolean; approvalArchive?: boolean };
 }
 
 const REASONS = [
@@ -79,7 +79,7 @@ function FeatureToggle({
     setFlash,
 }: {
     orgId: string;
-    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup' | 'lawReview' | 'aiDraftConsult';
+    field: 'googleDocsExport' | 'aiRevisionSummary' | 'aiRegulationQa' | 'aiImportCleanup' | 'lawReview' | 'aiDraftConsult' | 'approvalArchive';
     initial: boolean;
     title: string;
     /** 한 줄 요약 — AI 기능은 '전송되며 저장하지 않음'을 여기에 꼭 둔다(처리방침 안내와 같게) */
@@ -464,6 +464,21 @@ export default function AdminSettingsPage() {
                             조문 고치기·새 조 추가를 제안합니다. 제안은 담당자가 [초안에 넣기]를 눌러야 초안에 들어가며, 확정 전까지 공식 규정은 바뀌지 않습니다.
                             법령과 맞는지는 AI 기억으로 답하지 않고 법령 대조 점검(법제처 원문 비교)으로 안내합니다. 초안 조문과 질문이 Google Gemini 또는 Anthropic Claude로 전송되고
                             저장하지 않습니다. AI 답은 참고용입니다.
+                        </FeatureToggle>
+                        <FeatureToggle
+                            orgId={orgId}
+                            field="approvalArchive"
+                            initial={org.features?.approvalArchive === true}
+                            title="승인 공문 보관함"
+                            summary="규정마다 [승인 공문] 탭이 생겨, 법인·시청 등에서 받은 승인 공문 파일(PDF·JPG·PNG)을 판별로 올려 두고 봅니다(기관관리자·그 규정 편집 담당자). 파일은 이 서비스의 저장소에 보관됩니다."
+                            onText="승인 공문 보관함을 켰습니다. 규정 화면의 [승인 공문] 탭에서 쓸 수 있습니다."
+                            offText="승인 공문 보관함을 껐습니다. 올려 둔 공문은 지워지지 않고, 다시 켜면 보입니다."
+                            setFlash={setFlash}
+                        >
+                            규정 화면에 [승인 공문] 탭이 생깁니다. 법인 이사회·시청 등에서 받은 승인 공문을 스캔한 PDF나 사진(JPG·PNG)으로 올리고, 승인 기관·어느
+                            판의 승인인지·문서 번호·승인일·메모를 함께 적어 둡니다. 한 규정에 여러 기관의 공문(예: 법인 승인과 시 승인)을 둘 수 있습니다. 보고 올리는
+                            사람은 기관관리자와 그 규정의 편집 담당자뿐이며, 일반 직원에게는 보이지 않습니다. 파일 하나 20MB, 한 규정 100개, 기관 전체 500MB까지이고, 공문을
+                            열거나 지운 기록은 접속기록에 남습니다. 공문은 외부 AI로 보내지 않습니다. 기관을 해지하면 다른 데이터와 함께 30일 뒤 파기됩니다.
                         </FeatureToggle>
                         {isGoogleDocsExportEnabled() && (
                             <FeatureToggle

@@ -29,7 +29,7 @@ import AdminSettingsPage from '../AdminSettingsPage';
 afterEach(cleanup);
 
 describe('AdminSettingsPage', () => {
-    it('구역 4개, 기관 정보 안에 상태·기관 ID, AI 기능 요약에 전송·저장 안내', async () => {
+    it('구역 4개, 기관 정보 안에 상태·기관 ID, AI 기능 요약에 전송·저장 안내(보관함은 보관 안내)', async () => {
         render(
             <MemoryRouter>
                 <AdminSettingsPage />
@@ -40,10 +40,12 @@ describe('AdminSettingsPage', () => {
         expect(screen.getByText(/승인됨 · 등록/).textContent).toContain('o1');
 
         const toggles = screen.getAllByRole('switch');
-        expect(toggles).toHaveLength(5); // 2026-11-15 AI와 상의 추가
+        expect(toggles).toHaveLength(6); // 2026-11-15 AI와 상의, 2026-12-21 승인 공문 보관함 추가
         for (const t of toggles) {
             const label = t.closest('label')!;
-            expect(label.textContent).toMatch(/(Google Gemini|Anthropic Claude)로 전송되며 저장하지 않습니다/);
+            // AI 기능은 전송·저장 안내, 승인 공문 보관함(AI 아님)은 이 서비스에 보관된다는 안내
+            if (/승인 공문 보관함/.test(label.textContent ?? '')) expect(label.textContent).toContain('이 서비스의 저장소에 보관됩니다');
+            else expect(label.textContent).toMatch(/(Google Gemini|Anthropic Claude)로 전송되며 저장하지 않습니다/);
             // 접어 둔 자세한 설명이 있다
             expect(t.closest('div')!.querySelector('details summary')?.textContent).toBe('자세히');
         }

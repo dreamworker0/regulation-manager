@@ -25,3 +25,4 @@ export { askRegulation } from "./aiQa";
 export { cleanImportText } from "./aiImport";
 export { suggestImportLevels } from "./aiLevels";
 export { consultDraft } from "./aiConsult";
+export { registerApprovalDoc, getApprovalDocUrl, deleteApprovalDoc } from "./approvalDocs";
