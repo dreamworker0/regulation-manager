@@ -44,6 +44,8 @@ export interface UnifiedMember {
     email: string;
     role?: 'admin' | 'employee';
     memberStatus: MemberStatus;
+    /** 가입 대기 — 초대 메일을 마지막으로 보낸 때(2026-12-21) */
+    invitedAt?: Date | null;
 }
 
 export type Flash = { tone: 'success' | 'warning' | 'error' | 'info'; text: string } | null;
@@ -85,7 +87,12 @@ export default function useEmployeeManager() {
             setOrgName((orgSnap.data()?.name as string | undefined) ?? '');
             setPreRegistered(
                 preSnap.docs
-                    .map((d) => ({ id: d.id, name: (d.data().name as string) ?? '', email: (d.data().email as string) ?? '' }))
+                    .map((d) => ({
+                        id: d.id,
+                        name: (d.data().name as string) ?? '',
+                        email: (d.data().email as string) ?? '',
+                        lastInvitedAt: (d.data().lastInvitedAt as { toDate?: () => Date } | undefined)?.toDate?.() ?? null,
+                    }))
                     .sort(byName),
             );
         } catch (e) {
@@ -122,7 +129,7 @@ export default function useEmployeeManager() {
                 role: m.role === 'admin' ? ('admin' as const) : ('employee' as const),
                 memberStatus: 'active' as const,
             })),
-            ...preRegistered.map((p) => ({ id: p.id, name: p.name, email: p.email, memberStatus: 'pending' as const })),
+            ...preRegistered.map((p) => ({ id: p.id, name: p.name, email: p.email, memberStatus: 'pending' as const, invitedAt: p.lastInvitedAt ?? null })),
             ...disabled.map((m) => ({
                 id: m.id,
                 name: m.name || '',
@@ -234,8 +241,30 @@ export default function useEmployeeManager() {
         );
     };
 
-    /** 사전 등록 — 초대 코드로 합류할 때 joinOrganization이 이메일로 대조해 이름을 채운다 */
-    const addPreRegistered = async (name: string, email: string): Promise<boolean> => {
+    /**
+     * 초대 메일 보내기(2026-12-21, 기관 의견) — 받는 주소는 서버가 사전 등록 문서에서 읽는다(sendStaffInvite).
+     * 성공하면 true. 실패 사유(하루 한도 등)는 서버 문구를 그대로 보여 준다.
+     */
+    const sendInvite = async (m: { id: string; name: string; email: string }, quiet = false): Promise<boolean> => {
+        if (!orgId) return false;
+        const key = `pre-${m.id}`;
+        setBusy((b) => ({ ...b, [key]: true }));
+        try {
+            await callFn<{ organizationId: string; preRegisteredId: string }, { sentAt: string }>('sendStaffInvite', { organizationId: orgId, preRegisteredId: m.id });
+            const now = new Date();
+            setPreRegistered((prev) => prev.map((p) => (p.id === m.id ? { ...p, lastInvitedAt: now } : p)));
+            if (!quiet) setFlash({ tone: 'success', text: `${m.name || m.email}(${m.email})에게 초대 메일을 보냈습니다.` });
+            return true;
+        } catch (e) {
+            setFlash({ tone: 'error', text: `${m.name || m.email}에게 초대 메일을 보내지 못했습니다. ${errorMessage(e)}` });
+            return false;
+        } finally {
+            setBusy((b) => ({ ...b, [key]: false }));
+        }
+    };
+
+    /** 사전 등록 — 초대 코드로 합류할 때 joinOrganization이 이메일로 대조해 이름을 채운다. sendMail이면 바로 초대 메일도 보낸다 */
+    const addPreRegistered = async (name: string, email: string, sendMail = false): Promise<boolean> => {
         if (!orgId) return false;
         const n = name.trim();
         const e = email.trim().toLowerCase();
@@ -254,7 +283,14 @@ export default function useEmployeeManager() {
                 createdAt: serverTimestamp(),
             });
             setPreRegistered((prev) => [...prev, { id: ref.id, name: n, email: e }].sort(byName));
-            setFlash({ tone: 'success', text: `${n}(${e})을 사전 등록했습니다. 초대 코드를 공유해 주세요.` });
+            if (sendMail) {
+                // 메일이 실패해도 등록은 된 것이다 — 실패 문구가 남고, 목록의 [초대 메일 보내기]로 다시 보낼 수 있다
+                if (await sendInvite({ id: ref.id, name: n, email: e }, true)) {
+                    setFlash({ tone: 'success', text: `${n}(${e})을 사전 등록하고 초대 메일을 보냈습니다.` });
+                }
+                return true;
+            }
+            setFlash({ tone: 'success', text: `${n}(${e})을 사전 등록했습니다. 초대 코드를 공유하거나 목록의 [초대 메일 보내기]를 눌러 주세요.` });
             return true;
         } catch (err) {
             setFlash({ tone: 'error', text: `사전 등록하지 못했습니다. (${errorMessage(err)})` });
@@ -309,6 +345,7 @@ export default function useEmployeeManager() {
         restore,
         addPreRegistered,
         removePreRegistered,
+        sendInvite,
         regenerateCode,
     };
 }

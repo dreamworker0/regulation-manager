@@ -56,6 +56,8 @@ export interface PreRegistered {
     id: string;
     email: string;
     name: string;
+    /** 초대 메일을 마지막으로 보낸 때 — sendStaffInvite가 쓴다(2026-12-21). 화면 표시용 */
+    lastInvitedAt?: Date | null;
 }
 
 /** 기관에 증빙서류가 있는가 (신규: 경로, 레거시: 토큰 URL) */

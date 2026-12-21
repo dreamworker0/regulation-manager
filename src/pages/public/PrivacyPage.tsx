@@ -22,7 +22,7 @@ const EFFECTIVE_DATE = formatLegalVersion(PRIVACY_VERSION);
  * - Firebase/Google Cloud: src/lib/firebase.ts, functions/src/core/firebase.ts
  * - Gemini: functions/src/services/orgVerification/documentScreen.ts (submitOrgApplication·autoVerifyDocument·ocrDocument), functions/src/core/gemini.ts (AI 기능)
  * - Claude: functions/src/core/claude.ts (consultDraft·draftRevisionSummary·reviewRegulationLaws — 기본값, 시스템관리자가 AI 설정에서 Gemini로 바꿀 수 있음, 2026-12-01)
- * - Gmail: functions/src/core/mailer.ts (승인·반려 메일 — 수동·자동 승인 모두)
+ * - Gmail: functions/src/core/mailer.ts (승인·반려 메일 — 수동·자동 승인 모두, 직원 초대 메일 2026-12-21)
  * - 알리고·Cafe24: functions/src/services/alimtalk/sendAlimtalk.ts
  * - Discord: functions/src/core/discord.ts 의 sendDiscordAlert 호출부
  * - Sentry: functions/src/core/sentry.ts (프론트엔드에는 없음)
@@ -58,7 +58,7 @@ const PROCESSORS: {
     {
         name: 'Google LLC (Gmail)',
         country: '미국',
-        task: '기관 신청 승인·반려 안내 메일 발송',
+        task: '기관 신청 승인·반려 안내 메일, 직원 초대 메일 발송',
         items: '이메일 주소, 이름, 기관명, 초대 코드, 반려 사유',
         contact: 'https://support.google.com/policies/troubleshooter/7575787',
     },
@@ -131,6 +131,7 @@ export default function PrivacyPage() {
                     <ul className="ml-2 list-inside list-disc space-y-1">
                         <li>이메일 주소 (Google 로그인을 통해 수집)</li>
                         <li>이름 (Google 계정 표시 이름. 기관 관리자가 직원 이름을 미리 등록한 경우 그 이름)</li>
+                        <li>기관 관리자가 직원을 미리 등록한 경우 그 직원의 이름·이메일 주소(가입 전 초대 메일 발송과 가입 시 이름 확인에 씀)</li>
                         <li>기관 신청 시 신청자의 이름·이메일 주소·휴대전화번호, 기관명, 비영리 증빙서류 사본</li>
                     </ul>
                     <p className="text-xs text-surface-500 dark:text-surface-400">Google 계정의 프로필 사진은 저장하지 않습니다.</p>
@@ -172,6 +173,7 @@ export default function PrivacyPage() {
                 <ul className="ml-2 list-inside list-disc space-y-1">
                     <li>서비스 이용자 식별 및 인증, 기관 내 역할에 따른 접근 권한 관리</li>
                     <li>기관 사용 신청 심사 및 승인·반려 결과 안내(이메일·카카오 알림톡)</li>
+                    <li>기관 관리자가 요청한 직원 초대 메일 발송</li>
                     <li>규정 개정·정정의 작성자·검토자·승인자 기록과 개정 이력 관리</li>
                     <li>서비스 운영 관련 공지 전달, 장애 대응 및 문의·의견 처리</li>
                     <li>접속기록 보관·점검을 통한 비정상 접근 확인(「개인정보의 안전성 확보조치 기준」 제16조)</li>

@@ -15,9 +15,14 @@ interface Props {
     onDisable: (m: UnifiedMember) => void;
     onRestore: (m: UnifiedMember) => void;
     onRemovePreRegistered: (m: UnifiedMember) => void;
+    /** 가입 대기 직원에게 초대 메일(2026-12-21) */
+    onSendInvite: (m: UnifiedMember) => void;
 }
 
-export default function EmployeeListItem({ member, selfUid, busy, onChangeRole, onRename, onDisable, onRestore, onRemovePreRegistered }: Props) {
+const invitedLabel = (d: Date) =>
+    `${d.getMonth() + 1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} 초대 메일 보냄`;
+
+export default function EmployeeListItem({ member, selfUid, busy, onChangeRole, onRename, onDisable, onRestore, onRemovePreRegistered, onSendInvite }: Props) {
     const [editing, setEditing] = useState(false);
     const [name, setName] = useState(member.name);
     const roleId = useId();
@@ -85,6 +90,9 @@ export default function EmployeeListItem({ member, selfUid, busy, onChangeRole, 
                             {isSelf && <span className="badge-neutral">나</span>}
                         </div>
                         {member.email && <p className="truncate text-sm text-surface-500 dark:text-surface-400">{member.email}</p>}
+                        {isPending && member.invitedAt && (
+                            <p className="text-xs text-surface-500 dark:text-surface-400">✉ {invitedLabel(member.invitedAt)}</p>
+                        )}
                     </div>
                 </div>
 
@@ -129,6 +137,17 @@ export default function EmployeeListItem({ member, selfUid, busy, onChangeRole, 
                                 </button>
                             )}
                         </>
+                    )}
+                    {isPending && (
+                        <button
+                            type="button"
+                            className="btn-secondary btn-sm min-h-[44px]"
+                            onClick={() => onSendInvite(member)}
+                            disabled={busy}
+                            aria-label={`${label}에게 초대 메일 ${member.invitedAt ? '다시 ' : ''}보내기`}
+                        >
+                            {member.invitedAt ? '메일 다시 보내기' : '초대 메일 보내기'}
+                        </button>
                     )}
                     {isPending && (
                         <button

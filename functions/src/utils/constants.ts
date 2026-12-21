@@ -16,6 +16,8 @@ export const DEFAULT_RATE_LIMITS = {
     sendApprovalEmail: { max: 10, windowSec: 3600 },  // uid당 시간당 10회
     // 초대 코드 재발급 — 정상 사용은 기관당 몇 달에 한 번. 남용만 막으면 된다.
     regenerateInviteCode: { max: 5, windowSec: 3600 },        // uid당 시간당 5회
+    // 직원 초대 메일(2026-12-21) — 관리자 한 명이 한 시간에. 기관·받는 주소별 하루 한도는 함수 안에서 따로 센다
+    sendStaffInvite: { max: 30, windowSec: 3600 },
     // 규정 쓰기 — 사람이 화면에서 누르는 속도를 넘는 호출(스크립트 남용)만 막는다.
     regulationWrite: { max: 120, windowSec: 600 },           // uid당 10분당 120회
     // 백업 생성 — 규정 전체를 읽고 Storage에 쓴다.

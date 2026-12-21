@@ -31,6 +31,7 @@ export default function EmployeesPage() {
         restore,
         addPreRegistered,
         removePreRegistered,
+        sendInvite,
         regenerateCode,
     } = useEmployeeManager();
 
@@ -39,6 +40,8 @@ export default function EmployeesPage() {
     const [newName, setNewName] = useState('');
     const [newEmail, setNewEmail] = useState('');
     const [adding, setAdding] = useState(false);
+    // 등록하면서 초대 메일도 보낼지 — 기본 켬(2026-12-21, 기관 의견 "초대하려는 직원에게 이메일 발송이 바로 되면 좋겠음")
+    const [sendMail, setSendMail] = useState(true);
     const [copied, setCopied] = useState<'none' | 'link' | 'code'>('none');
 
     const filtered = useMemo(() => {
@@ -63,7 +66,7 @@ export default function EmployeesPage() {
     const handleAdd = async (e: FormEvent) => {
         e.preventDefault();
         setAdding(true);
-        const ok = await addPreRegistered(newName, newEmail);
+        const ok = await addPreRegistered(newName, newEmail, sendMail);
         setAdding(false);
         if (ok) {
             setNewName('');
@@ -162,6 +165,7 @@ export default function EmployeesPage() {
                     <h2 className="text-sm font-semibold text-surface-700 dark:text-surface-200">직원 사전 등록</h2>
                     <p className="mt-1 text-sm text-surface-500 dark:text-surface-400">
                         이름과 이메일을 미리 등록하면, 그 이메일 계정으로 초대 코드를 입력할 때 이름이 자동으로 설정됩니다.
+                        초대 메일을 함께 보내면 직원이 메일의 [초대 받기]를 눌러 바로 가입할 수 있습니다.
                     </p>
                     <form onSubmit={handleAdd} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                         <div>
@@ -185,9 +189,13 @@ export default function EmployeesPage() {
                                 required
                             />
                         </div>
+                        <label className="flex min-h-[44px] items-center gap-2 text-sm text-surface-700 dark:text-surface-200 sm:col-span-3 sm:row-start-2">
+                            <input type="checkbox" className="h-4 w-4" checked={sendMail} onChange={(e) => setSendMail(e.target.checked)} />
+                            등록하면서 이 주소로 초대 메일 보내기(초대 링크·코드가 들어갑니다)
+                        </label>
                         <div className="flex gap-2">
-                            <button type="submit" className="btn-primary min-h-[44px] flex-1" disabled={adding}>
-                                등록
+                            <button type="submit" className="btn-primary min-h-[44px] flex-1 whitespace-nowrap" disabled={adding}>
+                                {sendMail ? '등록하고 메일 보내기' : '등록'}
                             </button>
                             <button type="button" className="btn-secondary min-h-[44px] flex-1" onClick={() => setShowAdd(false)}>
                                 닫기
@@ -230,6 +238,7 @@ export default function EmployeesPage() {
                             onDisable={disable}
                             onRestore={restore}
                             onRemovePreRegistered={removePreRegistered}
+                            onSendInvite={(x) => void sendInvite(x)}
                         />
                     ))}
                 </ul>
