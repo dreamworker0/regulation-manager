@@ -91,6 +91,15 @@ export async function downloadRegulationDocx(regulationName: string, commit: Com
 /** 확정본 DOCX 만들기 — 내려받기와 Google 문서로 열기가 같은 파일을 쓴다 */
 export async function buildRegulationDocx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[], branding?: Branding): Promise<{ blob: Blob; name: string }> {
     const d = await import('docx');
+    const children = await regulationDocxChildren(regulationName, commit, rows);
+    // 용지는 A4(11906×16838 twips)로 적어 둔다 — 라이브러리 기본값에 기대지 않는다
+    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, branding), properties: { page: { size: { width: A4.width, height: A4.height } } }, children }] });
+    return { blob: await d.Packer.toBlob(doc), name: regulationFileName(regulationName, commit.version, commit.effective) };
+}
+
+/** 규정 하나의 문단·표 — 규정 하나 내려받기와 규정집 내려받기(2026-12-21)가 같이 쓴다 */
+export async function regulationDocxChildren(regulationName: string, commit: Pick<CommitMeta, 'version' | 'effective' | 'approved' | 'mode' | 'reason'>, rows: DisplayArticle[]) {
+    const d = await import('docx');
     const children: (InstanceType<typeof d.Paragraph> | InstanceType<typeof d.Table>)[] = [
         new d.Paragraph({ heading: d.HeadingLevel.TITLE, alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ text: regulationName, font: FONT })] }),
         new d.Paragraph({
@@ -146,9 +155,36 @@ export async function buildRegulationDocx(regulationName: string, commit: Commit
             children.push(new d.Paragraph({ children: [new d.TextRun({ text: a.note, size: 20, color: '555555', font: FONT })] }));
         }
     }
-    // 용지는 A4(11906×16838 twips)로 적어 둔다 — 라이브러리 기본값에 기대지 않는다
-    const doc = new d.Document({ sections: [{ headers: brandingHeaders(d, branding), properties: { page: { size: { width: A4.width, height: A4.height } } }, children }] });
-    return { blob: await d.Packer.toBlob(doc), name: regulationFileName(regulationName, commit.version, commit.effective) };
+    return children;
+}
+
+/**
+ * 규정집 DOCX(2026-12-21) — 표지·목차 한 구역 뒤에 규정마다 구역 하나(구역은 새 쪽에서 시작). 머리글은 구역마다 같다.
+ */
+export async function buildBookDocx(cover: { title: string; lines: string[]; toc: string[]; notes: string[] }, parts: { name: string; commit: CommitMeta; rows: DisplayArticle[] }[], branding?: Branding): Promise<Blob> {
+    const d = await import('docx');
+    const page = { size: { width: A4.width, height: A4.height } };
+    const headers = brandingHeaders(d, branding);
+    const p = (text: string, opts: { size?: number; bold?: boolean; color?: string; center?: boolean; before?: number } = {}) =>
+        new d.Paragraph({
+            alignment: opts.center ? d.AlignmentType.CENTER : undefined,
+            spacing: opts.before ? { before: opts.before } : undefined,
+            children: [new d.TextRun({ text, size: opts.size, bold: opts.bold, color: opts.color, font: FONT })],
+        });
+    const coverChildren: (InstanceType<typeof d.Paragraph> | InstanceType<typeof d.Table>)[] = [
+        new d.Paragraph({ heading: d.HeadingLevel.TITLE, alignment: d.AlignmentType.CENTER, spacing: { before: 2400 }, children: [new d.TextRun({ text: cover.title, font: FONT })] }),
+        ...cover.lines.map((l) => p(l, { size: 22, color: '555555', center: true })),
+        p('목차', { size: 28, bold: true, before: 720 }),
+        ...cover.toc.map((l) => p(l, { before: 80 })),
+        ...cover.notes.map((l) => p(l, { size: 20, color: '555555', before: 240 })),
+    ];
+    const sections = [{ headers, properties: { page }, children: coverChildren }];
+    for (const part of parts) sections.push({ headers, properties: { page }, children: await regulationDocxChildren(part.name, part.commit, part.rows) });
+    return d.Packer.toBlob(new d.Document({ sections }));
+}
+
+export function saveDocx(blob: Blob, name: string) {
+    save(blob, name);
 }
 
 type ComparisonDocxInput = {

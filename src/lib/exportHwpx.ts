@@ -112,7 +112,7 @@ export function logoFor(branding?: Branding): NonNullable<HwpxInput['header']>['
     return { bytes, type, ...printSize(branding.logo, 32, 140) };
 }
 
-async function save(input: HwpxInput, name: string) {
+export async function saveHwpx(input: HwpxInput, name: string) {
     const { buildHwpx } = await import('./hwpx/build');
     const data = buildHwpx(input);
     const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: 'application/hwp+zip' }));
@@ -124,7 +124,7 @@ async function save(input: HwpxInput, name: string) {
 }
 
 export async function downloadRegulationHwpx(regulationName: string, commit: CommitMeta, rows: DisplayArticle[], branding?: Branding) {
-    await save(
+    await saveHwpx(
         {
             blocks: regulationBlocks(regulationName, commit, rows),
             header: branding?.orgName ? { orgName: branding.orgName, logo: logoFor(branding) } : undefined,
@@ -134,7 +134,7 @@ export async function downloadRegulationHwpx(regulationName: string, commit: Com
 }
 
 export async function downloadComparisonHwpx(opts: Parameters<typeof comparisonBlocks>[0] & { branding?: Branding }) {
-    await save(
+    await saveHwpx(
         {
             blocks: comparisonBlocks(opts),
             header: opts.branding?.orgName ? { orgName: opts.branding.orgName, logo: logoFor(opts.branding) } : undefined,

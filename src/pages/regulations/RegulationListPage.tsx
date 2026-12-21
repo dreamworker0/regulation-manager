@@ -17,6 +17,7 @@ import { isAbolishedAt, todayKST } from '../../../shared/regulation';
 import { RegBadge } from '../../components/regulation/RegBadge';
 import { FILTER_HINT, FILTER_LABEL, filterTabs, matchesFilter, regulationStatus, type RegFilter } from '../../lib/regulationStatus';
 import { baselineCandidates } from '../../lib/baselineDates';
+import { BookDownload, type BookNotice } from '../../components/regulation/BookDownload';
 
 /** 검색어 강조 */
 function Marked({ text, q }: { text: string; q: string }) {
@@ -178,6 +179,7 @@ export default function RegulationListPage() {
     const { orgId, isAdmin, user } = useAuth();
     const { list, error } = useRegulationList(orgId);
     const [creating, setCreating] = useState(false);
+    const [bookNotice, setBookNotice] = useState<BookNotice>(null);
     const [q, setQ] = useState('');
     const [filter, setFilter] = useState<RegFilter>('use');
     const deferredQ = useDeferredValue(q);
@@ -210,6 +212,8 @@ export default function RegulationListPage() {
                 subtitle="기관의 운영규정·인사규정 등을 버전별로 관리합니다."
                 actions={
                     <>
+                        {/* 규정집 내려받기(2026-12-21) — 볼 수 있는 실제 규정의 현행 판을 한 파일로 */}
+                        {orgId && real.some((r) => r.headCommitId) && <BookDownload orgId={orgId} regs={real} onNotice={setBookNotice} />}
                         {orgId && !active.some((r) => r.practice) && <PracticeStartButton orgId={orgId} label="연습해 보기" />}
                         {isAdmin && real.length > 0 && (
                             <button type="button" className="btn-primary" onClick={() => setCreating(true)}>
@@ -219,6 +223,9 @@ export default function RegulationListPage() {
                     </>
                 }
             />
+            {bookNotice && (
+                <Notice tone={bookNotice.tone === 'error' ? 'error' : 'success'}>{bookNotice.text}</Notice>
+            )}
             {waiting.length >= 2 && !searching && (
                 <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary-300 bg-primary-50 px-4 py-3 text-sm dark:border-primary-700 dark:bg-primary-900/20" role="note">
                     <span className="min-w-0 flex-1">

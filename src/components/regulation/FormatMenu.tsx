@@ -26,6 +26,7 @@ export function FormatMenu({
     disabled,
     onError,
     onSaved,
+    alignStartOnPhone,
 }: {
     items: FormatItem[];
     primaryLabel: string;
@@ -35,6 +36,8 @@ export function FormatMenu({
     onError: (message: string) => void;
     /** 파일을 만든 뒤 — 접속기록(recordExport)에 남길 때 쓴다 */
     onSaved?: (key: string) => void;
+    /** 휴대폰 폭에서 목록을 버튼 왼쪽 끝에 맞춘다 — 머리 단추 줄이 왼쪽으로 줄바꿈되는 곳(규정집 내려받기, 2026-12-21)에서 화면 밖으로 잘리지 않게 */
+    alignStartOnPhone?: boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -116,7 +119,7 @@ export function FormatMenu({
             </div>
             {open && (
                 // 너비 18rem — 'Google 문서로 열기'·'인쇄·PDF'가 두 줄로 쪼개지지 않게(2026-11-15, 예전 14rem에서 넘쳤다)
-                <ul id={listId} className="absolute right-0 top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">
+                <ul id={listId} className={`absolute ${alignStartOnPhone ? 'left-0 sm:left-auto sm:right-0' : 'right-0'} top-full z-30 mt-1 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900`}>
                     {items.map((i) => (
                         <li key={i.key}>
                             <button

@@ -33,6 +33,8 @@ export interface Run {
 export interface TextBlock {
     kind: Exclude<ParaKind, 'cell' | 'cellHead'>;
     runs: Run[];
+    /** 이 문단을 새 쪽에서 시작 — 규정집 내려받기에서 규정마다 새 쪽(2026-12-21) */
+    pageBreak?: boolean;
 }
 export interface TableCell {
     text: string;
@@ -210,9 +212,10 @@ export function blockXml(b: Block, nextId: () => number, textWidth = TEXT_WIDTH,
         });
     }
     return lines
-        .map((runs) => {
+        .map((runs, i) => {
             const body = runs.length ? runs.map(runXml).join('') : runXml({ text: '', style: 'normal' });
-            return `<hp:p id="${nextId()}" paraPrIDRef="${PARA[b.kind]}" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">${body}</hp:p>`;
+            const pb = b.pageBreak && i === 0 ? 1 : 0;
+            return `<hp:p id="${nextId()}" paraPrIDRef="${PARA[b.kind]}" styleIDRef="0" pageBreak="${pb}" columnBreak="0" merged="0">${body}</hp:p>`;
         })
         .join('');
 }
