@@ -102,7 +102,11 @@ export function explainIssue(i: ParseIssue): string {
     switch (i.code) {
         case 'DUPLICATE_PATH':
             // 항·호·목이면 [번호 이어 매기기] 단추가 함께 나온다(lib/importFixes, 2026-12-03)
-            return '같은 자리에 같은 번호가 두 번 나와요. 중간에 번호를 1부터 다시 매긴 경우가 많아요. 앞 번호에 이어 매기거나(예: 두 번째 ①을 ②로), 그 줄로 가서 직접 고쳐 주세요.';
+            // 조 번호가 겹치면 '1부터 다시 매김' 설명이 맞지 않아 알아듣지 못했다(2026-12-21) — 조와 항·호·목을 나눠 말한다
+            if (/조이\(가\) 두 번|조 번호를 두 번/.test(i.message)) {
+                return `${i.message} 원문에서 조 번호를 잘못 쓴 곳이에요. 뒤쪽 조의 번호를 바로잡거나(뒤 조들도 하나씩 밀릴 수 있어요), 같은 조가 두 번 들어갔으면 하나를 지워 주세요.`;
+            }
+            return `${i.message} 한 조 안에서 번호를 1부터 다시 매긴 경우가 많아요. 앞 번호에 이어 매기거나(예: 두 번째 ①을 ②로), 그 줄로 가서 직접 고쳐 주세요.`;
         case 'ORPHAN_ITEM':
         case 'ORPHAN_PARAGRAPH':
         case 'ORPHAN_SUBITEM':

@@ -449,7 +449,7 @@ export function parseRegulationText(input: string, options: ParseOptions = {}): 
 
     // 사후 검사: 중복 경로 + 전체 검증 (필수값 누락 포함)
     for (const dup of duplicatePaths(rows)) {
-        err('DUPLICATE_PATH', `같은 위치에 같은 번호의 조문이 두 번 나옵니다: ${dup.path}`, lineOf[dup.id], dup.id);
+        err('DUPLICATE_PATH', duplicateMessage(dup.path, dup.firstId ? lineOf[dup.firstId] : undefined), lineOf[dup.id], dup.id);
     }
     // 본칙의 서로 다른 장·절 아래 같은 조 번호 — 법제 관례상 본칙 조 번호는 하나뿐이다.
     // 기존 규정 중 장마다 번호를 새로 매긴 것도 있을 수 있어 막지 않고 알린다
@@ -501,13 +501,29 @@ function isArticleLine(afterNumber: string, supplement: string): boolean {
  * buildPaths는 같은 부모 아래 같은 번호가 다시 나오면 `#2`를 붙이므로, 그 접미사가 붙은 조·항·호·목이 곧 중복이다.
  * 부칙이 여러 개(`부칙:부칙`, `부칙:부칙#2`)여도 각 부칙의 제1조는 서로 다른 경로라 중복이 아니다.
  */
-function duplicatePaths(rows: readonly Article[]): { id: string; path: string }[] {
+function duplicatePaths(rows: readonly Article[]): { id: string; path: string; firstId: string | undefined }[] {
     const paths = buildPaths(rows);
-    const out: { id: string; path: string }[] = [];
+    const first = new Map<string, string>();
+    const out: { id: string; path: string; firstId: string | undefined }[] = [];
     for (const a of rows) {
         if (!['조', '항', '호', '목'].includes(a.type)) continue;
         const p = paths.get(a.id) ?? '';
-        if (/#\d+$/.test(p)) out.push({ id: a.id, path: p.replace(/#\d+$/, '') });
+        const base = p.replace(/#\d+$/, '');
+        if (/#\d+$/.test(p)) out.push({ id: a.id, path: base, firstId: first.get(base) });
+        else first.set(base, a.id);
     }
     return out;
+}
+
+/**
+ * 같은 번호가 두 번 나온 곳을 처음 보는 사람도 알아듣게 — "장:제5장/조:제38조" 대신 "제5장 안에 제38조가 두 번 나옵니다"
+ * (2026-12-21, 사용자 의견 "이게 무슨 말인지 모르겠어"). 앞의 것이 몇 행인지도 알린다.
+ */
+function duplicateMessage(path: string, firstLine: number | undefined): string {
+    const segs = path.split('/').map((s) => s.slice(s.indexOf(':') + 1)).filter(Boolean);
+    const last = segs[segs.length - 1] ?? '';
+    const where = segs.slice(0, -1).join(' ');
+    const kind = /조$/.test(last) ? '조 번호' : '번호';
+    const at = firstLine ? ` 앞의 것은 ${firstLine}행입니다.` : '';
+    return `${where ? `${where} 안에 ` : ''}${last}이(가) 두 번 나옵니다 — 같은 ${kind}를 두 번 썼습니다.${at}`;
 }

@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ParseIssue } from '../../../shared/regulation';
-import { importGuide, type GuideInput } from '../importGuide';
+import { explainIssue, importGuide, type GuideInput } from '../importGuide';
 
 const base: GuideInput = {
     hasText: true,
@@ -72,7 +72,7 @@ describe('가져오기 도우미', () => {
         const g = { ...base, ok: false, errors: [err(5), err(9)], errorIndex: 1 };
         const s = importGuide(g);
         expect(s.title).toBe('고칠 곳이 2곳 남았어요 (2번째)');
-        expect(s.body).toMatch(/^9행: 같은 자리에 같은 번호/);
+        expect(s.body).toMatch(/^9행: 같은 위치에 같은 번호의 조문이 두 번 나옵니다 한 조 안에서 번호를 1부터 다시 매긴/);
         expect(primary(g)).toBe('jump-error');
         expect(ids(g)).toContain('next-error');
         const withFix = { ...g, errorFixes: [{ key: 'join-prev', label: '앞 줄에 이어 붙이기' }], canUndo: true };
@@ -104,5 +104,16 @@ describe('가져오기 도우미', () => {
         const s = importGuide({ ...base, working: '계산 중…' });
         expect(s.tone).toBe('busy');
         expect(s.actions).toEqual([]);
+    });
+
+    // 2026-12-21 사용자 의견 "이게 무슨 말인지 모르겠어" — 조 번호가 겹치면 '1부터 다시 매김' 대신 조 번호 이야기를 한다
+    it('조 번호가 두 번 나오면 어느 장의 몇 조인지와 앞의 것이 몇 행인지를 쉬운 말로 알린다', async () => {
+        const { parseRegulationText } = await import('../../../shared/regulation');
+        const text = ['제1장 총칙', '제1조(목적) 목적', '제5장 보칙', '제38조(문서) 문서', '제38조(보존) 보존'].join('\n');
+        const issue = parseRegulationText(text).issues.find((i) => i.code === 'DUPLICATE_PATH')!;
+        expect(issue.message).toBe('제5장 안에 제38조이(가) 두 번 나옵니다 — 같은 조 번호를 두 번 썼습니다. 앞의 것은 4행입니다.');
+        expect(issue.line).toBe(5);
+        expect(explainIssue(issue)).toContain('뒤쪽 조의 번호를 바로잡거나');
+        expect(explainIssue(issue)).not.toContain('1부터 다시');
     });
 });

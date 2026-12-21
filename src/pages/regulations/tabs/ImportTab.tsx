@@ -46,6 +46,36 @@ interface PlanResponse {
     scope: { anchorId: string; anchorPath: string; roots: string[] };
 }
 
+
+/**
+ * 원문 칸에서 pos 글자가 놓인 줄의 위쪽 위치(px) — 긴 줄은 칸 안에서 여러 줄로 접히므로 줄 수 × 줄 높이로 셈하면
+ * 뒤쪽 줄일수록 위치가 크게 어긋나 그 줄이 화면 밖에 있었다(2026-12-21, 108행으로 가기를 눌러도 어딘지 못 찾음).
+ * 같은 폭·글꼴의 보이지 않는 칸에 pos 앞 글만 넣어 높이를 잰다.
+ */
+function textTopOf(ta: HTMLTextAreaElement, pos: number): number {
+    const cs = getComputedStyle(ta);
+    const m = document.createElement('textarea');
+    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'letterSpacing', 'lineHeight', 'paddingLeft', 'paddingRight', 'paddingTop', 'borderLeftWidth', 'borderRightWidth', 'boxSizing', 'whiteSpace', 'wordBreak', 'overflowWrap', 'tabSize'] as const) {
+        m.style[k] = cs[k];
+    }
+    m.style.width = `${ta.offsetWidth}px`;
+    m.style.position = 'absolute';
+    m.style.visibility = 'hidden';
+    m.style.top = '0';
+    m.style.left = '-9999px';
+    m.style.height = '0';
+    m.style.paddingBottom = '0';
+    m.style.overflowY = 'scroll'; // 원문 칸처럼 세로 막대 폭을 빼고 접는다
+    m.rows = 1;
+    m.value = ta.value.slice(0, pos);
+    document.body.appendChild(m);
+    const lh = parseFloat(cs.lineHeight) || 24;
+    // pos가 줄 맨 앞이면 앞 글 높이가 곧 그 줄의 위쪽이다(마지막 빈 줄 한 칸 포함이라 한 줄 뺌)
+    const top = m.scrollHeight - lh;
+    m.remove();
+    return Math.max(0, top);
+}
+
 export default function ImportTab() {
     const { orgId, reg, commits } = useReg();
     const [text, setText] = useState('');
@@ -161,7 +191,7 @@ export default function ImportTab() {
     const [dragOver, setDragOver] = useState(false);
     // 읽는 중인 파일 이름 — HWP는 서버에서 읽어 몇 초 걸리므로 무엇을 하는지 보여 준다(2026-11-16)
     const [reading, setReading] = useState<string | null>(null);
-    /** 오류의 N행을 누르면 원문 칸의 그 줄로 이동해 선택한다 */
+    /** 오류의 N행을 누르면 원문 칸의 그 줄로 이동해 선택한다(위에서 1/3쯤에 오게) */
     function jumpToLine(line: number) {
         const ta = textRef.current;
         if (!ta) return;
@@ -170,8 +200,7 @@ export default function ImportTab() {
         const end = start + (lines[line - 1]?.length ?? 0);
         ta.focus();
         ta.setSelectionRange(start, end);
-        const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24;
-        ta.scrollTop = Math.max(0, (line - 3) * lh);
+        ta.scrollTop = Math.max(0, textTopOf(ta, start) - ta.clientHeight / 3);
     }
     // 입력·방식·위치가 바뀌면 이전 계획은 무효
     useEffect(() => setPlan(null), [text, deferredText, preamble, mode, anchorId, reg.draftHash]);
