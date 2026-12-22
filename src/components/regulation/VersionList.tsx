@@ -12,12 +12,13 @@ const STATUS: Record<VersionStatus, { label: string; cls: string; icon: string }
     old: { label: '지난 판', cls: 'badge-neutral', icon: ICON.archiveBox },
 };
 
-export function VersionStatusBadge({ status }: { status: VersionStatus }) {
+/** version을 주면 판 번호까지 — 규정 제목 옆 '현행 v1.0'(2026-12-22) */
+export function VersionStatusBadge({ status, version }: { status: VersionStatus; version?: string }) {
     const s = STATUS[status];
     return (
         <span className={`${s.cls} whitespace-nowrap`}>
             <Icon d={s.icon} className="h-3.5 w-3.5" />
-            {s.label}
+            {version ? `${s.label} ${version}` : s.label}
         </span>
     );
 }

@@ -5,6 +5,7 @@
 import type { Timestamp } from 'firebase/firestore';
 import type { CommitMeta, RegulationMeta } from './regulationData';
 import { isAbolishedAt } from '../../shared/regulation';
+import { effectiveAt } from './versionPick';
 
 export interface MemberRow {
     id: string;
@@ -102,7 +103,8 @@ export function summarizeOrgActivity(a: OrgActivity, now: number, range: { start
             name: r.name,
             commits: list.length,
             changes: list.reduce((s, c) => s + (c.changeSummary?.total ?? 0), 0),
-            lastEffective: r.headEffective,
+            // 오늘까지 실제로 시행된 판의 시행일 — 마지막 확정본이 시행 전이면 그 날짜를 적지 않는다(2026-12-22)
+            lastEffective: effectiveAt(a.commits.filter((c) => c.regId === r.id), today)?.effective ?? null,
             draftCount: r.draftCount ?? 0,
             editors: r.editorUids?.length ?? 0,
         };

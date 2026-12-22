@@ -51,6 +51,10 @@ describe('summarizeOrgActivity', () => {
         expect(nov.regulations).toEqual({ active: 3, archived: 1, abolished: 0, withDraft: 1, noCommit: 1 });
     });
 
+    it('최근 시행일은 오늘까지 시행된 판 기준 — 시행 예정(2026-12-01)인 마지막 판은 적지 않는다(2026-12-22)', () => {
+        expect(nov.byRegulation.map((r) => [r.regId, r.lastEffective])).toEqual(expect.arrayContaining([['r1', '2026-10-05'], ['r2', '2026-11-10'], ['r3', null]]));
+    });
+
     it('기간 안의 확정만 기간 집계에 넣는다', () => {
         expect(nov.commits.inPeriod).toBe(2);
         expect(nov.commits.total).toBe(3);

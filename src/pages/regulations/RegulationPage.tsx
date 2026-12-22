@@ -9,6 +9,8 @@
  */
 import { isAbolishedAt, todayKST } from '../../../shared/regulation';
 import { RegBadge } from '../../components/regulation/RegBadge';
+import { VersionStatusBadge } from '../../components/regulation/VersionList';
+import { versionSummary } from '../../lib/versionPick';
 import { lazy, Suspense } from 'react';
 import { Link, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
@@ -95,6 +97,8 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
     // 승인 공문은 보관·폐지된 규정에도 둔다(폐지 승인 공문도 보관 대상) — 서버 approvalContext와 같은 기준. 연습용은 뺀다
     const canApprovals = approvalOn && !reg.practice && (isAdmin || (!!user && reg.editorUids.includes(user.uid)));
     const head = commits[commits.length - 1];
+    // 제목 옆에는 지금 효력 있는 판을 먼저 적는다(2026-12-22) — 마지막 확정본만 적으면 시행 전인 판을 현행으로 읽는다
+    const { current, pending: upcoming } = versionSummary(commits, todayKST(), reg.abolition);
     const ctx: RegContext = { orgId: orgId!, reg, commits, canEdit, isAdmin };
     const base = `/app/r/${reg.id}`;
     // 확정하지 않은 초안 변경 — 초안 해시가 최신 확정본(정정 반영) 해시와 다르다. 확정본이 없으면 초안에 조문이 있을 때
@@ -109,7 +113,10 @@ function RegulationScreen({ regId }: { regId: string | undefined }) {
                     <h1 className="text-xl font-bold">{reg.name}</h1>
                     {/* 상태는 색, 성질은 테두리+아이콘 — 규정 목록과 같은 배지(2026-11-16, RegBadge) */}
                     {reg.practice && <RegBadge kind="practice" />}
-                    {head ? <span className="badge-primary">{head.version}</span> : <RegBadge kind="draft">확정본 없음</RegBadge>}
+                    {!head && <RegBadge kind="draft">확정본 없음</RegBadge>}
+                    {current && <VersionStatusBadge status="now" version={current.version} />}
+                    {upcoming.length > 0 && <VersionStatusBadge status="soon" version={upcoming.map((c) => c.version).join('·')} />}
+                    {head && !current && upcoming.length === 0 && <VersionStatusBadge status="old" version={head.version} />}
                     {archived && <RegBadge kind="archived">보관됨 (읽기 전용)</RegBadge>}
                     {reg.abolition && (abolished ? <RegBadge kind="abolished">폐지됨 ({reg.abolition.effective})</RegBadge> : <RegBadge kind="pending">{reg.abolition.effective} 폐지 예정</RegBadge>)}
                 </div>

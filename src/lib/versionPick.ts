@@ -7,7 +7,7 @@
  * - 판을 고르면 그 판, 날짜로 찾으면 그 날짜에 시행 중이던 판(CORE-04·05 effectiveMetaAt과 같은 기준).
  */
 import { isAbolishedAt, type Abolition } from '../../shared/regulation';
-import type { CommitMeta } from './regulationData';
+import type { CommitMeta, RegulationMeta } from './regulationData';
 
 export type VersionPick = { kind: 'auto' } | { kind: 'version'; id: string } | { kind: 'date'; date: string };
 export type VersionStatus = 'now' | 'soon' | 'old';
@@ -25,6 +25,34 @@ export function effectiveAt<T extends Meta>(commits: readonly T[], date: string)
 export function versionStatus<T extends Meta>(commits: readonly T[], today: string, abolition?: Pick<Abolition, 'effective'> | null): Map<string, VersionStatus> {
     const cur = isAbolishedAt(abolition, today) ? null : effectiveAt(commits, today);
     return new Map(commits.map((c) => [c.id, c.effective > today ? 'soon' : c.id === cur?.id ? 'now' : 'old']));
+}
+
+/** 오늘 기준 요약 — 지금 효력 있는 판(없으면 null)과 아직 시행 전인 판들(시행일이 가까운 순) */
+export function versionSummary<T extends Meta>(commits: readonly T[], today: string, abolition?: Pick<Abolition, 'effective'> | null): { current: T | null; pending: T[] } {
+    return {
+        current: isAbolishedAt(abolition, today) ? null : effectiveAt(commits, today),
+        pending: commits.filter((c) => c.effective > today).sort((a, b) => a.effective.localeCompare(b.effective) || a.sequence - b.sequence),
+    };
+}
+
+/**
+ * 규정 목록 한 줄 설명(2026-12-22) — 현행 판 기준. 예전엔 마지막 확정본의 시행일을 '최근 시행일'로 적어,
+ * 아직 오지 않은 날짜가 이미 시행된 것처럼 읽혔다. 휴대폰에서 토막째 줄바꿈되게 나눠 돌려준다.
+ * 규정 문서에는 마지막 판의 시행일만 있어, 시행 예정이면 확정본 목록(commits)을 받아 현행 판을 적는다. 받기 전(null)에는 아는 것만 적는다.
+ */
+export function listVersionParts(
+    r: Pick<RegulationMeta, 'headSequence' | 'headEffective' | 'status'>,
+    today: string,
+    commits: readonly Pick<CommitMeta, 'id' | 'sequence' | 'effective' | 'version'>[] | null,
+): string[] {
+    const count = `확정본 ${r.headSequence}건`;
+    if (!r.headEffective) return [count];
+    if (r.status === 'archived') return [count, `마지막 시행일 ${r.headEffective}`];
+    if (r.headEffective <= today) return [count, `${r.headEffective}부터 시행 중`];
+    if (!commits?.length) return [count, `${r.headEffective} 시행 예정`];
+    const { current, pending } = versionSummary(commits, today);
+    const next = pending[0]?.effective ?? r.headEffective;
+    return [count, current ? `현행 ${current.version}` : '아직 시행 전', pending.length > 1 ? `${next}부터 시행 예정 ${pending.length}건` : `${next} 시행 예정`];
 }
 
 export interface ResolvedPick<T> {

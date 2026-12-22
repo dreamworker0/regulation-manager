@@ -13,9 +13,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const auth = { orgId: 'o1', isAdmin: false, user: { uid: 'u1' } };
 vi.mock('../../../hooks/useAuth', () => ({ useAuth: () => auth }));
 const reg = { id: 'r1', name: '복무규정', status: 'active', editorUids: ['u1'], practice: false, draftHash: 'h1', headSnapshotHash: 'h1', draftCount: 1 };
+const commits = [{ id: 'c1', sequence: 1, version: 'v1.0', effective: '2026-01-01' }];
 vi.mock('../../../lib/regulationData', () => ({
     useRegulation: () => reg,
-    useCommits: () => ({ commits: [{ id: 'c1', version: 'v1.0', effective: '2026-01-01' }], error: null }),
+    useCommits: () => ({ commits, error: null }),
     canViewRegulation: () => true,
 }));
 vi.mock('../../../components/regulation/Practice', () => ({ PracticeGuide: () => null }));
@@ -97,5 +98,15 @@ describe('RegulationPage 메뉴', () => {
         expect(screen.queryByRole('link', { name: /개정하기/ })).toBeNull();
         expect(screen.getByText('2999-01-01 폐지 예정')).toBeTruthy();
         delete (reg as Record<string, unknown>).abolition;
+    });
+
+    // 2026-12-22 — 마지막 확정본(v1.2)만 적어 시행 전인 판을 현행으로 읽을 수 있었다
+    it('제목 옆에는 현행 판을 먼저, 시행 전인 판은 시행 예정으로 적는다', async () => {
+        commits.push({ id: 'c2', sequence: 2, version: 'v1.1', effective: '2999-01-01' }, { id: 'c3', sequence: 3, version: 'v1.2', effective: '2999-01-10' });
+        renderAt('/app/r/r1');
+        expect(await screen.findByText('ViewTab 내용')).toBeTruthy();
+        expect(screen.getByText('현행 v1.0')).toBeTruthy();
+        expect(screen.getByText('시행 예정 v1.1·v1.2')).toBeTruthy();
+        commits.length = 1;
     });
 });

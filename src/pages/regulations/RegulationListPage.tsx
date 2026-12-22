@@ -7,7 +7,7 @@
 import { useDeferredValue, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
-import { canViewRegulation, isOthersPractice, useRegulationList, type RegulationMeta } from '../../lib/regulationData';
+import { canViewRegulation, isOthersPractice, useCommits, useRegulationList, type RegulationMeta } from '../../lib/regulationData';
 import { PracticeStartButton } from '../../components/regulation/Practice';
 import { callFn, errorMessage } from '../../lib/callables';
 import { EmptyState, Modal, Notice, PageHeader, Spinner, BusySpinner } from '../../components/common/ui';
@@ -17,6 +17,7 @@ import { isAbolishedAt, todayKST } from '../../../shared/regulation';
 import { RegBadge } from '../../components/regulation/RegBadge';
 import { FILTER_HINT, FILTER_LABEL, filterTabs, matchesFilter, regulationStatus, type RegFilter } from '../../lib/regulationStatus';
 import { baselineCandidates } from '../../lib/baselineDates';
+import { listVersionParts } from '../../lib/versionPick';
 import { BookDownload, type BookNotice } from '../../components/regulation/BookDownload';
 
 /** 검색어 강조 */
@@ -88,6 +89,22 @@ function SearchResults({ groups, q }: { groups: SearchGroup[]; q: string }) {
 }
 
 function RegulationRow({ r }: { r: RegulationMeta }) {
+    const { orgId } = useAuth();
+    const today = todayKST();
+    // 시행 예정 판이 있는 규정만 확정본 목록을 읽어 현행 판을 적는다 — 나머지는 규정 문서만으로 알 수 있다(2026-12-22)
+    const upcoming = !!r.headEffective && r.headEffective > today && r.status !== 'archived' && !r.abolition;
+    const { commits } = useCommits(upcoming ? orgId : null, r.id);
+    const parts =
+        r.abolition && r.status !== 'archived'
+            ? // 폐지(예정) 규정은 언제 폐지되는지·무엇이 대신하는지가 먼저다(2026-11-16)
+              [
+                  `${r.abolition.effective} ${isAbolishedAt(r.abolition, today) ? '폐지' : '폐지 예정'}`,
+                  `의결 ${r.abolition.approved}`,
+                  ...(r.abolition.replacedByName ? [`대신할 규정: ${r.abolition.replacedByName}`] : []),
+              ]
+            : r.headCommitId
+              ? listVersionParts(r, today, commits)
+              : ['아직 확정본이 없습니다'];
     return (
         <Link
             to={`/app/r/${r.id}`}
@@ -96,19 +113,13 @@ function RegulationRow({ r }: { r: RegulationMeta }) {
             <div className="min-w-0">
                 <p className="font-semibold text-surface-900 dark:text-surface-100">{r.name}</p>
                 <p className="mt-0.5 text-sm text-surface-500 dark:text-surface-400">
-                    {r.abolition && r.status !== 'archived'
-                        ? // 폐지(예정) 규정은 언제 폐지되는지·무엇이 대신하는지가 먼저다(2026-11-16). 휴대폰에서 날짜 가운데서 꺾이지 않게 토막마다 묶는다
-                          [`${r.abolition.effective} ${isAbolishedAt(r.abolition, todayKST()) ? '폐지' : '폐지 예정'}`, `의결 ${r.abolition.approved}`, r.abolition.replacedByName ? `대신할 규정: ${r.abolition.replacedByName}` : '']
-                              .filter(Boolean)
-                              .map((t, i) => (
-                                  <span key={i}>
-                                      {i > 0 && ' · '}
-                                      <span className="whitespace-nowrap">{t}</span>
-                                  </span>
-                              ))
-                        : r.headCommitId
-                          ? `확정본 ${r.headSequence}건 · 최근 시행일 ${r.headEffective}`
-                          : '아직 확정본이 없습니다'}
+                    {/* 휴대폰에서 날짜 가운데서 꺾이지 않게 토막마다 묶는다 */}
+                    {parts.map((t, i) => (
+                        <span key={i}>
+                            {i > 0 && ' · '}
+                            <span className="whitespace-nowrap">{t}</span>
+                        </span>
+                    ))}
                 </p>
             </div>
             <div className="flex shrink-0 gap-1">
