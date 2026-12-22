@@ -10,7 +10,7 @@
     "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.app.json",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-regulation-rules \"vitest run --config vitest.rules.config.ts\"",
     "test:functions:emulator": "cd functions && firebase emulators:exec --only firestore --project demo-regulation \"npx jest emulator --runInBand --testPathIgnorePatterns=lib\"",
-    "test:e2e": "firebase emulators:exec --only auth,firestore,functions,storage --project demo-regulation \"node scripts/seed-emulator.mjs && npx playwright test\"",
+    "test:e2e": "firebase emulators:exec --only auth,firestore,functions,storage --project demo-regulation \"node scripts/seed-emulator.mjs && node scripts/warm-emulator-functions.mjs && npx playwright test\"",
     "check:legal": "node scripts/check-legal.mjs",
     "verify": "node scripts/verify.mjs",
     "verify:quick": "node scripts/verify.mjs --quick",
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "^1.15.0",
-    "@firebase/rules-unit-testing": "^5.0.2",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
@@ -42,7 +42,7 @@
   "dependencies": {
     "docx": "^9.15.3",
     "fflate": "^0.8.3",
-    "firebase": "^12.19.0",
+    "firebase": "^13.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",

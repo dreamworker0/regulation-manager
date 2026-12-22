@@ -14,6 +14,7 @@ import { clearDriveToken } from '../lib/exportGoogleDocs';
 import { clearCommitCache } from '../lib/regulationData';
 import { clearOrgLogoCache } from '../lib/orgLogo';
 import { clearAllBackups } from '../lib/editBackup';
+import { Notice } from '../components/common/ui';
 
 export type Role = 'superAdmin' | 'admin' | 'employee';
 
@@ -60,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [userDoc, setUserDoc] = useState<UserDoc | null>(null);
     const [claims, setClaims] = useState<Claims>({ role: null, orgId: null });
     const [loading, setLoading] = useState(true);
+    const [signOutFailed, setSignOutFailed] = useState(false);
 
     useEffect(() => {
         let unsubDoc: (() => void) | null = null;
@@ -135,7 +137,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await signInWithPopup(auth, googleProvider);
     }, []);
     const signOut = useCallback(async () => {
-        await fbSignOut(auth);
+        setSignOutFailed(false);
+        try {
+            await fbSignOut(auth);
+        } catch (err) {
+            // Firebase 13.5부터 브라우저 저장소가 막히면 로그아웃이 실패로 끝난다(예전에는 된 것처럼 보였다, 2026-12-22).
+            // 공용 PC에서 로그아웃된 줄 알고 자리를 뜨지 않게 어느 화면에서든 알린다. 부른 쪽이 다음 화면으로 넘어가지 않게 다시 던진다
+            setSignOutFailed(true);
+            throw err;
+        }
     }, []);
     const refreshClaims = useCallback(async () => {
         if (auth.currentUser) setClaims(await readClaims(auth.currentUser, true));
@@ -156,7 +166,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }),
         [user, userDoc, claims, loading, signInWithGoogle, signOut, refreshClaims],
     );
-    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+    return (
+        <AuthContext.Provider value={value}>
+            {children}
+            {signOutFailed && (
+                <div className="fixed inset-x-4 top-4 z-[60] mx-auto max-w-md rounded-xl bg-white shadow-lg dark:bg-surface-900">
+                    <Notice tone="error" title="로그아웃하지 못했습니다">
+                        <p>아직 로그인된 상태입니다. 이 서비스를 연 다른 탭을 닫고 새로고침한 뒤 다시 로그아웃하세요.</p>
+                        <div className="mt-2 flex gap-2">
+                            <button type="button" className="btn-secondary" onClick={() => window.location.reload()}>
+                                새로고침
+                            </button>
+                            <button type="button" className="btn-ghost" onClick={() => setSignOutFailed(false)}>
+                                닫기
+                            </button>
+                        </div>
+                    </Notice>
+                </div>
+            )}
+        </AuthContext.Provider>
+    );
 }
 
 export function useAuth(): AuthState {
