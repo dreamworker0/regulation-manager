@@ -21,5 +21,8 @@ export default defineConfig({
         },
         include: ['shared/**/__tests__/**/*.test.ts', 'src/**/__tests__/**/*.test.{ts,tsx}', 'functions-doc/src/**/__tests__/**/*.test.ts'],
         environment: 'node',
+        // 화면이 뜨기를 5초까지 기다리므로(vitest.setup.ts) 테스트 하나의 제한도 기본 5초보다 길게
+        setupFiles: ['./vitest.setup.ts'],
+        testTimeout: 20_000,
     },
 });
