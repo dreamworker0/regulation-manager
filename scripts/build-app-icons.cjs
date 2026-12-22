@@ -5,11 +5,9 @@
 //  - maskable-512: 바탕을 꽉 채우고 책을 안전 영역(가운데 원) 안에 — 안드로이드가 원·물방울 모양으로 잘라도 책이 남게
 //  - apple-touch-icon(180): 바탕을 꽉 채운 사각형 — 아이폰이 모서리를 알아서 깎는다
 // 실행: node scripts/build-app-icons.cjs
-// Playwright는 이 프로젝트에 없어 다른 프로젝트(차량운행일지)에 설치된 것을 빌려 쓴다 — PLAYWRIGHT_FROM으로 바꿀 수 있다.
 const fs = require('fs');
 const path = require('path');
-const req = require('module').createRequire(process.env.PLAYWRIGHT_FROM || 'D:/apps/차량운행일지/package.json');
-const { chromium } = req('playwright-core');
+const { chromium } = require('@playwright/test'); // 브라우저는 이 PC의 Chrome(playwright.config.ts와 같음)
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 const BOOK = 'M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25';
@@ -40,7 +38,7 @@ const ICONS = [
     fs.writeFileSync(path.join(PUBLIC, 'favicon.svg'), svg(64, { glyph: 0.66, radius: 0.22 }) + '\n');
     console.log('만듦 favicon.svg');
 
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ channel: 'chrome' });
     const page = await browser.newPage({ deviceScaleFactor: 1 });
     for (const ic of ICONS) {
         await page.setViewportSize({ width: ic.size, height: ic.size });

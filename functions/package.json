@@ -12,7 +12,6 @@
         "serve": "npm run build && firebase emulators:start --only functions",
         "shell": "npm run build && firebase functions:shell",
         "start": "npm run shell",
-        "deploy": "firebase deploy --only functions",
         "logs": "firebase functions:log"
     },
     "engines": {
@@ -30,7 +29,6 @@
     "devDependencies": {
         "@babel/core": "^8.0.10",
         "@babel/preset-env": "^8.0.7",
-        "@types/express": "^5.0.6",
         "@types/jest": "^30.0.0",
         "@types/node": "^26.6.6",
         "@types/nodemailer": "^8.0.2",

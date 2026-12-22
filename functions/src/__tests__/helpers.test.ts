@@ -1,5 +1,5 @@
 import { HttpsError } from "firebase-functions/v2/https";
-import { log, wrapHttps, wrapHandler, sanitizePromptValue } from "../utils/helpers";
+import { log, wrapHandler, sanitizePromptValue } from "../utils/helpers";
 
 describe('helpers — 공통 유틸리티', () => {
     describe('log()', () => {
@@ -42,55 +42,6 @@ describe('helpers — 공통 유틸리티', () => {
             const parsed = JSON.parse((console.log as jest.Mock).mock.calls[0][0]);
             expect(parsed.userId).toBe('u1');
             expect(parsed.orgId).toBe('org1');
-        });
-    });
-
-    describe('wrapHttps()', () => {
-        it('핸들러를 정상 실행한다', async () => {
-            const handler = jest.fn(async (_req: any, res: any) => {
-                res.json({ ok: true });
-            });
-            const wrapped = wrapHttps('testFn', handler);
-            const req = { method: 'GET', path: '/' } as any;
-            const res = { json: jest.fn(), status: jest.fn().mockReturnThis(), headersSent: false } as any;
-
-            await wrapped(req, res);
-
-            expect(handler).toHaveBeenCalledWith(req, res);
-            expect(res.json).toHaveBeenCalledWith({ ok: true });
-        });
-
-        it('에러 발생 시 500 응답과 구조화 로그를 남긴다', async () => {
-            jest.spyOn(console, 'error').mockImplementation();
-            const handler = jest.fn(async () => { throw new Error('test error'); });
-            const wrapped = wrapHttps('testFn', handler);
-            const req = { method: 'POST', path: '/test' } as any;
-            const res = { json: jest.fn(), status: jest.fn().mockReturnThis(), headersSent: false } as any;
-
-            await wrapped(req, res);
-
-            expect(res.status).toHaveBeenCalledWith(500);
-            expect(res.json).toHaveBeenCalledWith(
-                expect.objectContaining({ error: expect.any(String) })
-            );
-            const logEntry = JSON.parse((console.error as jest.Mock).mock.calls[0][0]);
-            expect(logEntry.severity).toBe('ERROR');
-            expect(logEntry.method).toBe('POST');
-            jest.restoreAllMocks();
-        });
-
-        it('이미 헤더가 전송된 경우 추가 응답을 보내지 않는다', async () => {
-            jest.spyOn(console, 'error').mockImplementation();
-            const handler = jest.fn(async () => { throw new Error('test'); });
-            const wrapped = wrapHttps('testFn', handler);
-            const req = { method: 'GET', path: '/' } as any;
-            const res = { json: jest.fn(), status: jest.fn().mockReturnThis(), headersSent: true } as any;
-
-            await wrapped(req, res);
-
-            expect(res.status).not.toHaveBeenCalled();
-            expect(res.json).not.toHaveBeenCalled();
-            jest.restoreAllMocks();
         });
     });
 

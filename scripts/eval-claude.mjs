@@ -1,7 +1,7 @@
 /**
  * 평가 스크립트용 Claude 호출 — eval-ai.mjs·eval-consult.mjs가 함께 쓴다 (2026-12-01)
  *
- * Gemini를 Claude로 바꿀지 정하기 전에 같은 문제로 비교하려고 만들었다. 운영 코드(functions)는 아직 Gemini만 쓴다.
+ * Gemini를 Claude로 바꿀지 정하기 전에 같은 문제로 비교하려고 만들었다. 지금은 운영도 기능마다 둘 중 하나를 쓴다(shared/ai/providers.ts).
  * 모델 표기: claude-sonnet-5-5:low 처럼 ':' 뒤에 effort(low|medium|high|xhigh|max)를 붙인다.
  * - temperature는 보내지 않는다 — 최신 Claude 모델은 기본값이 아닌 값을 거부한다.
  * - JSON 응답은 Gemini의 responseMimeType 대신 짧은 시스템 지시로 요청한다(운영 파서가 ``` 표시를 벗겨 준다).

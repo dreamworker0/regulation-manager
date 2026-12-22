@@ -6,6 +6,9 @@
  *  1. 비밀값 파일(.env·.env.local·.env.production*·functions/.env·.secret.local 등) 읽기·쓰기
  *     — .env.example·.env.emulator는 허용. 빌드·배포 명령이 내부에서 읽는 것은 막지 않는다(파일 이름이 명령에 없으므로).
  *  2. firebase deploy --force (소스에 없는 운영 함수를 묻지 않고 지운다)
+ *     · 배포 스크립트를 거치지 않는 직접 배포, 운영 함수·DB 데이터 삭제(--force·-f)도 막는다(2026-12-22)
+ *     · 비밀값을 화면에 내는 명령(firebase functions:secrets:access, gcloud secrets versions access)도 막는다(2026-12-22)
+ *       — 평가 스크립트처럼 NAME="$(…)"로 환경변수에만 넣는 것은 허용
  *  3. shared/legal/versions.ts의 약관·처리방침 시행일(*_VERSION 값) 바꾸기 — 법무 검토 후 운영자가 직접 넣는다
  *
  * 막을 때는 종료 코드 2와 이유(stderr)를 돌려준다 → 도구가 실행되지 않고 이유가 에이전트에게 전달된다.
@@ -80,6 +83,12 @@ function isNameOnlyCommand(word, rest) {
 }
 
 const DEPLOY_FORCE = /(^|\s)(--force|-f)(\s|=|$)/;
+/** 확인 없이 지우는 운영 삭제 — 함수·Firestore·실시간 DB·호스팅 */
+const FIREBASE_DELETE = /\b(functions:delete|firestore:delete|database:remove|hosting:disable|hosting:channel:delete)\b/;
+/** 비밀값을 출력하는 명령 */
+const SECRET_ACCESS = /\bfunctions:secrets:access\b|\bsecrets\s+versions\s+access\b/;
+/** 환경변수에만 담는 모양 — NAME="$(… access …)" 은 화면에 나오지 않는다(scripts/eval-*.mjs 실행 방법) */
+const SECRET_TO_ENV = /(^|\s)[A-Za-z_][A-Za-z0-9_]*=(["']?)\$\([^()]*\)\2/g;
 
 const VERSIONS_FILE = 'shared/legal/versions.ts';
 const VERSION_ASSIGN = /\b([A-Z_]+_VERSION)\s*=\s*(['"`])([^'"`]*)\2/g;
@@ -99,8 +108,20 @@ const MSG = {
         `비밀값 파일(${what})은 읽거나 고치지 않습니다(AGENTS.md "절대 하지 않는 것"). 값이 필요하면 사용자에게 직접 확인해 달라고 요청하세요. ` +
         `.env.example·.env.emulator는 열어도 됩니다.`,
     force: '`firebase deploy`에 --force(-f)를 붙이지 않습니다 — 소스에 없는 운영 함수를 묻지 않고 지웁니다. `npm run deploy`를 쓰고, 함수 생성·삭제가 필요하면 사용자에게 먼저 물으세요.',
+    direct: '`firebase deploy`를 직접 부르지 않습니다 — 커밋·비밀값·함수 생성/삭제 확인을 건너뜁니다. 저장소 맨 위에서 `npm run deploy`(일부만은 `-- --only …`)를 쓰세요.',
+    remove: '운영 함수·데이터를 확인 없이(--force·-f) 지우지 않습니다. 필요한 삭제라면 사용자에게 무엇을 지우는지 알리고 직접 실행해 달라고 하세요.',
+    access: '비밀값을 화면에 내는 명령입니다(AGENTS.md "절대 하지 않는 것"). 값이 필요하면 사용자에게 직접 확인해 달라고 요청하세요.',
     legal: '약관·처리방침 시행일(shared/legal/versions.ts의 *_VERSION 값)은 법무 검토 후 운영자가 직접 넣습니다. 이 값을 바꾸지 마세요(주석·다른 줄은 고쳐도 됩니다).',
 };
+
+/** 이 조각이 실제로 그 도구를 부르는가 — echo·grep·git commit 안의 글은 뺀다 */
+const isRun = (word, tool) => word === tool || word.endsWith(`/${tool}`) || ['npx', 'npm', 'pnpm', 'yarn', 'bash', 'sh', 'cmd', 'timeout', 'nohup', 'time', 'start-process'].includes(word);
+
+/** 비밀값이 화면에 나올 수 있는 명령인가. 환경변수에만 담는 것과 다른 명령의 글은 뺀다 */
+function secretPrinted(command) {
+    const rest = stripHeredocs(command).replace(SECRET_TO_ENV, ' ');
+    return segments(rest).some((seg) => SECRET_ACCESS.test(seg) && (/\$\(|`/.test(seg) || isRun(firstWord(seg).word, 'firebase') || firstWord(seg).word === 'gcloud'));
+}
 
 /** 도구 호출 하나를 보고 막을 이유를 돌려준다(없으면 null) */
 export function check(input, { cwd = process.cwd() } = {}) {
@@ -131,9 +152,13 @@ export function check(input, { cwd = process.cwd() } = {}) {
     }
 
     if (tool === 'Bash' || tool === 'PowerShell') {
+        // 명령 전체로 본다 — $( … ) 안의 | 에서 조각이 나뉘기 전에
+        if (secretPrinted(ti.command ?? '')) return MSG.access;
         for (const seg of segments(ti.command ?? '')) {
             const { word, rest } = firstWord(seg);
             if (/\bfirebase(-tools)?\b/.test(seg) && /\bdeploy\b/.test(seg) && DEPLOY_FORCE.test(seg)) return MSG.force;
+            if (/\bfirebase(-tools)?(@\S+)?\s+([^\s]+\s+)*?deploy\b/.test(seg) && isRun(word, 'firebase') && !/(^|\s)(--help|-h|--dry-run)(\s|$)/.test(seg)) return MSG.direct;
+            if (FIREBASE_DELETE.test(seg) && DEPLOY_FORCE.test(seg) && isRun(word, 'firebase')) return MSG.remove;
 
             const secrets = secretTokens(seg);
             const nested = /\$\(|`|<\(/.test(seg);

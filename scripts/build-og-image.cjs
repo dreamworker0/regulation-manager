@@ -6,8 +6,7 @@
 // 다시 만들면 index.html의 og:image 주소 ?v= 숫자를 올린다(이미지는 1년 캐시, 카카오도 주소로 캐시한다).
 const fs = require('fs');
 const path = require('path');
-const req = require('module').createRequire(process.env.PLAYWRIGHT_FROM || 'D:/apps/차량운행일지/package.json');
-const { chromium } = req('playwright-core');
+const { chromium } = require('@playwright/test'); // 브라우저는 이 PC의 Chrome(playwright.config.ts와 같음)
 
 const ROOT = path.join(__dirname, '..');
 const shot = fs.readFileSync(path.join(ROOT, 'src/assets/landing/compare.webp')).toString('base64');
@@ -39,7 +38,7 @@ const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 </body></html>`;
 
 (async () => {
-    const browser = await chromium.launch();
+    const browser = await chromium.launch({ channel: 'chrome' });
     const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
     await page.setContent(html, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);

@@ -11,11 +11,9 @@
 // 실행: node scripts/capture-landing-screens.cjs
 // 예시 규정(복무규정 v1.0 시행 2026-11-01 → v1.1 시행 2026-11-10)은 이 스크립트가 에뮬레이터에 직접 만든다.
 // 이미지는 src/assets에 둬서 빌드 때 파일 이름에 해시가 붙는다(호스팅이 이미지를 1년 캐시하므로 다시 찍어도 새로 받게).
-// Playwright는 다른 프로젝트(차량운행일지)에 설치된 것을 빌려 쓴다 — PLAYWRIGHT_FROM으로 바꿀 수 있다.
 const fs = require('fs');
 const path = require('path');
-const req = require('module').createRequire(process.env.PLAYWRIGHT_FROM || 'D:/apps/차량운행일지/package.json');
-const { chromium } = req('playwright-core');
+const { chromium } = require('@playwright/test'); // 브라우저는 이 PC의 Chrome(playwright.config.ts와 같음)
 
 const OUT = path.join(__dirname, '..', 'src', 'assets', 'landing');
 const HELP = path.join(__dirname, '..', 'public', 'help');
@@ -81,7 +79,7 @@ async function shot(page, name, keepScroll = false, { keepMenus = false } = {}) 
 
 (async () => {
     fs.mkdirSync(OUT, { recursive: true });
-    const browser = await chromium.launch({ args: ['--lang=ko-KR'] });
+    const browser = await chromium.launch({ channel: 'chrome', args: ['--lang=ko-KR'] });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, colorScheme: 'light', locale: 'ko-KR', deviceScaleFactor: 2 });
     await ctx.addInitScript(() => localStorage.setItem('theme', 'light'));
     const page = await ctx.newPage();

@@ -17,34 +17,3 @@ export function getKSTDateString(date: Date = new Date()): string {
     const kst = toKSTDate(date);
     return `${kst.getFullYear()}-${String(kst.getMonth() + 1).padStart(2, "0")}-${String(kst.getDate()).padStart(2, "0")}`;
 }
-
-/** Date → KST 기준 연도 */
-export function getKSTYear(date: Date = new Date()): number {
-    return toKSTDate(date).getFullYear();
-}
-
-/** Date → KST 기준 월 (0-indexed) */
-export function getKSTMonth(date: Date = new Date()): number {
-    return toKSTDate(date).getMonth();
-}
-
-/** Date → KST 기준 일 */
-export function getKSTDay(date: Date = new Date()): number {
-    return toKSTDate(date).getDate();
-}
-
-/** Date → KST 기준 요일 (0=일, 1=월, ..., 6=토) */
-export function getKSTDayOfWeek(date: Date = new Date()): number {
-    return toKSTDate(date).getDay();
-}
-
-/** Date → KST 기준 시(hour, 0-23) */
-export function getKSTHour(date: Date = new Date()): number {
-    return toKSTDate(date).getHours();
-}
-
-/** KST 기준 'YYYY-MM' 월 키 */
-export function getKSTMonthKey(date: Date = new Date()): string {
-    const kst = toKSTDate(date);
-    return `${kst.getFullYear()}-${String(kst.getMonth() + 1).padStart(2, "0")}`;
-}

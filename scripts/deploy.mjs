@@ -3,7 +3,7 @@
 //   npm run deploy -- --only hosting,functions  → 일부만(순서는 항상 아래 순서)
 //   npm run deploy -- --dry-run                 → 할 일·함수 생성/삭제 여부만 보여 주고 끝(아무것도 바꾸지 않음)
 //
-// 순서: 커밋 확인 → 비밀값 파일 확인 → 검사(verify:quick) → 함수 생성·삭제 사전 확인 → hosting(올리기 전 빌드에 Firebase 설정이 들었는지 확인)
+// 순서: 커밋 확인 → 비밀값 파일 확인 → 검사(verify:quick, 규칙을 올리면 보안 규칙 테스트도 — 2026-12-22) → 함수 생성·삭제 사전 확인 → hosting(올리기 전 빌드에 Firebase 설정이 들었는지 확인)
 //       → 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인
 //  - 비밀값(.env.local·functions/.env)이 없으면 아무것도 올리지 않고 멈춘다(2026-12-09). 값은 화면에 찍지 않고 이름만 말한다.
 //  - 웹(hosting) 먼저, 함수 나중: 화면이 서버보다 먼저 새 형식을 읽을 수 있어야 한다(예: 규정 묶음 itemsJson 전환).
@@ -69,6 +69,8 @@ if (!selected.length) {
     process.exit(1);
 }
 const steps = STEPS.filter((s) => selected.includes(s.key));
+// 규칙은 깨져도 타입 검사·단위 테스트가 잡지 못한다 — 규칙을 올리는 배포는 규칙 테스트(에뮬레이터, 1분쯤)를 꼭 거친다(2026-12-22)
+const verifyArgs = flag('--full') ? '' : ` --quick${selected.includes('rules') ? ' --rules' : ''}`;
 const dryRun = flag('--dry-run');
 
 // ── 도우미 ──
@@ -172,12 +174,12 @@ const webEnv = selected.includes('hosting') ? loadEnv('production', process.cwd(
 }
 
 console.log(`\n할 일: ${steps.map((s) => s.name).join(' → ')} → 운영 확인`);
-console.log(`검사: ${flag('--skip-verify') ? '건너뜀(--skip-verify)' : flag('--full') ? 'npm run verify(전체)' : 'npm run verify:quick'}`);
+console.log(`검사: ${flag('--skip-verify') ? '건너뜀(--skip-verify)' : flag('--full') ? 'npm run verify(전체)' : `npm run verify:quick${selected.includes('rules') ? ' + 보안 규칙 테스트' : ''}`}`);
 
 // ── 2. 검사 ──
 if (!dryRun && !flag('--skip-verify')) {
     title('검사');
-    if (!run(`node scripts/verify.mjs${flag('--full') ? '' : ' --quick'}`)) fail('검사 실패 — 배포하지 않았습니다.');
+    if (!run(`node scripts/verify.mjs${verifyArgs}`)) fail('검사 실패 — 배포하지 않았습니다.');
 }
 
 // ── 3. 함수 생성·삭제 사전 확인 ──

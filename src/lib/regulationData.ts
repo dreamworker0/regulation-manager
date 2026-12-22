@@ -223,11 +223,6 @@ async function loadSideHistory(orgId: string, regId: string) {
     };
 }
 
-export async function loadHistorySources(orgId: string, regId: string, commits: CommitMeta[]) {
-    const [records, side] = await Promise.all([Promise.all(commits.map((c) => loadCommitRecord(orgId, regId, c))), loadSideHistory(orgId, regId)]);
-    return { commits: records, ...side };
-}
-
 /**
  * 한 확정본의 버전 보기에 필요한 조각만 읽는다(2026-11-15) — versionViewNeeds 참고.
  * 대상 뒤의 확정본, 첫 확정본의 변경 이력(본문만큼 크다), 삭제가 없던 확정본 앞의 본문은 읽지 않는다.

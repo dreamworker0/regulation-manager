@@ -10,12 +10,12 @@
 | Storage | 완료 | asia-northeast3, 소프트 삭제 7일 |
 | Firestore 삭제 방지 | 완료 | 2026-11-14 delete protection 켬 |
 | Google 문서로 열기 | 완료 | 2026-11-14 Drive API·`drive.file` 범위·운영 스위치 켬, 기관별 토글(설정 › 기능 사용, 기본 꺼짐) |
-| 원격 저장소 | 완료 | GitHub `dreamworker0/regulation-manager`(공개, 2026-12-05부터) — Actions는 빠른 검사(CI)만 GitHub 서버에서, 배포는 이 PC에서 |
+| 원격 저장소 | 완료 | GitHub `dreamworker0/regulation-manager`(공개, 2026-12-05부터) — Actions는 빠른 검사·보안 규칙 테스트만 GitHub 서버에서, 배포는 이 PC에서 |
 | Google 로그인 | 완료 | 승인 도메인에 `regulation.socialprism.co.kr` 추가함 |
 | 웹 앱 등록 | 완료 | 설정값은 `.env.local`(git 제외) |
 | App Check | 완료 | reCAPTCHA Enterprise 키 `6Lf0KxYu…`(공개값) 생성·등록, 프런트 연결 |
-| 비밀값 3개 | 완료 | 차량운행일지 값 복사, 해시 비교로 동일 확인 |
-| 첫 배포 | 완료 | 규칙·인덱스·Storage, Functions 29개, Hosting → https://regulation-socialprism.web.app |
+| 비밀값 5개 | 완료 | 3개는 차량운행일지 값 복사, `LAW_OC`·`ANTHROPIC_API_KEY`는 이 프로젝트 전용(아래 §1) |
+| 첫 배포 | 완료 | 2026-11-09. 지금 주소는 https://regulation.socialprism.co.kr |
 | 서명 URL 권한(3-1) | 완료 | 2026-11-09 운영자가 PowerShell로 실행 |
 | Functions 환경변수 | 완료 | `functions/.env`(git 제외) — 차량운행일지와 같은 Gmail·알림톡 프록시·Discord |
 
@@ -44,7 +44,7 @@ gcloud secrets list --project=regulation-socialprism --format="value(name)"
 
 ## 2. 배포 순서
 
-2026-11-15부터 배포는 스크립트 하나로 한다. 커밋 확인 → 빠른 검사 → 함수 생성·삭제 사전 확인 → 웹 → 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인 순서로 진행한다.
+2026-11-15부터 배포는 스크립트 하나로 한다. 커밋 확인 → 비밀값 파일 확인 → 빠른 검사(규칙을 올리면 보안 규칙 테스트도) → 함수 생성·삭제 사전 확인 → 웹 → 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인 순서로 진행한다.
 
 ```bash
 npm run deploy -- --dry-run
@@ -87,24 +87,14 @@ Firebase 콘솔 → Hosting → 커스텀 도메인 추가 → `regulation.socia
 
 ## 4. 출시 전 남은 결정
 
-- 이용약관·개인정보처리방침: 법무 검토 후 `src/lib/legal.ts`의 `TERMS_VERSION`·`PRIVACY_VERSION`을 실제 시행일로
+- 이용약관·개인정보처리방침: 법무 검토 후 `shared/legal/versions.ts`의 `TERMS_VERSION`·`PRIVACY_VERSION`을 실제 시행일로
 - 알림톡 템플릿 UN_4742~4744 검수 승인 확인, 서브타이틀 파라미터 필요 여부 실제 발송으로 확인
 - 자동 반려 키워드(종교단체·학교·병원) 유지 여부
 
-## 4-1. 함수 런타임 Node 24 전환 (2026-12-05 시작, 2026-12-10 소스 전환 — 운영 배포 전)
+## 4-1. 함수 런타임 (Node 24, 2026-12-13 전환 완료)
 
-`functions`(기본 묶음)의 `onUserDelete`는 1세대 함수라 Node 24를 쓸 수 없고, 2세대에는 계정 삭제 트리거가 없다.
-같은 일(익명화·규정 편집자 정리, `services/user/anonymizeDeletedUser.ts`)을 매일 대조하는 2세대 예약 함수
-`reconcileDeletedUsersScheduled`(새벽 4:10)가 이어받는다. 두 번에 나눠 배포한다.
-
-1. 1차: `reconcileDeletedUsersScheduled` 추가(런타임 22, `onUserDelete` 유지). 새 함수라 확인 뒤 `--allow-new-functions`.
-   배포 다음 날 기록에서 `삭제 계정 대조 끝`(anonymized 0, aborted false가 정상)을 확인한다.
-2. 2차: 소스에서 `onUserDelete`를 빼고 `functions`·`functions-doc` engines와 CI를 24로. 배포 스크립트는 사라진 함수를
-   지우지 않으므로 운영의 `onUserDelete`를 확인 받고 먼저 지운 뒤(`firebase functions:delete onUserDelete --region asia-northeast3`) 배포한다.
-
-진행: 1차 배포 뒤 12-05~09 매일 `삭제 계정 대조 끝`(14명 확인, 후보 0, aborted false)을 확인했다. 2차 소스 변경은
-2026-12-10에 했다(engines·CI 24, `onUserDelete` 삭제). 남은 일: 운영 `onUserDelete` 삭제 → `npm run deploy`(함수 57개가 Node 24로 다시 올라간다).
-지우는 순간부터 다음 새벽 4:10 대조까지 지운 계정의 익명화가 늦어질 수 있다(계정은 콘솔에서만 지우므로 그 사이 지울 일이 없으면 영향 없음).
+모든 함수와 CI가 Node 24다. 1세대 함수였던 `onUserDelete`는 없앴고, 지운 계정의 익명화·규정 편집자 정리는
+2세대 예약 함수 `reconcileDeletedUsersScheduled`(매일 새벽 4:10)가 맡는다. 계정을 콘솔에서 지우면 다음 새벽에 익명화된다.
 
 ## 로컬 개발
 
@@ -120,7 +110,7 @@ npm run dev:emulator
 
 ## 5. Google 문서로 열기 켜기 (선택)
 
-규정 보기 › [HWPX 저장 ▾] 메뉴의 "Google 문서로 열기"는 확정본 DOCX를 사용자의 Google 드라이브에 올려 Google 문서로 바꿉니다. 권한은 `drive.file`(이 앱이 만든 파일에만 접근)입니다. 아래 준비가 끝나기 전에는 메뉴에 보이지 않습니다.
+규정 보기 › [저장·인쇄 ▾] 메뉴의 "Google 문서로 열기"는 확정본 DOCX를 사용자의 Google 드라이브에 올려 Google 문서로 바꿉니다. 권한은 `drive.file`(이 앱이 만든 파일에만 접근)입니다. 아래 준비가 끝나기 전에는 메뉴에 보이지 않습니다.
 
 **2026-11-14 운영 준비 완료(1~3).** 운영 스위치를 켠 뒤에도 기관마다 기관관리자가 **설정 › 기능 사용 › Google 문서로 열기**를 켜야 메뉴가 생깁니다(`organizations/{id}.features.googleDocsExport`, 기본 꺼짐).
 

@@ -10,7 +10,7 @@
  *
  * 모든 쓰기가 규정 문서를 거치므로 같은 규정에 대한 경쟁 요청은 하나만 성공한다(TX-02).
  */
-import { FieldValue, Timestamp, type DocumentReference, type Transaction } from "firebase-admin/firestore";
+import { FieldValue, type DocumentReference, type Transaction } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { db } from "../core/firebase";
 import { encodeChunks, decodeChunks, ChunkCorruptedError, type ChunkDoc } from "./chunks";
@@ -263,5 +263,3 @@ export async function markCommitFailed(cRef: DocumentReference, error: string): 
         // 실패 표시 자체가 실패해도 PREPARING은 조회에서 제외되므로 공식 데이터에 영향 없음
     }
 }
-
-export const nowStamp = () => Timestamp.now();

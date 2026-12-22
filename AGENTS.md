@@ -18,6 +18,7 @@
 | `sites/` | 별도 소개 사이트 작업 폴더 — 이 저장소에 넣지 않는다(.gitignore) |
 
 코드 주석의 "명세 01 §…", "설계 04 D-…"는 저장소 밖 원본 문서다: `D:\apps\운영규정확인프로그램\새프로젝트_전달자료\`(01 명세, 02 시나리오, 04 데이터 모델).
+이 PC에는 이 폴더가 없다(2026-12-22 확인). 원본이 필요하면 사용자에게 요청하고, 없으면 코드 주석과 `shared/regulation`의 테스트를 기준으로 삼는다.
 
 ## 절대 하지 않는 것
 
@@ -26,7 +27,7 @@
 - **`firebase deploy`에 `--force`를 붙이지 않는다** — 소스에 없는 운영 함수를 묻지 않고 지운다. 배포는 `npm run deploy`로 한다(아래).
 - 사용자가 요청하지 않은 커밋·푸시·배포를 하지 않는다. 운영 데이터를 바꾸는 스크립트는 먼저 미리 보기(쓰지 않음)로 돌리고 건수를 보고한다.
 
-Claude Code에서는 위 앞의 세 가지를 `.claude/hooks/guard.mjs`(PreToolUse 훅, `.claude/settings.json`)가 실제로 막는다. 막히면 우회하지 말고 이유를 사용자에게 알린다. 훅 규칙을 바꾸면 `node .claude/hooks/guard.test.mjs`(verify에 포함)를 함께 고친다. 다른 에이전트는 이 글을 지켜야 한다.
+Claude Code에서는 위 앞의 세 가지를 `.claude/hooks/guard.mjs`(PreToolUse 훅, `.claude/settings.json`)가 실제로 막는다. `npm run deploy`를 거치지 않는 `firebase deploy`, 운영 함수·데이터의 `--force` 삭제, 비밀값을 화면에 내는 명령(`functions:secrets:access` 등)도 막는다(2026-12-22). 막히면 우회하지 말고 이유를 사용자에게 알린다. 훅 규칙을 바꾸면 `node .claude/hooks/guard.test.mjs`(verify에 포함)를 함께 고친다. 다른 에이전트는 이 글을 지켜야 한다.
 
 ## 검사
 
@@ -37,13 +38,13 @@ npm run verify         # 위 + 보안 규칙·규정 저장 통합·핵심 흐�
 
 - 코드를 고치면 끝내기 전에 최소 `verify:quick`, 규칙·저장·화면 흐름을 건드렸으면 `verify`.
 - 서버 함수 단위 테스트는 `cd functions && npx jest --testPathIgnorePatterns=emulator --testPathIgnorePatterns=lib`(vitest 아님).
-- 이 PC의 Node, 함수 런타임, GitHub Actions CI(`.github/workflows/ci.yml`, verify:quick)는 모두 Node 24다(2026-12-10, 1세대 `onUserDelete`를 빼고 올림 — `docs/DEPLOY.md` §4-1).
+- 이 PC의 Node, 함수 런타임, GitHub Actions CI(`.github/workflows/ci.yml`, verify:quick와 보안 규칙 테스트)는 모두 Node 24다(2026-12-10, 1세대 `onUserDelete`를 빼고 올림 — `docs/DEPLOY.md` §4-1).
 - 에뮬레이터는 검사에 필요할 때 켜고, 끝나면 반드시 끈다(켜 둔 채 끝내지 않는다). 로그인용 시드: `npm run seed:emulator`.
 
 ## 배포
 
 ```bash
-npm run deploy                 # 검사(verify:quick) → 웹 빌드 → hosting → Firestore 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인
+npm run deploy                 # 검사(verify:quick + 보안 규칙 테스트) → 웹 빌드 → hosting → Firestore 규칙·색인·Storage 규칙 → 함수(default) → 함수(doc) → 운영 확인
 npm run deploy -- --only hosting,functions   # 일부만(순서는 항상 위 순서)
 npm run deploy -- --dry-run    # 할 일만 보여 주기
 ```
@@ -77,4 +78,5 @@ npm run deploy -- --dry-run    # 할 일만 보여 주기
   사용 안내 화면(`src/pages/HelpPage.tsx`, 캡처를 다시 찍으면 `HELP_SHOTS_VERSION`도)과 사용법 도우미(AI)가 읽는 설명서(`shared/help/guide.ts` — 여기 없는 것은 도우미가 답하지 않는다).
   AI·외부로 보내는 기능이면 설정 토글 문구와 처리방침(`src/pages/public/PrivacyPage.tsx`)도. 기능 토글 이름이 두 설명서에 다 있는지는 `shared/help/__tests__/guide.test.ts`가 확인한다.
 - 줄바꿈은 LF(`.gitattributes`). Windows 셸에서 heredoc 안 백슬래시가 줄어드는 일이 있으니, 정규식이 든 치환은 파일로 쓴 스크립트나 편집 도구로 한다.
-- HWPX 출력을 바꾸면 한컴오피스(PowerShell COM `HWPFrame.HwpObject`)로 실제로 열리는지 확인한다.
+- HWPX 출력을 바꾸면 한컴오피스(PowerShell COM `HWPFrame.HwpObject`)로 실제로 열리는지 확인한다. 한컴오피스가 없는 PC면(이 PC는 2026-12-21부터 없음)
+  `readHwpx`로 다시 읽어 보는 테스트까지만 하고, 한글에서 열어 보지 못했다고 사용자에게 알린다.

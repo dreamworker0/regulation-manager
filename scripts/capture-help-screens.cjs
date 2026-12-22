@@ -6,10 +6,8 @@
 //       예시 규정('복무규정' v1.0 시행 2026-11-01 → v1.1 시행 2026-11-10, 제4조 초안 수정 1건, 편집자 지정, 빈 '인사규정')은
 //       인자가 없으면 이 스크립트가 직접 만든다(2026-11-15). 이미 만든 규정을 쓰려면 규정 ID 두 개를 인자로 준다.
 // 다시 찍은 뒤: src/components/help/HelpVisuals.tsx의 HELP_SHOTS_VERSION을 바꾼다(그림을 1년 캐시해 주소가 같으면 옛 그림이 남는다).
-// Playwright는 이 프로젝트에 없어 다른 프로젝트(차량운행일지)에 설치된 것을 빌려 쓴다 — PLAYWRIGHT_FROM으로 바꿀 수 있다.
 const path = require('path');
-const req = require('module').createRequire(process.env.PLAYWRIGHT_FROM || 'D:/apps/차량운행일지/package.json');
-const { chromium } = req('playwright-core');
+const { chromium } = require('@playwright/test'); // 브라우저는 이 PC의 Chrome(playwright.config.ts와 같음)
 
 const OUT = path.join(__dirname, '..', 'public', 'help');
 const BASE = 'http://localhost:5174';
@@ -115,7 +113,7 @@ async function go(page, url, waitText) {
 }
 
 (async () => {
-    const browser = await chromium.launch({ args: ['--lang=ko-KR'] });
+    const browser = await chromium.launch({ channel: 'chrome', args: ['--lang=ko-KR'] });
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'light', locale: 'ko-KR', deviceScaleFactor: 1 });
     await ctx.addInitScript(() => localStorage.setItem('theme', 'light'));
     const page = await ctx.newPage();
